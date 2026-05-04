@@ -49,10 +49,10 @@ Run `npm run verify`, targeted local tests, and `git diff --check`.
 | `v0.8.18` | Applied/override migrations | `§11 legacy migration`, `§11 pruneOrphans Set`, `§11 rid null`, `§12 migration`, `§12 GC cross-check`, `§12 stale activeRunId`, `§12 re-run guard`, `§1 schema step` | Completed: schema migration v2, applied signature-only records, review override v2 entries, stale activeRunId-aware GC |
 | `v0.8.19` | Prompt/config externalization | High `§9 BATCH_PHASE_FRAME`, `§9 category ID version`, `§14 workflow mode flag`, `§13 allowFallback` | Completed: schema migration v3, LS-backed prompt config, category catalog snapshot meta, allowFallback import, explicit workflow flag |
 | `v0.8.20` | Workspace trust + hotkey policy | `§20 stats recompute`, `§20 backup flush wording`, `§21 policy A/B/C` | Completed: workspace stats cache/invalidation, verified pre-reset backup toast, Alt+Z focus policy helper |
-| `v0.8.21` | Chat lifecycle safety | `§18 watcher token overflow`, `§18 segment context render`, `§19 runId DOM tag`, `§19 requestStringId snapshot comment` | Planned: remaining chat/lifecycle low-severity cleanup |
+| `v0.8.21` | Chat lifecycle safety | `§18 watcher token overflow`, `§18 segment context render`, `§19 runId DOM tag`, `§19 requestStringId snapshot comment` | Completed: BigInt lifecycle token, segment context renderer, DOM runId tag insertion, chat action/adopt stringId snapshots |
 
 ## Current Patch Pointer
 
-Completed through `chat/docs/plans/completed/2026-05-05-known-issues-v0820-workspace-policy-plan.md`.
+Completed through `chat/docs/plans/completed/2026-05-05-known-issues-v0821-chat-lifecycle-plan.md`.
 
-Next planned wave: `v0.8.21` chat lifecycle safety.
+Next planned wave: none. `known-issues.md` has no active rows as of `v0.8.21`.

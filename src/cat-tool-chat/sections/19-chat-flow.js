@@ -2,6 +2,27 @@
     // ========================================================================
     // §19 채팅 흐름
     // ========================================================================
+    function createChatRunIdTag(runId) {
+        const tag = document.createElement('a');
+        tag.className = 'tw-chat-runid-tag';
+        tag.href = '#';
+        tag.dataset.runId = String(runId);
+        tag.title = 'review 탭에서 이 run을 활성화하고 해당 행으로 점프';
+        tag.textContent = ` (run ${runId})`;
+        return tag;
+    }
+
+    function appendBatchSeedMessage(runId) {
+        const sysMsg = appendMessage('system', '');
+        const contentEl = $('.tw-msg-content', sysMsg);
+        if (!contentEl) return sysMsg;
+        contentEl.textContent = '';
+        contentEl.appendChild(document.createTextNode('📦 배치 결과로 시드됨'));
+        if (runId) contentEl.appendChild(createChatRunIdTag(runId));
+        contentEl.appendChild(document.createTextNode(' — 아래 후보를 출발점으로 요청을 입력하세요.'));
+        return sysMsg;
+    }
+
     function renderChatHistory() {
         const messagesEl = $('.tw-chat-messages', modalEl);
         const session = getSession(currentStringId);
@@ -11,35 +32,7 @@
         // v0.7.8 (#3): runId가 있으면 클릭 가능한 태그로 표시 — review 탭 점프
         if (session.system && session.source === 'batch_import') {
             const runId = session.importedFromRunId || '';
-            if (runId) {
-                const sysMsg = appendMessage('system', '📦 배치 결과로 시드됨 — 아래 후보를 출발점으로 요청을 입력하세요.');
-                const contentEl = $('.tw-msg-content', sysMsg);
-                if (contentEl) {
-                    const tag = document.createElement('a');
-                    tag.className = 'tw-chat-runid-tag';
-                    tag.href = '#';
-                    tag.dataset.runId = String(runId);
-                    tag.title = 'review 탭에서 이 run을 활성화하고 해당 행으로 점프';
-                    tag.textContent = ` (run ${runId})`;
-                    // 📦 ... 시드됨 [tag] — 아래 ...
-                    const seedMatch = contentEl.firstChild && contentEl.firstChild.nodeType === 3
-                        ? contentEl.firstChild.nodeValue : '';
-                    if (seedMatch) {
-                        const insertAt = seedMatch.indexOf('시드됨');
-                        if (insertAt >= 0) {
-                            const before = seedMatch.slice(0, insertAt + '시드됨'.length);
-                            const after = seedMatch.slice(insertAt + '시드됨'.length);
-                            contentEl.firstChild.nodeValue = before;
-                            contentEl.appendChild(tag);
-                            contentEl.appendChild(document.createTextNode(after));
-                        } else {
-                            contentEl.appendChild(tag);
-                        }
-                    }
-                }
-            } else {
-                appendMessage('system', '📦 배치 결과로 시드됨 — 아래 후보를 출발점으로 요청을 입력하세요.');
-            }
+            appendBatchSeedMessage(runId);
         }
 
         if (!session.messages.length) {
@@ -289,6 +282,9 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         const contentEl = $('.tw-msg-content', msgEl);
         const text = contentEl ? contentEl.textContent : '';
         if (!text) return;
+        // 클릭 시점의 세그먼트 ID를 고정한다. 이후 watcher가 currentStringId를 바꿔도
+        // 이 action은 사용자가 누른 메시지가 보이던 세그먼트 기준으로 처리한다.
+        const actionStringId = currentStringId;
 
         if (btn.classList.contains('tw-msg-action-copy')) {
             if (navigator.clipboard?.writeText) {
@@ -304,11 +300,11 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
 
         // v0.7.8 (#1): override로 굳히기 — chat 결과를 review override에 영속 반영
         if (btn.classList.contains('tw-msg-action-override')) {
-            if (!currentStringId) {
+            if (!actionStringId) {
                 toast('현재 세그먼트 ID를 알 수 없습니다.', 'error');
                 return;
             }
-            const session = getSession(currentStringId);
+            const session = getSession(actionStringId);
             // 우선순위: session.importedFromRunId (배치 시드된 경우) → 활성 batch run
             const runId = session.importedFromRunId || getActiveBatchRunId();
             if (!runId) {
@@ -325,15 +321,15 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 const runs = loadBatchRuns();
                 const run = runs[runId];
                 const translations = run?.phase3?.parsed?.translations || [];
-                const targetId = normalizeId(currentStringId);
+                const targetId = normalizeId(actionStringId);
                 const has = Array.isArray(translations) && translations.some(it => normalizeId(it?.id) === targetId);
                 if (!has) {
-                    toast(`run ${runId}에 세그먼트 ${currentStringId}가 없어 override로 굳힐 수 없습니다.`, 'warn');
+                    toast(`run ${runId}에 세그먼트 ${actionStringId}가 없어 override로 굳힐 수 없습니다.`, 'warn');
                     return;
                 }
             } catch (e) { dwarn('override gate 검증 실패', e); }
             try {
-                setReviewOverride(runId, currentStringId, text);
+                setReviewOverride(runId, actionStringId, text);
                 toast(`override로 굳혔습니다 (run ${runId})`, 'success');
                 // review 탭이 열려 있으면 즉시 갱신
                 if (currentMainTab === 'review') {
@@ -347,12 +343,12 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         }
 
         if (btn.classList.contains('tw-msg-action-apply')) {
-            if (!currentStringId) {
+            if (!actionStringId) {
                 toast('현재 세그먼트 ID를 알 수 없습니다.', 'error');
                 return;
             }
             // v0.7.32 (#D6-P2-9): apply 경로는 strict lookup — 활성 item / focused fallback 수용 안 함.
-            const textarea = findTranslationTextareaStrict(currentStringId);
+            const textarea = findTranslationTextareaStrict(actionStringId);
             if (!textarea) {
                 toast('번역 입력창을 찾지 못했습니다. 세그먼트를 먼저 클릭하세요.', 'error');
                 if (navigator.clipboard?.writeText) {
@@ -364,7 +360,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             }
             try {
                 injectTextareaValue(textarea, text);
-                try { clearAppliedFromBatch(currentStringId); } catch (err) { /* noop */ }
+                try { clearAppliedFromBatch(actionStringId); } catch (err) { /* noop */ }
                 toast('이 결과를 셀에 적용했습니다.', 'success');
             } catch (err) {
                 console.error('[TMS-WF] inline apply 실패:', err);
@@ -374,7 +370,12 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
     }
 
     function onAdoptTranslation() {
-        const session = getSession(currentStringId);
+        const requestStringId = currentStringId;
+        if (!requestStringId) {
+            toast('현재 세그먼트 ID를 알 수 없습니다.', 'error');
+            return;
+        }
+        const session = getSession(requestStringId);
         const last = session.messages[session.messages.length - 1];
         if (!last || last.role !== 'ai') {
             toast('AI 응답이 없어 채택할 번역이 없습니다.', 'error');
@@ -385,7 +386,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
 
         // 번역 입력 textarea 찾기
         // v0.7.32 (#D6-P2-9): adopt 경로도 strict lookup으로 일점 수행.
-        const textarea = findTranslationTextareaStrict(currentStringId);
+        const textarea = findTranslationTextareaStrict(requestStringId);
         if (!textarea) {
             // 원인: 사용자가 해당 세그먼트 UI를 열지 않은 상태
             toast('번역 입력창을 찾지 못했습니다. 세그먼트를 먼저 클릭하세요.', 'error');
@@ -404,7 +405,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         try {
             injectTextareaValue(textarea, translation);
             // chat에서 채택한 순간 출처가 batch→chat으로 전환되므로 applied 기록 제거
-            try { clearAppliedFromBatch(currentStringId); } catch (err) { console.warn('[TMS-WF] applied 기록 제거 실패', err); }
+            try { clearAppliedFromBatch(requestStringId); } catch (err) { console.warn('[TMS-WF] applied 기록 제거 실패', err); }
             toast('번역 입력창에 채웠습니다. 확인 후 저장하세요.', 'success');
             dverbose('textarea 주입 완료:', translation.slice(0, 50) + '...');
             hideModal();

@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.20)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.21)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -521,6 +521,8 @@ run = {
 - `runModalOpenMaintenance()` — schema/IDB restore는 userscript 세션당 1회, 손상 LS 격리/세션 prune은 하루 1회 cadence로 실행
 - `hideModal()`
 - `loadSegmentInfo(stringId)` — token+epoch race 가드
+- `nextSegmentLifecycleToken(current)` / `nextSegmentWatcherEpoch()` — BigInt 기반 lifecycle token/epoch 갱신 helper
+- `renderSegmentContext(seg, stringId)` — context panel HTML 조립 helper
 - `startSegmentWatcher()`, `stopSegmentWatcher()`
 
 **주의사항.**
@@ -529,6 +531,8 @@ run = {
 - v0.8.11: `showModal()` 진입 maintenance에서 오래된 손상 LS 격리 키를 정리
 - v0.8.13: 모달을 여러 번 열어도 schema/IDB/prune 유지보수를 매번 반복하지 않도록 캐시
 - v0.8.14: segment watcher interval은 기본 500ms이며 `STORAGE_TUNING.segmentPollIntervalMs`로 조정 가능
+- v0.8.21: segment watcher/load token은 BigInt helper로 갱신해 장기 실행 누적 위험을 제거한다
+- v0.8.21: context panel HTML은 `renderSegmentContext`에 집중해 escapeHtml 누락 가능성을 줄인다
 - watcher 폴링은 storage tuning 값이 너무 낮으면 페이지 부담이 커질 수 있다
 
 ---
@@ -541,6 +545,7 @@ run = {
 - `renderChatHistory()` — batch_import source면 seed system 메시지 + runId 태그
 - `appendMessage(role, content)`, `updateProgressMessage()`, `updateAdoptButton()`
 - `isModalOwnedNode(node)`, `isChatProgressMessageConnected(msgEl)` — 모달 detach 후 DOM 갱신 방지 helper
+- `createChatRunIdTag(runId)`, `appendBatchSeedMessage(runId)` — batch seed 메시지와 runId tag를 DOM으로 구성
 - `onSend()` — snapshot stringId/segment, API, result fetch, session save
 - `onResetSession()`, `onAdoptTranslation()`
 - `onChatMessageAction(e)` — 인라인 apply / override / copy
@@ -560,6 +565,8 @@ run = {
 - v0.7.32 #D6-P2-9: adopt/apply는 strict textarea 탐색
 - v0.8.10: `onSend` await 도중 모달이 닫히면 진행/성공/오류 메시지와 전송 버튼 복구 DOM 갱신을 생략
 - v0.8.12: `onSend` 진입 시 request segment id가 없으면 중단하고, 결과 readback은 `fetchActiveResultSnapshot.fetchOk`를 검사한다
+- v0.8.21: batch seed runId tag는 `"시드됨"` 텍스트 검색 대신 DOM helper로 직접 붙인다
+- v0.8.21: 인라인 action/adopt는 시작 시점의 `actionStringId`/`requestStringId` snapshot으로 세션과 textarea를 조회한다
 
 ---
 

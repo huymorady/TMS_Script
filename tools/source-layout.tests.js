@@ -674,6 +674,51 @@ test("chat send flow guards progress DOM updates after modal detach", () => {
   );
 });
 
+test("chat lifecycle safety helpers are explicit", () => {
+  const lifecycle = readLifecycleSource();
+  const chat = readChatFlowSource();
+
+  [
+    "function nextSegmentLifecycleToken(",
+    "let segmentWatcherEpoch = 0n",
+    "const myEpoch = nextSegmentWatcherEpoch()",
+    "loadSegmentInfo._token = 0n",
+    "function renderSegmentContext(",
+    "contentEl.innerHTML = renderSegmentContext(seg, stringId)",
+  ].forEach((snippet) => {
+    assert.ok(lifecycle.includes(snippet), `lifecycle should include ${snippet}`);
+  });
+
+  assert.ok(
+    !lifecycle.includes("const sections = [];"),
+    "loadSegmentInfo should delegate context HTML rendering",
+  );
+
+  [
+    "function createChatRunIdTag(",
+    "function appendBatchSeedMessage(",
+    "appendBatchSeedMessage(runId)",
+    "contentEl.appendChild(createChatRunIdTag(runId))",
+  ].forEach((snippet) => {
+    assert.ok(chat.includes(snippet), `chat seed DOM rendering should include ${snippet}`);
+  });
+
+  assert.ok(
+    !chat.includes("indexOf('시드됨')"),
+    "runId tag insertion should not depend on Korean seed text search",
+  );
+
+  [
+    "const actionStringId = currentStringId;",
+    "const session = getSession(actionStringId);",
+    "setReviewOverride(runId, actionStringId, text)",
+    "const requestStringId = currentStringId;",
+    "const session = getSession(requestStringId);",
+  ].forEach((snippet) => {
+    assert.ok(chat.includes(snippet), `chat action snapshots should include ${snippet}`);
+  });
+});
+
 test("small known-issue fixes are backed by named guards", () => {
   const api = readApiSource();
   const compact = readCompactHelpersSource();

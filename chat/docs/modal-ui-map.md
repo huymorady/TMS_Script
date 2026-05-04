@@ -7,7 +7,7 @@
 - 버튼/탭/렌더 함수/상태 저장소의 연결고리를 한눈에 본다.
 - 새 패치 전에 어느 범위를 건드려야 하는지 빠르게 판단한다.
 
-기준 버전: `v0.8.20`
+기준 버전: `v0.8.21`
 
 주요 소스:
 - 모달 HTML: `src/cat-tool-chat/sections/16-modal/01-template.js`
@@ -141,8 +141,8 @@ flowchart LR
 
 | UI | handler/render | 상태/저장소 | 파일 |
 |---|---|---|---|
-| 세그먼트 정보 | `loadSegmentInfo` | `currentStringId`, `currentSegment`, TMS segment detail | `18-modal-lifecycle.js` |
-| 메시지 목록 | `renderChatHistory`, `appendMessage` | `SESSIONS` | `19-chat-flow.js` |
+| 세그먼트 정보 | `loadSegmentInfo`, `renderSegmentContext` | `currentStringId`, `currentSegment`, TMS segment detail | `18-modal-lifecycle.js` |
+| 메시지 목록 | `renderChatHistory`, `appendMessage`, `appendBatchSeedMessage` | `SESSIONS`, batch seed runId tag | `19-chat-flow.js` |
 | 프롬프트 선택 | `renderChatPromptSelect`, `syncChatPromptSelects` | `ACTIVE_PROMPT_ID` | `16-modal/03-selects.js` |
 | 모델 선택 | `renderModelSelect`, `syncModelSelects` | `MODEL` | `16-modal/03-selects.js` |
 | 전송 | `onSend` | `SESSIONS`, `currentSegment`, TMS API, progress DOM guard | `19-chat-flow.js` |
@@ -154,6 +154,7 @@ flowchart LR
 - 채팅 메시지 UI를 고칠 때는 `appendMessage`와 `onChatMessageAction`을 같이 본다.
 - 현재 세그먼트가 바뀌는 문제는 `onSend`의 snapshot guard와 `loadSegmentInfo` token guard를 같이 본다.
 - 전송 중 모달을 닫은 뒤 progress 메시지나 버튼 상태가 어색하면 `isChatProgressMessageConnected`와 `isModalOwnedNode` guard를 본다.
+- 배치 결과 시드 메시지의 runId tag는 `appendBatchSeedMessage`와 `createChatRunIdTag`에서 DOM으로 붙인다.
 - 채팅 프롬프트 선택은 batch phase prompt와 분리되어 있다. batch는 Phase 슬롯을 쓴다.
 
 ---

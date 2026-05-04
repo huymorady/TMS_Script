@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.20)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.21)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -276,6 +276,50 @@ document keydown Alt+Z
    -> 정책 A: 모달 내부/일반 페이지 허용
    -> 정책 B: INPUT/contentEditable 차단
    -> 정책 C: TEXTAREA 허용
+```
+
+## v0.8.21 chat lifecycle / rendering helper 지도
+
+위치:
+- `src/cat-tool-chat/sections/18-modal-lifecycle.js`
+- `src/cat-tool-chat/sections/19-chat-flow.js`
+
+| 함수/상태 | 현재 위치 | 역할 |
+|---|---:|---|
+| `nextSegmentLifecycleToken` | `18-modal-lifecycle.js` | `loadSegmentInfo`와 watcher epoch가 사용하는 단조 증가 token을 BigInt로 갱신 |
+| `nextSegmentWatcherEpoch` | `18-modal-lifecycle.js` | watcher 시작/중지 시 이전 async 루프를 무효화하는 epoch helper |
+| `renderContextSection` | `18-modal-lifecycle.js` | 세그먼트 context panel의 label/value 한 줄을 escapeHtml 경유로 렌더 |
+| `renderSegmentContext` | `18-modal-lifecycle.js` | 세그먼트 ID, 원문, 기존 번역을 한 곳에서 조립해 inline template 누락을 줄임 |
+| `createChatRunIdTag` | `19-chat-flow.js` | batch seed 메시지 안의 runId tag DOM 노드를 직접 생성 |
+| `appendBatchSeedMessage` | `19-chat-flow.js` | `"시드됨"` 텍스트 검색 없이 batch seed system 메시지와 runId tag를 DOM으로 구성 |
+| `actionStringId` | `19-chat-flow.js` | 인라인 apply/override/copy 액션 시작 시점의 stringId snapshot |
+| `requestStringId` | `19-chat-flow.js` | `onAdoptTranslation` 시작 시점의 stringId snapshot |
+
+현재 연결:
+
+```text
+startSegmentWatcher / stopSegmentWatcher
+-> nextSegmentWatcherEpoch
+   -> nextSegmentLifecycleToken
+
+loadSegmentInfo
+-> nextSegmentLifecycleToken(loadSegmentInfo._token)
+-> fetchSegmentDetail
+-> renderSegmentContext
+
+renderChatHistory(batch_import)
+-> appendBatchSeedMessage
+   -> createChatRunIdTag
+
+onChatMessageAction
+-> actionStringId snapshot
+-> getSession(actionStringId)
+-> setReviewOverride(runId, actionStringId, text)
+
+onAdoptTranslation
+-> requestStringId snapshot
+-> getSession(requestStringId)
+-> findTranslationTextareaStrict(requestStringId)
 ```
 
 ---

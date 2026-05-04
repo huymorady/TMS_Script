@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.20
+// @version      0.8.21
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,7 +14,7 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.20)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.21)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~48
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............ ~151
@@ -48,7 +48,7 @@
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.20';
+    const SCRIPT_VERSION = '0.8.21';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -9075,7 +9075,17 @@
     let segmentWatcherId = null;
     // race 가드: 이전 watcher의 in-flight loadSegmentInfo()가 다음 watcher가 시작된 뒤
     // 늦게 도착해서 stale render를 트리거하는 것을 막기 위한 epoch.
-    let segmentWatcherEpoch = 0;
+    let segmentWatcherEpoch = 0n;
+    function nextSegmentLifecycleToken(current) {
+        const base = typeof current === 'bigint'
+            ? current
+            : BigInt(Number.isSafeInteger(current) ? current : 0);
+        return base + 1n;
+    }
+    function nextSegmentWatcherEpoch() {
+        segmentWatcherEpoch = nextSegmentLifecycleToken(segmentWatcherEpoch);
+        return segmentWatcherEpoch;
+    }
     const modalOpenMaintenanceState = {
         schemaChecked: false,
         backupRestoreChecked: false,
@@ -9112,7 +9122,7 @@
     // 모달 열린 동안 세그먼트 변경 자동 감지
     function startSegmentWatcher() {
         stopSegmentWatcher();
-        const myEpoch = ++segmentWatcherEpoch;
+        const myEpoch = nextSegmentWatcherEpoch();
         segmentWatcherId = setInterval(async () => {
             // 세대가 바뀌면 (다른 watcher가 시작) 조용히 종료
             if (myEpoch !== segmentWatcherEpoch) return;
@@ -9128,7 +9138,7 @@
                 try {
                     await loadSegmentInfo(targetId);
                     // 로드 완료 시점에서 epoch나 대상 세그먼트가 바뀌었으면
-                    // 이 render는 stale이므로 듬냈다.
+                    // 이 render는 stale이므로 버린다.
                     if (myEpoch !== segmentWatcherEpoch) return;
                     if (currentStringId !== targetId) return;
                     renderChatHistory();
@@ -9143,8 +9153,8 @@
             clearInterval(segmentWatcherId);
             segmentWatcherId = null;
         }
-        // 변경 수례를 올려 남아 있는 in-flight tick이 스스로 종료하도록 유도
-        segmentWatcherEpoch++;
+        // 변경 세대를 올려 남아 있는 in-flight tick이 스스로 종료하도록 유도
+        nextSegmentWatcherEpoch();
     }
 
     async function showModal() {
@@ -9184,13 +9194,68 @@
         stopSegmentWatcher();
     }
 
+    function renderContextSection(label, valueHtml) {
+        return `
+<div class="tw-context-section">
+    <div class="tw-context-label">${escapeHtml(label)}</div>
+    <div class="tw-context-value">${valueHtml}</div>
+</div>`;
+    }
+
+    function renderSegmentContext(seg, stringId) {
+        const contextSections = [];
+        contextSections.push(renderContextSection('원문', escapeHtml(seg.origin_string || '')));
+        if (seg.char_limit && seg.char_limit > 0) {
+            contextSections.push(renderContextSection('글자수 제한', `${Number(seg.char_limit) || 0}자`));
+        }
+        if (Array.isArray(seg.match_terms) && seg.match_terms.length) {
+            const terms = seg.match_terms.map(t => {
+                const s = t.trans?.['zh-Hans'] || t.trans?.zh || '?';
+                const d = t.trans?.ko || '?';
+                return `${escapeHtml(s)} → ${escapeHtml(d)}`;
+            }).join('<br>');
+            contextSections.push(renderContextSection(`용어집 (${seg.match_terms.length})`, terms));
+        }
+        if (seg.active_result?.result) {
+            contextSections.push(renderContextSection('현재 번역', escapeHtml(seg.active_result.result)));
+        }
+        if (seg.context) {
+            contextSections.push(renderContextSection('Context ID', escapeHtml(seg.context)));
+        }
+
+        // 배치 정보 (있을 때만 표시)
+        const workState = getSegmentWorkState(stringId);
+        if (workState.batch.hasPhase3 || workState.batch.hasRevision) {
+            const lines = [];
+            if (workState.batch.groupId) {
+                lines.push(`<div><b>그룹:</b> ${escapeHtml(workState.batch.groupId)}</div>`);
+            }
+            if (workState.batch.phase3Text) {
+                lines.push(`<div><b>Phase 2:</b> ${escapeHtml(workState.batch.phase3Text)}</div>`);
+            }
+            if (workState.batch.hasRevision) {
+                if (workState.batch.changed && workState.batch.revisionText) {
+                    const reasons = workState.batch.reasons.length
+                        ? ` <span class="tw-muted">(${escapeHtml(workState.batch.reasons.join(', '))})</span>`
+                        : '';
+                    lines.push(`<div><b>Phase 3:</b> ${escapeHtml(workState.batch.revisionText)}${reasons}</div>`);
+                } else {
+                    lines.push('<div><b>Phase 3:</b> <span class="tw-muted">유지 (Phase 2 그대로)</span></div>');
+                }
+            }
+            contextSections.push(renderContextSection('📦 배치 결과', lines.join('')));
+        }
+        return contextSections.join('');
+    }
+
     async function loadSegmentInfo(stringId) {
         // v0.7.22 (#C1-P1-7): 빠른 세그먼트 전환 시 동시 로드 race 방지.
         //   token + stringId 둘 다 검증해야 같은 세그먼트로 빠르게 다시 들어왔을 때도 안전.
         // v0.7.29 (#D3-P1-7): 진입 시 currentSegment를 즉시 비워 이전 세그먼트가 잘못 남는 걸 막는다.
         //   이전에는 fetchSegmentDetail 실패 시 currentSegment가 이전 값으로 유지되어
         //   onSend에서 (새 stringId + 이전 segment) 조합 snapshot이 생길 수 있었다.
-        const token = ++loadSegmentInfo._token;
+        const token = nextSegmentLifecycleToken(loadSegmentInfo._token);
+        loadSegmentInfo._token = token;
         currentSegment = null;
         const infoEl = $('.tw-seg-info', modalEl);
         const contentEl = $('.tw-context-content', modalEl);
@@ -9211,85 +9276,38 @@
 
             infoEl.textContent = `#${stringId} · ${seg.context || '—'} · ${seg.file_name || ''}`;
 
-            // 컨텍스트 렌더
-            const sections = [];
-            sections.push(`
-<div class="tw-context-section">
-    <div class="tw-context-label">원문</div>
-    <div class="tw-context-value">${escapeHtml(seg.origin_string || '')}</div>
-</div>`);
-            if (seg.char_limit && seg.char_limit > 0) {
-                sections.push(`
-<div class="tw-context-section">
-    <div class="tw-context-label">글자수 제한</div>
-    <div class="tw-context-value">${Number(seg.char_limit) || 0}자</div>
-</div>`);
-            }
-            if (seg.match_terms && seg.match_terms.length) {
-                const terms = seg.match_terms.map(t => {
-                    const s = t.trans?.['zh-Hans'] || t.trans?.zh || '?';
-                    const d = t.trans?.ko || '?';
-                    return `${escapeHtml(s)} → ${escapeHtml(d)}`;
-                }).join('<br>');
-                sections.push(`
-<div class="tw-context-section">
-    <div class="tw-context-label">용어집 (${seg.match_terms.length})</div>
-    <div class="tw-context-value">${terms}</div>
-</div>`);
-            }
-            if (seg.active_result?.result) {
-                sections.push(`
-<div class="tw-context-section">
-    <div class="tw-context-label">현재 번역</div>
-    <div class="tw-context-value">${escapeHtml(seg.active_result.result)}</div>
-</div>`);
-            }
-            if (seg.context) {
-                sections.push(`
-<div class="tw-context-section">
-    <div class="tw-context-label">Context ID</div>
-    <div class="tw-context-value">${escapeHtml(seg.context)}</div>
-</div>`);
-            }
-
-            // 배치 정보 (있을 때만 표시)
-            const workState = getSegmentWorkState(stringId);
-            if (workState.batch.hasPhase3 || workState.batch.hasRevision) {
-                const lines = [];
-                if (workState.batch.groupId) {
-                    lines.push(`<div><b>그룹:</b> ${escapeHtml(workState.batch.groupId)}</div>`);
-                }
-                if (workState.batch.phase3Text) {
-                    lines.push(`<div><b>Phase 2:</b> ${escapeHtml(workState.batch.phase3Text)}</div>`);
-                }
-                if (workState.batch.hasRevision) {
-                    if (workState.batch.changed && workState.batch.revisionText) {
-                        const reasons = workState.batch.reasons.length
-                            ? ` <span class="tw-muted">(${escapeHtml(workState.batch.reasons.join(', '))})</span>`
-                            : '';
-                        lines.push(`<div><b>Phase 3:</b> ${escapeHtml(workState.batch.revisionText)}${reasons}</div>`);
-                    } else {
-                        lines.push(`<div><b>Phase 3:</b> <span class="tw-muted">유지 (Phase 2 그대로)</span></div>`);
-                    }
-                }
-                sections.push(`
-<div class="tw-context-section">
-    <div class="tw-context-label">📦 배치 결과</div>
-    <div class="tw-context-value">${lines.join('')}</div>
-</div>`);
-            }
-
-            contentEl.innerHTML = sections.join('');
+            contentEl.innerHTML = renderSegmentContext(seg, stringId);
         } catch (e) {
             if (token !== loadSegmentInfo._token) return;
             contentEl.innerHTML = `<span class="tw-muted">오류: ${escapeHtml(e.message)}</span>`;
         }
     }
-    loadSegmentInfo._token = 0;
+    loadSegmentInfo._token = 0n;
 
     // ========================================================================
     // §19 채팅 흐름
     // ========================================================================
+    function createChatRunIdTag(runId) {
+        const tag = document.createElement('a');
+        tag.className = 'tw-chat-runid-tag';
+        tag.href = '#';
+        tag.dataset.runId = String(runId);
+        tag.title = 'review 탭에서 이 run을 활성화하고 해당 행으로 점프';
+        tag.textContent = ` (run ${runId})`;
+        return tag;
+    }
+
+    function appendBatchSeedMessage(runId) {
+        const sysMsg = appendMessage('system', '');
+        const contentEl = $('.tw-msg-content', sysMsg);
+        if (!contentEl) return sysMsg;
+        contentEl.textContent = '';
+        contentEl.appendChild(document.createTextNode('📦 배치 결과로 시드됨'));
+        if (runId) contentEl.appendChild(createChatRunIdTag(runId));
+        contentEl.appendChild(document.createTextNode(' — 아래 후보를 출발점으로 요청을 입력하세요.'));
+        return sysMsg;
+    }
+
     function renderChatHistory() {
         const messagesEl = $('.tw-chat-messages', modalEl);
         const session = getSession(currentStringId);
@@ -9299,35 +9317,7 @@
         // v0.7.8 (#3): runId가 있으면 클릭 가능한 태그로 표시 — review 탭 점프
         if (session.system && session.source === 'batch_import') {
             const runId = session.importedFromRunId || '';
-            if (runId) {
-                const sysMsg = appendMessage('system', '📦 배치 결과로 시드됨 — 아래 후보를 출발점으로 요청을 입력하세요.');
-                const contentEl = $('.tw-msg-content', sysMsg);
-                if (contentEl) {
-                    const tag = document.createElement('a');
-                    tag.className = 'tw-chat-runid-tag';
-                    tag.href = '#';
-                    tag.dataset.runId = String(runId);
-                    tag.title = 'review 탭에서 이 run을 활성화하고 해당 행으로 점프';
-                    tag.textContent = ` (run ${runId})`;
-                    // 📦 ... 시드됨 [tag] — 아래 ...
-                    const seedMatch = contentEl.firstChild && contentEl.firstChild.nodeType === 3
-                        ? contentEl.firstChild.nodeValue : '';
-                    if (seedMatch) {
-                        const insertAt = seedMatch.indexOf('시드됨');
-                        if (insertAt >= 0) {
-                            const before = seedMatch.slice(0, insertAt + '시드됨'.length);
-                            const after = seedMatch.slice(insertAt + '시드됨'.length);
-                            contentEl.firstChild.nodeValue = before;
-                            contentEl.appendChild(tag);
-                            contentEl.appendChild(document.createTextNode(after));
-                        } else {
-                            contentEl.appendChild(tag);
-                        }
-                    }
-                }
-            } else {
-                appendMessage('system', '📦 배치 결과로 시드됨 — 아래 후보를 출발점으로 요청을 입력하세요.');
-            }
+            appendBatchSeedMessage(runId);
         }
 
         if (!session.messages.length) {
@@ -9577,6 +9567,9 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         const contentEl = $('.tw-msg-content', msgEl);
         const text = contentEl ? contentEl.textContent : '';
         if (!text) return;
+        // 클릭 시점의 세그먼트 ID를 고정한다. 이후 watcher가 currentStringId를 바꿔도
+        // 이 action은 사용자가 누른 메시지가 보이던 세그먼트 기준으로 처리한다.
+        const actionStringId = currentStringId;
 
         if (btn.classList.contains('tw-msg-action-copy')) {
             if (navigator.clipboard?.writeText) {
@@ -9592,11 +9585,11 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
 
         // v0.7.8 (#1): override로 굳히기 — chat 결과를 review override에 영속 반영
         if (btn.classList.contains('tw-msg-action-override')) {
-            if (!currentStringId) {
+            if (!actionStringId) {
                 toast('현재 세그먼트 ID를 알 수 없습니다.', 'error');
                 return;
             }
-            const session = getSession(currentStringId);
+            const session = getSession(actionStringId);
             // 우선순위: session.importedFromRunId (배치 시드된 경우) → 활성 batch run
             const runId = session.importedFromRunId || getActiveBatchRunId();
             if (!runId) {
@@ -9613,15 +9606,15 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 const runs = loadBatchRuns();
                 const run = runs[runId];
                 const translations = run?.phase3?.parsed?.translations || [];
-                const targetId = normalizeId(currentStringId);
+                const targetId = normalizeId(actionStringId);
                 const has = Array.isArray(translations) && translations.some(it => normalizeId(it?.id) === targetId);
                 if (!has) {
-                    toast(`run ${runId}에 세그먼트 ${currentStringId}가 없어 override로 굳힐 수 없습니다.`, 'warn');
+                    toast(`run ${runId}에 세그먼트 ${actionStringId}가 없어 override로 굳힐 수 없습니다.`, 'warn');
                     return;
                 }
             } catch (e) { dwarn('override gate 검증 실패', e); }
             try {
-                setReviewOverride(runId, currentStringId, text);
+                setReviewOverride(runId, actionStringId, text);
                 toast(`override로 굳혔습니다 (run ${runId})`, 'success');
                 // review 탭이 열려 있으면 즉시 갱신
                 if (currentMainTab === 'review') {
@@ -9635,12 +9628,12 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         }
 
         if (btn.classList.contains('tw-msg-action-apply')) {
-            if (!currentStringId) {
+            if (!actionStringId) {
                 toast('현재 세그먼트 ID를 알 수 없습니다.', 'error');
                 return;
             }
             // v0.7.32 (#D6-P2-9): apply 경로는 strict lookup — 활성 item / focused fallback 수용 안 함.
-            const textarea = findTranslationTextareaStrict(currentStringId);
+            const textarea = findTranslationTextareaStrict(actionStringId);
             if (!textarea) {
                 toast('번역 입력창을 찾지 못했습니다. 세그먼트를 먼저 클릭하세요.', 'error');
                 if (navigator.clipboard?.writeText) {
@@ -9652,7 +9645,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             }
             try {
                 injectTextareaValue(textarea, text);
-                try { clearAppliedFromBatch(currentStringId); } catch (err) { /* noop */ }
+                try { clearAppliedFromBatch(actionStringId); } catch (err) { /* noop */ }
                 toast('이 결과를 셀에 적용했습니다.', 'success');
             } catch (err) {
                 console.error('[TMS-WF] inline apply 실패:', err);
@@ -9662,7 +9655,12 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
     }
 
     function onAdoptTranslation() {
-        const session = getSession(currentStringId);
+        const requestStringId = currentStringId;
+        if (!requestStringId) {
+            toast('현재 세그먼트 ID를 알 수 없습니다.', 'error');
+            return;
+        }
+        const session = getSession(requestStringId);
         const last = session.messages[session.messages.length - 1];
         if (!last || last.role !== 'ai') {
             toast('AI 응답이 없어 채택할 번역이 없습니다.', 'error');
@@ -9673,7 +9671,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
 
         // 번역 입력 textarea 찾기
         // v0.7.32 (#D6-P2-9): adopt 경로도 strict lookup으로 일점 수행.
-        const textarea = findTranslationTextareaStrict(currentStringId);
+        const textarea = findTranslationTextareaStrict(requestStringId);
         if (!textarea) {
             // 원인: 사용자가 해당 세그먼트 UI를 열지 않은 상태
             toast('번역 입력창을 찾지 못했습니다. 세그먼트를 먼저 클릭하세요.', 'error');
@@ -9692,7 +9690,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         try {
             injectTextareaValue(textarea, translation);
             // chat에서 채택한 순간 출처가 batch→chat으로 전환되므로 applied 기록 제거
-            try { clearAppliedFromBatch(currentStringId); } catch (err) { console.warn('[TMS-WF] applied 기록 제거 실패', err); }
+            try { clearAppliedFromBatch(requestStringId); } catch (err) { console.warn('[TMS-WF] applied 기록 제거 실패', err); }
             toast('번역 입력창에 채웠습니다. 확인 후 저장하세요.', 'success');
             dverbose('textarea 주입 완료:', translation.slice(0, 50) + '...');
             hideModal();

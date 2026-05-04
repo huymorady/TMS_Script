@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.20 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.21 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -72,10 +72,7 @@
 ### §18 / §19 (Show/Hide · 채팅)
 | 라인 | 분류 | 내용 | 권장 |
 |---|---|---|---|
-| §18 L8088 | 타입 | watcher token 무한 증가 — overflow 비현실적이지만 가능 | BigInt 또는 overflow assert |
-| §18 L8160–8180 | XSS 위험 | inline 템플릿 — escapeHtml 누락 가능 | `renderSegmentContext` 함수로 집중 |
-| §19 L8310–8320 | race | runId 태그 삽입이 "시드됨" 텍스트 검색 의존 | DOM 노드 직접 append |
-| §19 L8450 | 상태 | `getSession(currentStringId)`가 다른 탭의 수동 편집을 가져올 수 있음 | requestStringId snapshot 사용 + 주석 |
+| - | - | 현재 활성 이슈 없음 | - |
 
 ### §20 / §21 (설정 · 단축키)
 | 라인 | 분류 | 내용 | 권장 |
@@ -124,6 +121,7 @@
 | §1/§11/§12 0.8.18 | 저장소 마이그레이션 | `CURRENT_SCHEMA_VERSION=2`와 `SCHEMA_MIGRATIONS[2]`를 추가하고 applied/override 레거시 데이터를 one-time writeback한다. applied는 full text 대신 `hash+textLength` signature만 저장하며, override GC는 실제 `BATCH_RUNS` 키와 stale activeRunId를 같은 index helper로 판정한다 |
 | §9/§13/§14 0.8.19 | 프롬프트/카테고리 계약 | `CURRENT_SCHEMA_VERSION=3`과 `BATCH_PHASE_PROMPT_CONFIG`를 추가해 Phase frame/default seed를 LS-backed config로 정규화한다. Phase category snapshot은 catalog version/droppedIds를 남기며, batch-to-chat import는 `allowFallback` 기본 허용, prefix prompt는 explicit `isWorkflowMode` 옵션을 지원한다 |
 | §20/§21 0.8.20 | 성능/신뢰/문서 | 워크스페이스 stats 캐시와 명시적 무효화, 초기화 전 백업 성공 확인 toast, Alt+Z 정책 A/B/C helper 문서화를 추가 |
+| §18/§19 0.8.21 | 생명주기/렌더/상태 | BigInt lifecycle token, `renderSegmentContext`, DOM 기반 batch seed run tag, chat action/adopt stringId snapshot으로 남은 Show/Hide·채팅 이슈를 정리 |
 
 ---
 
