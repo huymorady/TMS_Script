@@ -4,6 +4,7 @@ const path = require("node:path");
 const test = require("node:test");
 
 const repoRoot = path.resolve(__dirname, "..");
+const userscriptPath = path.join(repoRoot, "cat-tool-chat.user.js");
 const manifestPath = path.join(repoRoot, "src", "cat-tool-chat", "manifest.json");
 const batchActionsPath = path.join(
   repoRoot,
@@ -232,6 +233,14 @@ function readManifestFiles() {
   return JSON.parse(fs.readFileSync(manifestPath, "utf8")).files;
 }
 
+function readUserscriptSource() {
+  return fs.readFileSync(userscriptPath, "utf8");
+}
+
+function lineNumberAt(source, index) {
+  return source.slice(0, index).split(/\r?\n/).length;
+}
+
 function readBatchActionsSource() {
   return fs.readFileSync(batchActionsPath, "utf8");
 }
@@ -392,6 +401,29 @@ test("large userscript sections are split into focused source folders", () => {
   ].forEach((file) => {
     assert.ok(!files.includes(file), `${file} should be replaced by focused source chunks`);
   });
+});
+
+test("module ToC line anchors match built section markers", () => {
+  const source = readUserscriptSource();
+  const tocAnchors = new Map();
+  for (const match of source.matchAll(/\/\/\s+(§\d+)\s+.*?~(\d+)/g)) {
+    tocAnchors.set(match[1], Number(match[2]));
+  }
+
+  for (let section = 1; section <= 21; section += 1) {
+    const label = `§${section}`;
+    const expectedLine = tocAnchors.get(label);
+    assert.ok(Number.isFinite(expectedLine), `ToC should include ${label}`);
+
+    const marker = source.match(new RegExp(`^    // ${label}`, "m"));
+    assert.ok(marker, `built userscript should include a ${label} marker`);
+    const actualLine = lineNumberAt(source, marker.index);
+    const drift = Math.abs(actualLine - expectedLine);
+    assert.ok(
+      drift <= 20,
+      `ToC ${label} says ~${expectedLine}, but built marker is at ${actualLine}`,
+    );
+  }
 });
 
 test("batch phase runner delegates workflow steps to focused helpers", () => {

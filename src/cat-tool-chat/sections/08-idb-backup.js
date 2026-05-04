@@ -1,6 +1,6 @@
 
     // ========================================================================
-    // v0.7.7 (#12): IndexedDB ring 백업
+    // §8  IndexedDB ring 백업 — v0.7.7 (#12)
     // - 5 slot ring buffer. nextSlot은 LS에 보관(IDB 실패 시에도 진행).
     // - snapshot 내용: sessions(전체) + overrides(전체) + runs(메타+parsed only, raw 제외)
     // - trigger: override 누적 N회, 또는 phase45 완료, 또는 수동.

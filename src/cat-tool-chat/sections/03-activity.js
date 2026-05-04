@@ -1,6 +1,6 @@
 
     // ========================================================================
-    // v0.7.11: Activity ring (감사 로그)
+    // §3  Activity ring (감사 로그) — v0.7.11
     // - 메모리 ring + LS 동기화. 워크스페이스 탭에서 가시화.
     // - logActivity(category, message, meta) 로 호출. 콘솔 출력은 LOG_RANK 가드.
     // - getActivityLog() 로 최근 N개 조회 (최신이 0번 인덱스).

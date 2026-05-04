@@ -1,6 +1,6 @@
 
     // ========================================================================
-    // 리뷰 탭 인라인 수정 override (run+id 키, phase 데이터는 불변 유지)
+    // §12 리뷰 탭 인라인 수정 override (run+id 키, phase 데이터는 불변 유지)
     // ========================================================================
     const REVIEW_OVERRIDE_ENTRY_VERSION = 2;
     function isReviewOverrideObject(value) {
