@@ -1,0 +1,28 @@
+{
+  "files": [
+    "00-userscript-header.js",
+    "01-iife-open.js",
+    "sections/01-constants.js",
+    "sections/02-utils.js",
+    "sections/03-activity.js",
+    "sections/04-api.js",
+    "sections/05-batch-compact-helpers.js",
+    "sections/06-textarea-dom.js",
+    "sections/07-sessions.js",
+    "sections/08-idb-backup.js",
+    "sections/09-prompts.js",
+    "sections/10-active-segment.js",
+    "sections/11-applied-from-batch.js",
+    "sections/12-review-overrides.js",
+    "sections/13-batch-to-chat.js",
+    "sections/14-context-and-prompts.js",
+    "sections/15-batch-state.js",
+    "sections/16-modal-template-css.js",
+    "sections/17-event-handlers.js",
+    "sections/18-modal-lifecycle.js",
+    "sections/19-chat-flow.js",
+    "sections/20-settings-panel.js",
+    "sections/21-hotkeys-debug.js",
+    "99-iife-close.js"
+  ]
+}

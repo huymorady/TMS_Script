@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.7.51 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.0 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -15,7 +15,7 @@
 
 | § | 라인 | 분류 | 내용 | 권장 조치 |
 |---|---|---|---|---|
-| §Repo | 전체 | 유지보수 | `src/ + build/watch` 기반은 준비됐지만 원본이 아직 `src/cat-tool-chat.user.js` 단일 파일이라 실제 변경 위치 탐색과 회귀 범위 판단은 계속 어렵다 | 기능 단위 모듈로 `src/`를 분리하고, 빌드 단계에서 루트 배포 파일 하나로 합치기 |
+| §Repo | 전체 | 유지보수 | ToC 기준 1차 분리는 완료됐지만 `§16`, `§17`, `§20` 같은 큰 섹션은 여전히 한 파일 안에 UI/핸들러/상태 갱신이 섞여 있다 | 0.8.1+에서 큰 섹션을 기능 단위로 2차 분리 (`settings/`, `batch/`, `review/`) |
 | §9 | 2540–2600 | 유지보수 | `BATCH_PHASE_FRAME` + `BATCH_PHASE_PROMPT_DEFAULTS`가 코드 하드코드. V3.1 spec 변경 시 재배포 필요 | JSON 외부 설정으로 분리 (서버 또는 LS 폴백). 마이그 step 동반 |
 | §15 | 3550–3570 | 모놀리스 | `onRunBatchPhase`가 ~200줄 단일 함수 (수집+검증+API+poll+parse+에러). 단위 테스트 어렵다 | phase별 sub-함수로 분해 (`collectSegments`, `runPhase12`, `runPhase3`, `runPhase45`, `parseResult`) |
 
@@ -143,9 +143,10 @@
 | §2 L227–235 | 에러 | `parseRequiredInt` 실패 메시지에 실제 현재값을 함께 표시 |
 | §7 L1521–1540 | edge | 세션 TTL/통계 계산에서 시스템 시계 역행으로 생기는 음수 age를 무시 |
 | §20 L8900–8950 | 동기화 | 카테고리 enable 토글 저장 직후 LS 값을 다시 읽어 checkbox를 재동기화 |
-| §Repo 기반 | 유지보수 | `src/cat-tool-chat.user.js` 원본, `tools/build-userscript.js`, `npm run build/watch/build:check`로 배포 파일 최신성 검사 기반 추가 |
+| §Repo 기반 | 유지보수 | `tools/build-userscript.js`, `npm run build/watch/build:check`로 배포 파일 최신성 검사 기반 추가. 0.8.0에서 원본은 manifest 기반으로 전환 |
 | §2 L299–339 | UX | `twConfirm` Enter 단축키가 input/textarea/select/button/contenteditable 안에서는 네이티브 동작을 존중하도록 가드 |
 | §15 L3535 | 안정성 | `makeBatchRunId` 난수 suffix를 4자로 강제하고 길이 assert를 추가 |
+| §Repo 0.8.0 | 유지보수 | `src/cat-tool-chat/manifest.json` + `sections/*.js` ToC 기준 1차 분리. 배포 파일은 manifest 조립 결과로 생성 |
 
 ---
 

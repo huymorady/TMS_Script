@@ -1,6 +1,6 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.7.48)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.0)
 
-대상 파일: `cat-tool-chat.user.js`. 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
+대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 이슈는 [known-issues.md](known-issues.md).
 
 각 섹션 항목 형식:

@@ -1,0 +1,670 @@
+
+    // ========================================================================
+    // §5  Batch compact workflow helpers
+    // ========================================================================
+    function normalizeSegmentListResponse(listData) {
+        const payload = listData?.data;
+
+        if (Array.isArray(payload)) {
+            return {
+                segments: payload,
+                meta: { shape: 'data[]', count: payload.length },
+            };
+        }
+
+        if (payload && typeof payload === 'object') {
+            const items = Array.isArray(payload.items)
+                ? payload.items
+                : Array.isArray(payload.results)
+                    ? payload.results
+                    : [];
+            return {
+                segments: items,
+                meta: {
+                    shape: Array.isArray(payload.items)
+                        ? 'data.items[]'
+                        : Array.isArray(payload.results)
+                            ? 'data.results[]'
+                            : 'data{}',
+                    count: payload.count ?? items.length,
+                    page: payload.page,
+                    totalPage: payload.total_page,
+                },
+            };
+        }
+
+        return {
+            segments: [],
+            meta: { shape: typeof payload, count: 0 },
+        };
+    }
+
+    function normalizeId(id) {
+        const n = Number(id);
+        return Number.isFinite(n) ? n : id;
+    }
+
+    function analyzeIdCoverage(expectedIds, actualIds) {
+        const expected = expectedIds.map(normalizeId);
+        const actual = actualIds.map(normalizeId);
+        const expectedSet = new Set(expected);
+        const actualSet = new Set(actual);
+        const seen = new Set();
+        const duplicates = [];
+
+        for (const id of actual) {
+            if (seen.has(id) && !duplicates.includes(id)) duplicates.push(id);
+            seen.add(id);
+        }
+
+        return {
+            ok: expected.length === actual.length &&
+                expected.every(id => actualSet.has(id)) &&
+                actual.every(id => expectedSet.has(id)) &&
+                duplicates.length === 0,
+            missing: expected.filter(id => !actualSet.has(id)),
+            extra: actual.filter(id => !expectedSet.has(id)),
+            duplicates,
+            expectedCount: expected.length,
+            actualCount: actual.length,
+        };
+    }
+
+    // === SHARED TOKEN PATTERN ===
+    // 동일한 union을 cat-tool-shortcuts.user.js / cat-tool-tb.user.js와 공유한다.
+    // 세 스크립트 중 하나라도 수정하면 나머지 두 곳도 함께 갱신한다.
+    // 커버:
+    //   - {value1}, {0}, {한글}, {value-1}, {user.name} 등 중괄호 플레이스홀더
+    //   - %1$s, %2$d, %1$@, %1$i, %1$f 등 위치적 printf (v0.7.25 #C4-P2-22: i/f 추가)
+    //   - %@, %s, %d, %i, %f, %05d, %3.2f 등 단순 printf + width spec (v0.7.25 #C4-P2-22)
+    //   - %u, %x, %X, %o, %c, %p, %g, %e 추가 (v0.7.31 #D5-P1-12)
+    //   - %ld, %lld, %lu, %llu 등 long/longlong 수식 (v0.7.31 #D5-P1-12)
+    //   - \n, \r, \t 이스케이프 시퀀스
+    //   - <br>, <color=...>, <b>, <size=N>, <sprite=N> 등 임의 HTML/Unity rich text 태그
+    //   - [color=#...], [b], [url=...], [sprite] 등 임의 BBCode 태그
+    const TOKEN_PATTERN = new RegExp(
+        '\\{[^{}]+\\}'                  // 중괄호 플레이스홀더
+        + '|%\\d+\\$[sdifuxXocpge@]'           // 위치적 printf (v0.7.31 #D5-P1-12: u/x/X/o/c/p/g/e 추가)
+        + '|%[0-9]*(?:\\.[0-9]+)?l{1,2}[diouxX]' // %ld %lld %lu %llu (v0.7.31 #D5-P1-12)
+        + '|%[0-9]*(?:\\.[0-9]+)?[sdifuxXocpge@]' // 단순 printf + width/precision (v0.7.31 #D5-P1-12: u/x/X/o/c/p/g/e 추가)
+        + '|\\\\[nrt]'                  // \n \r \t 리터럴
+        + '|</?[a-zA-Z][^>]*>'            // 임의 HTML/Unity rich text
+        + '|\\[/?[a-zA-Z][^\\]]*\\]'  // 임의 BBCode
+    , 'g');
+
+    // v0.7.31 (#D5-P1-13): 순서 있는 플레이스홀더 리스트 (중복 보존).
+    //   extractPlaceholders는 Set 으로 중복을 떨구어 `%s %s` 순서 검사에는 쓰면 안 된다.
+    function listPlaceholders(text) {
+        return String(text || '').match(TOKEN_PATTERN) || [];
+    }
+
+    // v0.7.31 (#D5-P1-16): hanja-like 검사 전 protected token을 제거.
+    //   <color=...>, [color=#...] 같은 BBCode/HTML 태그 속 속성명이
+    //   한자로 오인되는 경우가 있어 false positive가 발생했다.
+    function stripProtectedTokens(text) {
+        return String(text || '').replace(TOKEN_PATTERN, '');
+    }
+
+    function extractPlaceholders(text) {
+        // presence(존재 여부) 검사용 — 중복 제거된 토큰 집합
+        return Array.from(new Set(String(text || '').match(TOKEN_PATTERN) || []));
+    }
+
+    // v0.7.16 (#1): 중복 플레이스홀더(`%s %s`)도 정확히 비교하기 위한 카운트 맵.
+    // src/dst 토큰 카운트 차이를 비교하여 누락/초과 토큰을 토큰별 갯수까지 잡아낸다.
+    function countPlaceholders(text) {
+        const counts = new Map();
+        for (const m of String(text || '').match(TOKEN_PATTERN) || []) {
+            counts.set(m, (counts.get(m) || 0) + 1);
+        }
+        return counts;
+    }
+
+    // v0.7.16 (#1): 토큰 카운트 기반 missing 검사. src 카운트 > dst 카운트인 토큰만 반환.
+    // 반환 형식: [{ token, expected, actual }] — Phase3/45 검증의 missingPlaceholders로 그대로 쓸 수 있음.
+    function diffPlaceholderCounts(srcText, dstText) {
+        const src = countPlaceholders(srcText);
+        const dst = countPlaceholders(dstText);
+        const out = [];
+        for (const [token, n] of src) {
+            const m = dst.get(token) || 0;
+            if (m < n) out.push({ token, expected: n, actual: m });
+        }
+        return out;
+    }
+
+    // v0.7.17 (#1): 토큰 카운트 기반 extra 검사. dst 카운트 > src 카운트인 토큰만 반환.
+    // 원문에 없던 `{0}`가 번역에 끼어들거나, `%s`가 1→2로 늘어난 경우를 잡는다.
+    // 반환 형식: [{ token, expected, actual }] (expected < actual)
+    function diffPlaceholderExtras(srcText, dstText) {
+        const src = countPlaceholders(srcText);
+        const dst = countPlaceholders(dstText);
+        const out = [];
+        for (const [token, m] of dst) {
+            const n = src.get(token) || 0;
+            if (m > n) out.push({ token, expected: n, actual: m });
+        }
+        return out;
+    }
+
+    function stripCodeFence(text) {
+        // 모든 ```json/``` 펜스를 제거. LLM이 두 개 블록을 붙이거나 닫는 펜스를
+        // 빠뜨려도 안전하게 본문을 노출시키기 위해 글로벌 치환을 사용.
+        return String(text || '')
+            .trim()
+            .replace(/```(?:json)?\s*/gi, '')
+            .replace(/```/g, '')
+            .trim();
+    }
+
+    // 텍스트에서 첫 번째 균형 잡힌 JSON 객체/배열 substring을 추출.
+    // 문자열 리터럴과 이스케이프를 인지하므로 본문 뒤에 자연어/추가 블록이
+    // 붙어 있어도 첫 완전 객체만 반환한다. 못 찾으면 null.
+    // v0.7.18 (#5): 앞쪽 닫히지 않은 `{` (예: "예: {")이 있으면 다음 후보에서 계속 탐색.
+    //   이전에는 첫 시작점이 닫히지 않으면 바로 null 반환해서 뒤 정상 JSON을 놓쳐다.
+    // v0.7.19 (#1): extractAllJsonCandidates에 위임 — 첫 후보만 반환.
+    function extractFirstJsonValue(text) {
+        const all = extractAllJsonCandidates(text);
+        return all.length ? all[0] : null;
+    }
+
+    // v0.7.19 (#1): 본문에서 모든 균형 잡힌 JSON 후보를 순서대로 추출.
+    //   앞쪽 "닫힌 엉뚱한 JSON"(예: `{"example":true}`)이 있어도 뒤의 진짜 JSON을
+    //   parseWorkflowJson이 expectedPhase로 골라낼 수 있도록 다중 후보를 제공.
+    //   닫히지 않은 시작점은 v0.7.18 (#5)와 동일하게 건너뛴다.
+    function extractAllJsonCandidates(text) {
+        const src = String(text || '');
+        const out = [];
+        for (let i = 0; i < src.length; i++) {
+            const ch = src[i];
+            if (ch !== '{' && ch !== '[') continue;
+            const open = ch;
+            const close = ch === '{' ? '}' : ']';
+            let depth = 0;
+            let inString = false;
+            let escape = false;
+            let closedAt = -1;
+            for (let j = i; j < src.length; j++) {
+                const c = src[j];
+                if (escape) { escape = false; continue; }
+                if (inString) {
+                    if (c === '\\') escape = true;
+                    else if (c === '"') inString = false;
+                    continue;
+                }
+                if (c === '"') { inString = true; continue; }
+                if (c === open) depth++;
+                else if (c === close) {
+                    depth--;
+                    if (depth === 0) { closedAt = j; break; }
+                }
+            }
+            if (closedAt >= 0) {
+                out.push(src.slice(i, closedAt + 1));
+                i = closedAt; // 닫힌 괄호 이후에서 다음 후보 탐색
+            }
+            // 닫히지 않은 시작점은 버리고 i++로 다음 시작점 탐색 (v0.7.18 #5)
+        }
+        return out;
+    }
+
+    function parseWorkflowJson(rawText, expectedPhase) {
+        const cleaned = stripCodeFence(rawText);
+        // 1) 통째 파싱 시도
+        let parsed = null;
+        let firstError = null;
+        try {
+            parsed = JSON.parse(cleaned);
+        } catch (e) {
+            firstError = e;
+        }
+        // 2) 통째 파싱 성공 + phase 일치(또는 expectedPhase 미지정) → 그대로 반환
+        if (parsed !== null && (!expectedPhase || parsed.phase === expectedPhase)) {
+            return parsed;
+        }
+        // 3) v0.7.19 (#1): 모든 JSON 후보를 순회하며 expectedPhase 일치 후보 탐색
+        const candidates = extractAllJsonCandidates(cleaned);
+        let firstParsed = parsed; // 통째 파싱이 성공했다면 이미 가진 값
+        for (const cand of candidates) {
+            if (cand === cleaned) continue; // 이미 위에서 시도함
+            let p;
+            try { p = JSON.parse(cand); } catch { continue; }
+            if (firstParsed === null) firstParsed = p;
+            if (!expectedPhase || p.phase === expectedPhase) return p;
+        }
+        // 4) phase 일치 후보 없음. 파싱은 되지만 phase가 다르면 명시적으로 알린다.
+        if (firstParsed !== null) {
+            if (expectedPhase && firstParsed.phase !== expectedPhase) {
+                throw new Error(`phase 불일치: 기대=${expectedPhase}, 실제=${firstParsed.phase}`);
+            }
+            return firstParsed;
+        }
+        throw firstError || new Error('JSON 파싱 실패 — 유효한 후보 없음');
+    }
+
+    function getJsonErrorContext(text, error) {
+        const message = error?.message || '';
+        const match = message.match(/position\s+(\d+)/i);
+        if (!match) {
+            return { message, position: null, before: '', after: '' };
+        }
+
+        const position = Number(match[1]);
+        return {
+            message,
+            position,
+            before: text.slice(Math.max(0, position - 140), position),
+            after: text.slice(position, position + 140),
+        };
+    }
+
+    function inspectSavedJson(rawText, expectedPhase) {
+        // parseWorkflowJson이 내부에서 stripCodeFence를 다시 수행하므로 raw를 그대로 전달.
+        // (이전 구현은 cleaned를 또 cleaning하는 중복이 있었다.)
+        const cleaned = stripCodeFence(rawText);
+        try {
+            const parsed = parseWorkflowJson(rawText, expectedPhase);
+            return { ok: true, cleaned, parsed };
+        } catch (error) {
+            return {
+                ok: false,
+                cleaned,
+                error,
+                context: getJsonErrorContext(cleaned, error),
+            };
+        }
+    }
+
+    function classifySavedResult(rawText) {
+        const text = String(rawText || '');
+        if (/Read timeout/i.test(text) && /bedrock-runtime/i.test(text)) {
+            return {
+                type: 'BEDROCK_READ_TIMEOUT',
+                message: 'Bedrock 모델 호출이 TMS 백엔드의 대기 시간 안에 끝나지 않았습니다.',
+            };
+        }
+        if (/endpoint URL/i.test(text) && /invoke/i.test(text)) {
+            return {
+                type: 'MODEL_ENDPOINT_ERROR',
+                message: '모델 엔드포인트 호출 오류 문자열이 결과 칸에 저장되었습니다.',
+            };
+        }
+        return null;
+    }
+
+    function makeWorkflowError(message, code) {
+        const error = new Error(message);
+        error.workflowCode = code;
+        return error;
+    }
+
+    function validatePhase12Compact(phase12Compact, segmentSource) {
+        const expectedIds = segmentSource.map(seg => normalizeId(seg.id));
+        const groups = Array.isArray(phase12Compact?.groups) ? phase12Compact.groups : [];
+        const groupedIds = groups.flatMap(group => Array.isArray(group.ids) ? group.ids.map(normalizeId) : []);
+        const coverage = analyzeIdCoverage(expectedIds, groupedIds);
+        const invalidGroups = groups
+            .map((group, index) => ({ group, index }))
+            .filter(({ group }) =>
+                !group.gid ||
+                !Array.isArray(group.ids) ||
+                !Array.isArray(group.rules)
+            )
+            .map(({ group, index }) => ({ index, gid: group.gid || null }));
+
+        return {
+            ok: phase12Compact?.phase === '1+2' &&
+                groups.length > 0 &&
+                coverage.ok &&
+                invalidGroups.length === 0,
+            coverage,
+            invalidGroups,
+            groupsCount: groups.length,
+        };
+    }
+
+    function buildExpectedGroupMap(phase12Compact) {
+        const expectedGroupById = new Map();
+        for (const group of (phase12Compact?.groups || [])) {
+            for (const id of (group.ids || [])) {
+                expectedGroupById.set(normalizeId(id), group.gid);
+            }
+        }
+        return expectedGroupById;
+    }
+
+    // warn-only 추가 검증 (char 길이, placeholder 순서, TB term 미사용)
+    // - charLimitOver: segment.char_limit이 있을 때 final 길이가 limit 초과 (없으면 origin_string 길이 * 2.5 + 30 임시 cap)
+    // - placeholderOrderMismatch: source/target placeholder 출현 순서가 다름
+    // - tbTermsMissed: tbTerms Map에 source가 있지만 final이 target을 포함하지 않음
+    function computeTranslationWarnings(items, sourceById, tbTerms, opts = {}) {
+        const charLimitOver = [];
+        const placeholderOrderMismatch = [];
+        const tbTermsMissed = [];
+        const tb = tbTerms instanceof Map ? tbTerms : null;
+        // v0.7.25 (#C4-P2-23): TB 매칭 옥션. 기본값은 기존 동작 유지 (case-sensitive, minLen=1).
+        const tbCaseSensitive = opts.tbCaseSensitive !== false;
+        const tbMinLen = Number.isFinite(opts.tbMinLen) && opts.tbMinLen > 0 ? opts.tbMinLen : 1;
+
+        for (const item of items) {
+            if (typeof item.t !== 'string' || !item.t) continue;
+            const id = normalizeId(item.id);
+            const seg = sourceById.get(id);
+            const src = seg?.origin_string || '';
+            const finalText = item.t;
+
+            // char limit
+            const explicitLimit = Number(seg?.char_limit) || 0;
+            const finalLen = Array.from(finalText).length;
+            if (explicitLimit > 0) {
+                if (finalLen > explicitLimit) charLimitOver.push({ id, length: finalLen, limit: explicitLimit, source: 'segment.char_limit' });
+            } else if (src) {
+                const srcLen = Array.from(src).length;
+                const softLimit = Math.max(30, Math.ceil(srcLen * 2.5));
+                if (finalLen > softLimit) charLimitOver.push({ id, length: finalLen, limit: softLimit, source: 'soft(2.5x+30)' });
+            }
+
+            // placeholder order
+            // v0.7.36 (#D10-P2): extractPlaceholders는 Set이라 `%s %s` 같은 중복 토큰의 순서가 사라진다.
+            //   순서 검사에는 listPlaceholders(중복 보존)을 써야 D5 검증과 일관된다.
+            const srcPh = listPlaceholders(src);
+            if (srcPh.length >= 2) {
+                const finalPh = listPlaceholders(finalText);
+                const srcSeq = srcPh.filter(p => finalPh.includes(p));
+                const finalSeq = finalPh.filter(p => srcPh.includes(p));
+                const minLen = Math.min(srcSeq.length, finalSeq.length);
+                let mismatched = false;
+                for (let i = 0; i < minLen; i += 1) {
+                    if (srcSeq[i] !== finalSeq[i]) { mismatched = true; break; }
+                }
+                if (mismatched) placeholderOrderMismatch.push({ id, expected: srcSeq, actual: finalSeq });
+            }
+
+            // v0.7.16 (#1): 중복 토큰 카운트 부족도 warn-only로 잡기
+            const phCountDiff = diffPlaceholderCounts(src, finalText);
+            if (phCountDiff.length) {
+                placeholderOrderMismatch.push({
+                    id,
+                    expected: phCountDiff.map(d => `${d.token}×${d.expected}`),
+                    actual: phCountDiff.map(d => `${d.token}×${d.actual}`),
+                    kind: 'count',
+                });
+            }
+
+            // tb terms
+            // v0.7.25 (#C4-P2-23): caseSensitive/minLen 옥션 적용. 기본은 기존 동작.
+            // v0.7.31 (#D5-P1-15): tb는 이제 Map<src, target[]>. 다수 target 중 하나라도
+            //   dst에 들어있으면 통과.
+            if (tb && tb.size && src) {
+                const haystackSrc = tbCaseSensitive ? src : src.toLowerCase();
+                const haystackDst = tbCaseSensitive ? finalText : finalText.toLowerCase();
+                const missed = [];
+                for (const [srcTerm, dstTerms] of tb) {
+                    if (!srcTerm || !Array.isArray(dstTerms) || dstTerms.length === 0) continue;
+                    if (srcTerm.length < tbMinLen) continue;
+                    const needleSrc = tbCaseSensitive ? srcTerm : srcTerm.toLowerCase();
+                    if (!haystackSrc.includes(needleSrc)) continue;
+                    const matched = dstTerms.some(dstTerm => {
+                        if (!dstTerm) return false;
+                        const needleDst = tbCaseSensitive ? dstTerm : dstTerm.toLowerCase();
+                        return haystackDst.includes(needleDst);
+                    });
+                    if (!matched) {
+                        missed.push({ src: srcTerm, expected: dstTerms.join(' / ') });
+                    }
+                }
+                if (missed.length) tbTermsMissed.push({ id, terms: missed });
+            }
+        }
+        return { charLimitOver, placeholderOrderMismatch, tbTermsMissed };
+    }
+
+    function validatePhase3Compact(phase12Compact, phase3Compact, segmentSource, options = {}) {
+        const expectedIds = segmentSource.map(seg => normalizeId(seg.id));
+        const expectedGroupById = buildExpectedGroupMap(phase12Compact);
+        const translations = Array.isArray(phase3Compact?.translations) ? phase3Compact.translations : [];
+        const actualIds = translations.map(item => normalizeId(item.id));
+        const coverage = analyzeIdCoverage(expectedIds, actualIds);
+
+        const wrongGroups = translations
+            .filter(item => expectedGroupById.get(normalizeId(item.id)) !== item.gid)
+            .map(item => ({
+                id: normalizeId(item.id),
+                expected: expectedGroupById.get(normalizeId(item.id)),
+                actual: item.gid,
+            }));
+
+        const sourceById = new Map(segmentSource.map(seg => [normalizeId(seg.id), seg]));
+        const invalidTranslationType = translations
+            .filter(item => typeof item.t !== 'string')
+            .map(item => normalizeId(item.id));
+
+        const emptyTranslations = translations
+            .filter(item => typeof item.t === 'string' && !item.t.trim())
+            .map(item => normalizeId(item.id));
+
+        const missingPlaceholders = [];
+        const extraPlaceholders = [];
+        for (const item of translations) {
+            const id = normalizeId(item.id);
+            const src = sourceById.get(id)?.origin_string || '';
+            const translated = typeof item.t === 'string' ? item.t : '';
+            // v0.7.16 (#1): 토큰 카운트 비교로 중복 누락(`%s %s` → `%s`)도 잡는다.
+            const diff = diffPlaceholderCounts(src, translated);
+            if (diff.length) {
+                missingPlaceholders.push({
+                    id,
+                    missing: diff.map(d => d.expected > 1 ? `${d.token}(×${d.actual}/${d.expected})` : d.token),
+                });
+            }
+            // v0.7.17 (#1): src에 없거나 더 적은 토큰이 dst에 추가된 경우도 게이트로 잡는다.
+            const extras = diffPlaceholderExtras(src, translated);
+            if (extras.length) {
+                extraPlaceholders.push({
+                    id,
+                    extra: extras.map(d => d.expected > 0 ? `${d.token}(×${d.actual}/${d.expected})` : `${d.token}(×${d.actual})`),
+                });
+            }
+        }
+
+        // v0.7.25 (#C4-P2-24): \p{Script=Han}/u로 교체 — CJK Extensions A-G까지 커버.
+        //   기존 [\u4e00-\u9fff]는 BMP CJK 일부(Basic)만 감지 가능했다.
+        // v0.7.31 (#D5-P1-16): protected token (BBCode/HTML 태그 속성명)을 제거한 뒤 검사.
+        const hanjaLike = translations
+            .filter(item => typeof item.t === 'string' && /\p{Script=Han}/u.test(stripProtectedTokens(item.t)))
+            .map(item => normalizeId(item.id));
+
+        // warn-only 추가 검증 (ok에 영향 없음)
+        const warnings = computeTranslationWarnings(translations, sourceById, options.tbTerms, options.tbMatch);
+
+        return {
+            ok: phase3Compact?.phase === '3' &&
+                coverage.ok &&
+                wrongGroups.length === 0 &&
+                invalidTranslationType.length === 0 &&
+                emptyTranslations.length === 0 &&
+                missingPlaceholders.length === 0 &&
+                extraPlaceholders.length === 0 &&
+                hanjaLike.length === 0,
+            coverage,
+            wrongGroups,
+            invalidTranslationType,
+            emptyTranslations,
+            missingPlaceholders,
+            extraPlaceholders,
+            hanjaLike,
+            // v0.7.25 (#C4-P2-23): TB 누락 요약 (warn-only 공개) — ok에는 영향 없음.
+            tbMissing: warnings.tbTermsMissed || [],
+            warnings,
+        };
+    }
+
+    function validatePhase45Compact(phase3Compact, phase45Compact, segmentSource, options = {}) {
+        const translations = Array.isArray(phase3Compact?.translations) ? phase3Compact.translations : [];
+        const expectedIds = translations.map(item => normalizeId(item.id));
+        const phase3ById = new Map(translations.map(item => [normalizeId(item.id), item]));
+        const revisions = Array.isArray(phase45Compact?.revisions) ? phase45Compact.revisions : [];
+        const actualIds = revisions.map(item => normalizeId(item.id));
+        const coverage = analyzeIdCoverage(expectedIds, actualIds);
+
+        const wrongGroups = revisions
+            .filter(item => phase3ById.get(normalizeId(item.id))?.gid !== item.gid)
+            .map(item => ({
+                id: normalizeId(item.id),
+                expected: phase3ById.get(normalizeId(item.id))?.gid,
+                actual: item.gid,
+            }));
+
+        const missingTField = revisions
+            .filter(item => !Object.prototype.hasOwnProperty.call(item, 't'))
+            .map(item => normalizeId(item.id));
+
+        const invalidTType = revisions
+            .filter(item => Object.prototype.hasOwnProperty.call(item, 't') && item.t !== null && typeof item.t !== 'string')
+            .map(item => normalizeId(item.id));
+
+        // phase3와 동일한 텍스트가 들어온 revision은 사실상 no-op으로 간주 → reason 요구에서 제외
+        const effectiveNoOpIds = new Set(
+            revisions
+                .filter(item => typeof item.t === 'string' && item.t === (phase3ById.get(normalizeId(item.id))?.t ?? null))
+                .map(item => normalizeId(item.id))
+        );
+
+        const invalidReasons = revisions
+            .filter(item => {
+                if (!Array.isArray(item.r)) return true;
+                if (typeof item.t === 'string' && item.r.length === 0 && !effectiveNoOpIds.has(normalizeId(item.id))) return true;
+                return false;
+            })
+            .map(item => normalizeId(item.id));
+
+        const finalTextById = new Map();
+        const emptyFinals = [];
+        for (const item of revisions) {
+            const id = normalizeId(item.id);
+            const phase3Text = phase3ById.get(id)?.t || '';
+            const finalText = item.t === null ? phase3Text : (typeof item.t === 'string' ? item.t : '');
+            finalTextById.set(id, finalText);
+            if (!finalText.trim()) emptyFinals.push(id);
+        }
+
+        const sourceById = new Map(segmentSource.map(seg => [normalizeId(seg.id), seg]));
+        const missingPlaceholders = [];
+        const extraPlaceholders = [];
+        for (const item of revisions) {
+            const id = normalizeId(item.id);
+            const src = sourceById.get(id)?.origin_string || '';
+            const finalText = finalTextById.get(id) || '';
+            // v0.7.16 (#1): 토큰 카운트 비교로 중복 누락도 잡는다.
+            const diff = diffPlaceholderCounts(src, finalText);
+            if (diff.length) {
+                missingPlaceholders.push({
+                    id,
+                    missing: diff.map(d => d.expected > 1 ? `${d.token}(×${d.actual}/${d.expected})` : d.token),
+                });
+            }
+            // v0.7.17 (#1): final 텍스트에 src보다 많은(또는 src에 없던) 토큰이 끼어든 경우도 게이트.
+            const extras = diffPlaceholderExtras(src, finalText);
+            if (extras.length) {
+                extraPlaceholders.push({
+                    id,
+                    extra: extras.map(d => d.expected > 0 ? `${d.token}(×${d.actual}/${d.expected})` : `${d.token}(×${d.actual})`),
+                });
+            }
+        }
+
+        // v0.7.25 (#C4-P2-24): \p{Script=Han}/u로 교체 (Phase 4+5).
+        // v0.7.31 (#D5-P1-16): protected token 제거 후 검사.
+        const hanjaLike = revisions
+            .filter(item => /\p{Script=Han}/u.test(stripProtectedTokens(finalTextById.get(normalizeId(item.id)) || '')))
+            .map(item => normalizeId(item.id));
+
+        // \uc0ac\uc2e4\uc0c1 no-op\uc744 \uc81c\uc678\ud55c \uc2e4\uc81c \ubcc0\uacbd \uac74\uc218
+        const changedCount = revisions.filter(item => item.t !== null && !effectiveNoOpIds.has(normalizeId(item.id))).length;
+
+        // warn-only 추가 검증 (final 텍스트 기준)
+        const warnInputs = revisions.map(item => ({ id: normalizeId(item.id), gid: item.gid, t: finalTextById.get(normalizeId(item.id)) || '' }));
+        const warnings = computeTranslationWarnings(warnInputs, sourceById, options.tbTerms, options.tbMatch);
+
+        return {
+            ok: phase45Compact?.phase === '4+5' &&
+                coverage.ok &&
+                wrongGroups.length === 0 &&
+                missingTField.length === 0 &&
+                invalidTType.length === 0 &&
+                invalidReasons.length === 0 &&
+                emptyFinals.length === 0 &&
+                missingPlaceholders.length === 0 &&
+                extraPlaceholders.length === 0 &&
+                hanjaLike.length === 0,
+            coverage,
+            wrongGroups,
+            missingTField,
+            invalidTType,
+            invalidReasons,
+            emptyFinals,
+            missingPlaceholders,
+            extraPlaceholders,
+            hanjaLike,
+            // v0.7.25 (#C4-P2-23): TB 누락 요약 (warn-only 공개).
+            tbMissing: warnings.tbTermsMissed || [],
+            changedCount,
+            warnings,
+        };
+    }
+
+    function extractVisibleTbTerms() {
+        const terms = new Map();
+        const spans = document.querySelectorAll('div.origin_string[data-type="origin_string"] span.vb[data-tooltip]');
+        for (const span of spans) {
+            const source = span.textContent?.trim();
+            const target = span.getAttribute('data-tooltip')?.trim();
+            if (source && target) terms.set(source, target);
+        }
+        return terms;
+    }
+
+    function extractBatchApiTerms(segments) {
+        const terms = new Map();
+        for (const seg of (segments || [])) {
+            for (const term of (seg.match_terms || [])) {
+                const source = term.trans?.['zh-Hans'] || term.trans?.zh || '';
+                const target = term.trans?.ko || '';
+                if (source && target) terms.set(source, target);
+            }
+        }
+        return terms;
+    }
+
+    function buildBatchTbSummary(segments) {
+        // v0.7.36 (#D10-P2): D5 검증과 정합 — 같은 source의 다중 target을 모두 보존.
+        //   기존 Map<src, target>는 last-write-wins라 두 번째 target만 살아남고, 이후
+        //   validateParsedPhase의 _addTb가 단일 entry만 받아 alternate 표기가 누락됐다.
+        //   Map<src, target[]>로 누적한 뒤, formatBatchTbSummary가 그대로 쓸 수 있게
+        //   같은 source당 (source, target) 행을 여러 개 펼쳐서 반환한다.
+        const merged = new Map();
+        function _push(source, target) {
+            if (!source || !target) return;
+            const arr = merged.get(source);
+            if (arr) {
+                if (!arr.includes(target)) arr.push(target);
+            } else {
+                merged.set(source, [target]);
+            }
+        }
+        for (const [source, target] of extractBatchApiTerms(segments)) _push(source, target);
+        for (const [source, target] of extractVisibleTbTerms()) _push(source, target);
+        return Array.from(merged.entries())
+            .sort((a, b) => a[0].localeCompare(b[0], 'zh-Hans'))
+            .flatMap(([source, targets]) => targets.map(target => ({ source, target })));
+    }
+
+    function formatBatchTbSummary(tbSummary) {
+        if (!tbSummary?.length) return '';
+        const lines = tbSummary.map(term => `- ${term.source} → ${term.target}`);
+        return [
+            '# 파일 전체 TB 용어',
+            '아래 TB 용어는 현재 배치 전체에서 반드시 동일하게 적용하세요.',
+            ...lines,
+        ].join('\n');
+    }

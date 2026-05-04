@@ -1,0 +1,615 @@
+
+    // ========================================================================
+    // §15 Batch workflow state + prompt builders
+    // ========================================================================
+    function loadBatchRuns() {
+        const v = lsGet(LS_KEYS.BATCH_RUNS, {});
+        // v0.7.23 (#C2-P1-28): 객체 구조 가드.
+        return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+    }
+
+    function saveBatchRuns(runs, opts = {}) {
+        // GC: 최근 updatedAt 기준 BATCH_RUNS_LIMIT개만 보관. activeRunId는 무조건 포함.
+        // v0.7.18 (#3): restore/import 경로에서는 opts.skipGc=true로 전체 보존.
+        //   그래야 백업에 run이 20개 있어도 복원 시 최근 10개로 조용히 잘리지 않음.
+        // v0.7.32 (#D6-P2-11): GC로 삭제되는 run 관련 dangling 데이터도 같이 정리.
+        //   이전에는 GC는 runs[id]만 넘고 review override와 SESSIONS importedFromRunId가 남아
+        //   review tab에서 곳 없는 run을 가리키는 레코드가 쓰레기로 남았다.
+        const ids = Object.keys(runs || {});
+        const deletedIds = [];
+        if (!opts.skipGc && ids.length > BATCH_RUNS_LIMIT) {
+            const activeId = getActiveBatchRunId();
+            const sorted = ids
+                .map(id => ({ id, ts: runs[id]?.updatedAt || runs[id]?.createdAt || '' }))
+                .sort((a, b) => (b.ts || '').localeCompare(a.ts || ''));
+            const keep = new Set(sorted.slice(0, BATCH_RUNS_LIMIT).map(x => x.id));
+            if (activeId) keep.add(activeId);
+            for (const id of ids) {
+                if (!keep.has(id)) {
+                    delete runs[id];
+                    deletedIds.push(id);
+                }
+            }
+        }
+        const ok = lsSet(LS_KEYS.BATCH_RUNS, runs);
+        if (ok && deletedIds.length) {
+            for (const id of deletedIds) {
+                try { clearOverridesForRun(id); } catch (e) { dwarn(`GC override cleanup 실패 ${id}`, e); }
+                try { nullifyDanglingImportedFromRunId(id); } catch (e) { dwarn(`GC importedFromRunId nullify 실패 ${id}`, e); }
+                // v0.7.36 (#D10-P2): GC된 run으로 적용된 applied 기록도 같이 정리.
+                try { clearAppliedFromBatchByRunId(id); } catch (e) { dwarn(`GC appliedFromBatch cleanup 실패 ${id}`, e); }
+            }
+            try { logActivity('cleanup', `batchRuns GC: ${deletedIds.length}개 run 제거 및 dangling 참조 정리`); } catch (_) {}
+        }
+        return ok;
+    }
+
+    function getActiveBatchRunId() {
+        return lsGet(LS_KEYS.ACTIVE_BATCH_RUN, null);
+    }
+
+    function setActiveBatchRunId(runId) {
+        lsSet(LS_KEYS.ACTIVE_BATCH_RUN, runId);
+    }
+
+    function makeBatchRunId(params) {
+        // v0.7.16 (#3): 충돌 방지 — 1초 안에 같은 파일에서 두 번 수집해도 고유 ID.
+        //   yyyyMMddHHmmssMMM-pPID-fFID-lLID-RAND4
+        // 과거 형식 (yyyyMMddHHmmss-fileFID) 도 LS에 그대로 호환 — 새로 생성되는 것만 신형식.
+        const now = new Date();
+        const stamp = now.toISOString().replace(/[-:T.Z]/g, '').slice(0, 14);
+        const ms = String(now.getUTCMilliseconds()).padStart(3, '0');
+        const rand = Math.random().toString(36).slice(2, 6).padEnd(4, '0').slice(0, 4);
+        if (rand.length !== 4) {
+            throw new Error('makeBatchRunId random suffix must be 4 characters.');
+        }
+        const pid = params.projectId || '?';
+        const fid = params.fileId || '?';
+        const lid = params.languageId || '?';
+        return `${stamp}${ms}-p${pid}-f${fid}-l${lid}-${rand}`;
+    }
+
+    // v0.7.33 (#D7-P1-2): attempt_id echo용 식별자 생성.
+    //   onRunBatchPhase 매 실행마다 새로 발급하고 prompt에 주입한다. LLM이 응답 JSON
+    //   최상위에 attempt_id를 그대로 echo하지 않으면 storage cell의 결과는 stale로 간주.
+    //   이전 실행의 결과가 storage에 그대로 남아있는 경우(LLM 미수신/타임아웃)에도
+    //   `raw === previousRaw` 비교만으로는 구분 어려운 케이스를 보강한다.
+    function makeAttemptId() {
+        const ts = Date.now().toString(36);
+        const rand = Math.random().toString(36).slice(2, 8).padEnd(6, '0');
+        return `att_${ts}_${rand}`;
+    }
+
+    function batchRunMatchesCurrentUrl(run) {
+        if (!run) return false;
+        const params = getUrlParams();
+        // page 키는 비교하지 않는다. 페이지 이동 후 돌아와도 활성 런을 잃지
+        // 않게 하기 위함. (project/file/language가 같으면 재시잡이다.)
+        return String(run.projectId) === String(params.projectId || '') &&
+            String(run.fileId) === String(params.fileId || '') &&
+            String(run.languageId) === String(params.languageId || '');
+    }
+
+    function persistBatchRun(run) {
+        if (!run) return;
+        // 이전 디바운스 예약이 있으면 모두 치우고 즉시 쓰기로 적용.
+        if (_batchPersistTimer) {
+            clearTimeout(_batchPersistTimer);
+            _batchPersistTimer = null;
+            _batchPersistPending = null;
+        }
+        const prevStatus = (() => { try { return loadBatchRuns()[run.runId]?.status; } catch { return null; } })();
+        run.updatedAt = new Date().toISOString();
+        const runs = loadBatchRuns();
+        runs[run.runId] = run;
+        // v0.7.18 (#4): 저장 실패를 삼키지 않고 toast 경고 + activity log로 올린다.
+        const ok = saveBatchRuns(runs);
+        if (!ok) {
+            try { logActivity('error', `batch run 저장 실패 (LS quota?) — ${run.runId}`, { runId: run.runId, status: run.status }); } catch (_) {}
+            try { toast('⚠ batch run 저장 실패 — LS 용량 증가로 인한 가능성. 워크스페이스 탭에서 오래된 run 정리를 시도하세요.', 'error'); } catch (_) {}
+            return;
+        }
+        // v0.7.34 (#D8-P1-6): active run hijack 방지.
+        //   다른 탭/사용자가 별도 run을 active로 둔 상태에서 background 완료가
+        //   발생해도 active를 흔들지 않는다. active가 비었거나 자기 자신이면 reaffirm.
+        const _activeNow = getActiveBatchRunId();
+        if (!_activeNow || _activeNow === run.runId) {
+            setActiveBatchRunId(run.runId);
+        }
+        // v0.7.7 (#12): phase45 완료 전이(신규/재시도)에만 backup trigger
+        if (run.status === 'phase45_ready' && prevStatus !== 'phase45_ready') {
+            try { triggerBackupAsync('run-complete'); } catch (e) { dwarn('run-complete backup 실패', e); }
+        }
+    }
+
+    // appendBatchLog 같은 핫패스얩. 다음 중요 이벤트(persistBatchRun 직호출)
+    // 또는 BATCH_LOG_PERSIST_DEBOUNCE_MS 경과 시 플러시된다.
+    let _batchPersistTimer = null;
+    let _batchPersistPending = null;
+    function persistBatchRunDebounced(run) {
+        if (!run) return;
+        _batchPersistPending = run;
+        if (_batchPersistTimer) return;
+        _batchPersistTimer = setTimeout(() => {
+            const pending = _batchPersistPending;
+            _batchPersistTimer = null;
+            _batchPersistPending = null;
+            if (pending) persistBatchRun(pending);
+        }, BATCH_LOG_PERSIST_DEBOUNCE_MS);
+    }
+    // 페이지 숨김/닫힘 시 디바운스 대기중인 로그를 손실하지 않도록 즉시 플러시.
+    window.addEventListener('pagehide', () => {
+        if (_batchPersistPending) persistBatchRun(_batchPersistPending);
+    });
+
+    function clearActiveBatchRun() {
+        const runId = batchRun?.runId || getActiveBatchRunId();
+        if (runId) {
+            const runs = loadBatchRuns();
+            delete runs[runId];
+            saveBatchRuns(runs);
+            // v0.7.32 (#D6-P2-11): 수동 초기화도 dangling override / session 참조 정리.
+            try { clearOverridesForRun(runId); } catch (e) { dwarn(`clearActiveBatchRun override cleanup 실패 ${runId}`, e); }
+            try { nullifyDanglingImportedFromRunId(runId); } catch (e) { dwarn(`clearActiveBatchRun importedFromRunId nullify 실패 ${runId}`, e); }
+        }
+        lsSet(LS_KEYS.ACTIVE_BATCH_RUN, null);
+        batchRun = null;
+        renderBatchRun();
+    }
+
+    function restoreActiveBatchRun() {
+        const runId = getActiveBatchRunId();
+        if (!runId) return null;
+        const runs = loadBatchRuns();
+        const run = runs[runId] || null;
+        if (run && !batchRunMatchesCurrentUrl(run)) {
+            lsSet(LS_KEYS.ACTIVE_BATCH_RUN, null);
+            return null;
+        }
+        // stale 마킹은 idempotent해야 한다. 이미 stale로 설정된 run을 다시 불러도
+        // 경고 로그가 중복 push되지 않는다.
+        if (run && isBatchBusy(run.status)) {
+            run.status = 'stale';
+            run.lastError = '이전 실행이 진행 중 상태에서 중단되었습니다. 결과 다시 읽기 또는 Phase 재실행을 선택하세요.';
+            run.logs = run.logs || [];
+            run.logs.push({
+                at: new Date().toISOString(),
+                type: 'warn',
+                message: run.lastError,
+            });
+            runs[runId] = run;
+            saveBatchRuns(runs);
+        }
+        return run;
+    }
+
+    // LS를 단일 source-of-truth로 강제. 모달 재오픈/탭 변경 등 시점에서 호출하면
+    // 메모리의 stale batchRun을 LS 상태에 맞게 재동기화한다.
+    function syncBatchRunFromLs() {
+        const runId = getActiveBatchRunId();
+        if (!runId) {
+            // LS에 활성 run이 없으면 메모리도 비워 다른 URL의 stale 런이 남지 않게.
+            batchRun = null;
+            return null;
+        }
+        const restored = restoreActiveBatchRun();
+        batchRun = restored;
+        return restored;
+    }
+
+    function createBatchRunBase() {
+        const params = getUrlParams();
+        const page = parseInt(params.page || '1', 10) || 1;
+        const pageSize = parseInt(params.pageSize || String(BATCH_DEFAULT_PAGE_SIZE), 10) || BATCH_DEFAULT_PAGE_SIZE;
+        const run = {
+            runId: makeBatchRunId(params),
+            projectId: parseRequiredInt(params.projectId, 'projectId'),
+            fileId: parseRequiredInt(params.fileId, 'fileId'),
+            languageId: parseRequiredInt(params.languageId, 'languageId'),
+            page,
+            pageSize,
+            model: getSelectedModel(),
+            scope: 'current_page',
+            status: 'idle',
+            segments: [],
+            notesByStringId: {},
+            storageStringId: null,
+            initialStorageRaw: '',
+            tbSummary: [],
+            phase12: null,
+            phase3: null,
+            phase45: null,
+            validations: {},
+            logs: [],
+            lastExpectedPhase: null,
+            lastError: null,
+            // v0.7.38 (#D12): Phase 1+2 분석으로 채워질 활성 카테고리 ID 배열.
+            //   새 run 생성 시 빈 배열로 시작 → Phase 1+2 성공 직후 storePhaseResult가 채움.
+            //   카탈로그 0번(공통 가이드)은 normalizeActiveCategoryIds가 항상 포함시킨다.
+            activeCategoryIds: [],
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+        };
+        persistBatchRun(run);
+        return run;
+    }
+
+    function ensureBatchRun() {
+        if (!batchRun) {
+            batchRun = restoreActiveBatchRun() || createBatchRunBase();
+        }
+        return batchRun;
+    }
+
+    function appendBatchLog(message, type = 'info') {
+        const run = ensureBatchRun();
+        run.logs.push({
+            at: new Date().toISOString(),
+            type,
+            message,
+        });
+        if (run.logs.length > 300) run.logs = run.logs.slice(-300);
+        // 핫패스 LS 쓰기를 디바운스. 중요 상태 변경(setBatchStatus,
+        // phase 결과, error, clearActiveBatchRun 등)은 다른 경로에서 persistBatchRun으로
+        // 즉시 플러시되므로 일관성이 유지된다.
+        persistBatchRunDebounced(run);
+        renderBatchRun();
+    }
+
+    function setBatchStatus(status) {
+        const run = ensureBatchRun();
+        run.status = status;
+        persistBatchRun(run);
+        renderBatchRun();
+    }
+
+    async function fetchCurrentPageSegments(run) {
+        const url = `/api/translate/strings/?project=${run.projectId}&target_language=${run.languageId}&file=${run.fileId}&page=${run.page}&page_size=${run.pageSize}`;
+        const data = await apiJson(url);
+        return normalizeSegmentListResponse(data);
+    }
+
+    async function fetchBatchNotes(expectedIds) {
+        if (!expectedIds.length) return {};
+        // 레퍼런스 주의: string_notes 는 반복 파라미터 형식만 지원하며, URL 길이가 ~8KB를 넘으면 서버가 502/무응답이 될 수 있다.
+        // 100개 청크 (약 1.6KB)로 분할해 순차 조회 후 머지. dedupe 동일 id 중복 제거.
+        const CHUNK_SIZE = 100;
+        const uniqueIds = Array.from(new Set(expectedIds.map(id => String(id))));
+        const notesByStringId = {};
+        for (let i = 0; i < uniqueIds.length; i += CHUNK_SIZE) {
+            const chunk = uniqueIds.slice(i, i + CHUNK_SIZE);
+            const query = chunk.map(id => `strings=${encodeURIComponent(id)}`).join('&');
+            const noteData = await apiJson(`/api/translate/string_notes/?${query}`);
+            for (const note of (noteData.data || [])) {
+                for (const sid of (note.strings || [])) {
+                    const id = normalizeId(sid);
+                    const bucket = (notesByStringId[id] ||= []);
+                    // 청크가 나뉘어도 동일 note.id가 여러 청크에 속한 세그먼트를 공유할 수 있으므로
+                    // (note.strings 배열이 청크 경계를 걸칠 때) note.id 기준 dedupe.
+                    if (note.id != null && bucket.some(n => n._id === note.id)) continue;
+                    bucket.push({ col: note.col, content: note.content, _id: note.id });
+                }
+            }
+        }
+        // 내부 _id 키는 소비측에 노출할 필요 없으므로 제거.
+        for (const id of Object.keys(notesByStringId)) {
+            notesByStringId[id] = notesByStringId[id].map(({ col, content }) => ({ col, content }));
+        }
+        return notesByStringId;
+    }
+
+    async function fetchSavedResultSnapshot(storageStringId) {
+        const seg = await fetchSegmentDetail(storageStringId);
+        // v0.7.33 (#D7-P1-3): seg=null(요청 stringId와 응답 mismatch / fetch 실패)을
+        //   raw='' empty cell과 구분하기 위해 fetchOk 플래그 동봉. 호출부에서
+        //   "비어있어서 OK" 판정과 "조회 자체 실패" 판정을 분리한다.
+        return {
+            raw: seg?.active_result?.result || '',
+            segment: seg,
+            fetchOk: seg !== null,
+        };
+    }
+
+    function getWorkflowBasePrompt(phaseTag) {
+        // v0.7.43: Phase별 사용자 슬롯이 있으면 그 본문을 사용.
+        // v0.7.44: 슬롯 본문(또는 디폴트 시드) 위에 BATCH_PHASE_FRAME을 항상 prepend.
+        // v0.7.46: legacy chat active prompt 폴백 로직 제거. 22개 카테고리 가이드라인급 디폴트 시드가
+        //   코드에 상주하므로 슬롯이 비어도 디폴트가 감당. 둘 다 비어 있는 상황은 설계상 발생 불가.
+        const slot = phaseTagToSlot(phaseTag);
+        if (!slot) {
+            throw new Error(`getWorkflowBasePrompt: 알 수 없는 phaseTag "${phaseTag}". '1+2'/'3'/'4+5' 중 하나여야 합니다.`);
+        }
+        const stored = (getBatchPhasePrompt(slot) || '').trim();
+        const body = stored || (BATCH_PHASE_PROMPT_DEFAULTS[slot] || '').trim();
+        if (!body) {
+            throw new Error(`Phase 프롬프트 슬롯 [${slot}] 본문과 디폴트 시드가 모두 비어 있습니다. 설정 탭에서 프롬프트를 채워주세요.`);
+        }
+        return `${BATCH_PHASE_FRAME}\n\n${body}`;
+    }
+
+    function formatBatchSegmentList(run) {
+        return (run.segments || []).map((seg, index) => {
+            const id = normalizeId(seg.id);
+            const notes = (run.notesByStringId?.[id] || [])
+                .sort((a, b) => a.col - b.col)
+                .map(note => `  - [col${note.col}] ${note.content}`)
+                .join('\n');
+
+            const terms = (seg.match_terms || [])
+                .map(term => {
+                    const src = term.trans?.['zh-Hans'] || term.trans?.zh || '';
+                    const dst = term.trans?.ko || '';
+                    return src && dst ? `  - ${src} → ${dst}` : null;
+                })
+                .filter(Boolean)
+                .join('\n');
+
+            const lines = [
+                `## #${index + 1} (id: ${id})`,
+                `- 원문: "${seg.origin_string || ''}"`,
+            ];
+            if (seg.char_limit > 0) lines.push(`- 글자수 제한: ${seg.char_limit}자`);
+            if (seg.context) lines.push(`- Context: ${seg.context}`);
+            if (terms) lines.push(`- TB 용어:\n${terms}`);
+            if (notes) lines.push(`- 备注:\n${notes}`);
+            return lines.join('\n');
+        }).join('\n\n');
+    }
+
+    function buildBatchPhasePrompt(phaseTag, run, extraBlocks, finalInstruction, attemptId) {
+        const tbSummaryBlock = formatBatchTbSummary(run.tbSummary || buildBatchTbSummary(run.segments));
+        // v0.7.33 (#D7-P1-2): attempt_id echo 강제.
+        // v0.7.44: Frame 규칙 #4가 attempt_id echo 의무를 이미 명시하므로 이 블록은 1줄 알림으로 축약.
+        //   builder는 [ATTEMPT_ID: x] 마커와 짧은 reminder만 남긴다.
+        const attemptBlock = attemptId ? [
+            '',
+            `# attempt_id 강제: 응답 JSON 최상위에 "attempt_id":"${attemptId}"를 그대로 복사 (Frame 규칙 #4).`,
+        ] : [];
+        // v0.7.38 (#D12): Phase 3/4+5에 한해 활성 카테고리 가이드라인을 주입.
+        //   Phase 1+2는 카테고리 자체를 결정하는 단계라 주입하지 않는다.
+        //   activeCategoryIds가 비어있거나 모든 슬롯이 비면 빈 문자열 → 블록 생략.
+        //   v0.7.46: Phase 4+5(검수)에서는 추소의 체크리스트만 추출해 토큰 절감 (Phase 3 번역은 전체 본문 유지).
+        const categoryBlocks = (phaseTag === '3' || phaseTag === '4+5')
+            ? (function () {
+                const checklistOnly = (phaseTag === '4+5');
+                const block = buildActiveCategoryGuidelinesBlock(run.activeCategoryIds || [], { checklistOnly });
+                return block ? ['---', block] : [];
+            })()
+            : [];
+        return [
+            getWorkflowBasePrompt(phaseTag),
+            '---',
+            '# 파일 정보',
+            `- 프로젝트 ID: ${run.projectId}`,
+            `- 파일 ID: ${run.fileId}`,
+            `- 처리 대상: 현재 페이지 ${run.segments.length}개 세그먼트`,
+            '',
+            ...(tbSummaryBlock ? [tbSummaryBlock, ''] : []),
+            '# 번역 대상 세그먼트 목록',
+            formatBatchSegmentList(run),
+            '',
+            ...(extraBlocks.length ? [...extraBlocks, ''] : []),
+            ...(categoryBlocks.length ? [...categoryBlocks, ''] : []),
+            '---',
+            '',
+            `[CURRENT_PHASE: ${phaseTag}]`,
+            ...(attemptId ? [`[ATTEMPT_ID: ${attemptId}]`] : []),
+            '',
+            finalInstruction,
+            ...attemptBlock,
+        ].join('\n');
+    }
+
+    function getBatchExpectedIds(run) {
+        return (run.segments || []).map(seg => normalizeId(seg.id));
+    }
+
+    function buildPhase12CompactPrompt(run, attemptId) {
+        const expectedIds = getBatchExpectedIds(run);
+        return buildBatchPhasePrompt(
+            '1+2',
+            run,
+            [
+                '---',
+                '# Compact JSON output contract',
+                '이 UI 실행에서는 상세 Phase 1 출력 스키마를 사용하지 않습니다.',
+                '아래 compact 스키마만 사용하세요. 문자열 설명은 짧게 쓰고, reason/next_step_proposal/긴 문장 필드는 만들지 마세요.',
+                '',
+                '# Allowed IDs',
+                'groups[].ids에는 아래 id만 사용할 수 있습니다.',
+                '목록에 없는 인접 id, 추정 id, 숨은 id를 절대 추가하지 마세요.',
+                'ID가 3씩 증가해 보여도 누락된 중간/앞뒤 id를 생성하지 마세요.',
+                JSON.stringify(expectedIds),
+                '',
+                '```json',
+                '{',
+                '  "phase": "1+2",',
+                '  "cats": [13, 2],',
+                '  "note_schema": {"col8": "placeholder_zh", "col9": "placeholder_en"},',
+                '  "groups": [',
+                '    {"gid": "G1", "ids": [5840062], "cats": [13], "tone": "formal_mail", "rules": ["preserve_placeholders", "use_tb_terms"]}',
+                '  ],',
+                '  "global_rules": ["preserve_value_tokens"]',
+                '}',
+                '```',
+            ],
+            [
+                `${run.segments.length}개 전체 세그먼트에 대해 Phase 1 분석을 수행하세요.`,
+                '출력은 compact JSON 한 개만 허용합니다.',
+                '모든 Allowed IDs가 정확히 하나의 groups[].ids에 포함되어야 합니다.',
+                'Allowed IDs 밖의 id는 하나도 출력하지 마세요.',
+                '설명형 문장, 마크다운, 추가 필드는 출력하지 마세요.',
+            ].join('\n'),
+            attemptId
+        );
+    }
+
+    function buildPhase3CompactPrompt(run, attemptId) {
+        const expectedIds = getBatchExpectedIds(run);
+        return buildBatchPhasePrompt(
+            '3',
+            run,
+            [
+                '---',
+                '# 확정된 Phase 1 compact 결과',
+                '아래 JSON은 직전 단계의 확정 결과입니다. gid, ids, cats, tone, rules를 그대로 사용하세요.',
+                '```json',
+                JSON.stringify(run.phase12.parsed, null, 2),
+                '```',
+                '',
+                '# Phase 2 compact output contract',
+                '아래 스키마만 사용하세요. 설명, markdown, summary, warnings, notes 필드는 만들지 마세요.',
+                '번역문 t는 JSON 문자열이어야 하며 줄바꿈은 반드시 \\n으로 이스케이프하세요.',
+                '```json',
+                '{',
+                '  "phase": "3",',
+                '  "translations": [',
+                '    {"id": 5840062, "gid": "G1", "t": "번역문"}',
+                '  ]',
+                '}',
+                '```',
+                '',
+                '# Allowed IDs',
+                'translations[].id에는 아래 id만 사용할 수 있습니다.',
+                JSON.stringify(expectedIds),
+            ],
+            [
+                `${run.segments.length}개 전체 세그먼트에 대해 Phase 2 번역을 수행하세요.`,
+                'Phase 1 compact 결과의 그룹 전략을 그대로 따르세요.',
+                '모든 Allowed IDs가 정확히 하나의 translations[] 항목에 포함되어야 합니다.',
+                'translations[].gid는 Phase 1 groups[].gid와 반드시 일치해야 합니다.',
+                'Allowed IDs 밖의 id는 하나도 출력하지 마세요.',
+                '번역문에는 한국어 번역만 넣고 설명을 섞지 마세요.',
+                'placeholder와 value token은 원문 그대로 보존하세요.',
+            ].join('\n'),
+            attemptId
+        );
+    }
+
+    function buildPhase45CompactPrompt(run, attemptId) {
+        const expectedIds = getBatchExpectedIds(run);
+        return buildBatchPhasePrompt(
+            '4+5',
+            run,
+            [
+                '---',
+                '# 확정된 Phase 1 compact 결과',
+                '아래 JSON은 확정된 그룹 전략입니다. 새 분석을 만들지 말고 그대로 따르세요.',
+                '```json',
+                JSON.stringify(run.phase12.parsed, null, 2),
+                '```',
+                '',
+                '# 확정된 Phase 2 compact 결과',
+                '아래 JSON의 translations[].t를 기준으로 검수하세요.',
+                '```json',
+                JSON.stringify(run.phase3.parsed, null, 2),
+                '```',
+                '',
+                '# Phase 3 compact output contract',
+                '아래 스키마만 사용하세요. summary, notes, markdown, 긴 설명 필드는 만들지 마세요.',
+                't가 null이면 Phase 2 번역을 그대로 최종안으로 사용한다는 뜻입니다.',
+                '수정이 필요할 때만 t에 수정 번역문을 넣으세요.',
+                'r은 짧은 reason code 배열만 허용합니다. 예: "term", "placeholder", "style", "char_limit", "grammar"',
+                '```json',
+                '{',
+                '  "phase": "4+5",',
+                '  "revisions": [',
+                '    {"id": 5840062, "gid": "G1", "t": null, "r": []}',
+                '  ]',
+                '}',
+                '```',
+                '',
+                '# Allowed IDs',
+                'revisions[].id에는 아래 id만 사용할 수 있습니다.',
+                JSON.stringify(expectedIds),
+            ],
+            [
+                `${run.segments.length}개 전체 세그먼트에 대해 Phase 3 검수를 수행하세요.`,
+                'Phase 2 번역을 기준으로 검수만 수행하고, 번역을 처음부터 다시 만들지 마세요.',
+                '모든 Allowed IDs가 정확히 하나의 revisions[] 항목에 포함되어야 합니다.',
+                'revisions[].gid는 Phase 2 translations[].gid와 반드시 일치해야 합니다.',
+                'Allowed IDs 밖의 id는 하나도 출력하지 마세요.',
+                '문제 없으면 반드시 {"t": null, "r": []} 형태로 유지하세요.',
+                '수정 번역문 t에는 한국어 최종 번역만 넣고 설명을 섞지 마세요.',
+                'placeholder와 value token은 원문 그대로 보존하세요.',
+            ].join('\n'),
+            attemptId
+        );
+    }
+
+    async function waitForExpectedBatchResult(run, expectedPhase, previousRaw, expectedAttemptId) {
+        let lastRaw = '';
+        let lastParsed = null;
+        let lastInspection = null;
+        // v0.7.33 (#D7-P1-2): attempt_id mismatch 추적용. loop를 빠져나간 뒤
+        //   "phase는 맞지만 attempt_id가 다른" 케이스를 STALE로 분류한다.
+        let lastAttemptMismatch = null;
+
+        for (let attempt = 1; attempt <= BATCH_RESULT_RETRY_ATTEMPTS; attempt++) {
+            const { raw } = await fetchSavedResultSnapshot(run.storageStringId);
+            lastRaw = raw;
+            let parsed = null;
+            try {
+                // v0.7.20 (#A2): expectedPhase를 넘겨 다중 JSON 후보 중 phase 일치 후보 우선 선택.
+                //   v0.7.19 #1에서 parseWorkflowJson에 expectedPhase 우선 분기를 만들어놨는데
+                //   여기서 인자를 안 넘겨 기능이 사실상 무력화돼 있었다.
+                parsed = parseWorkflowJson(raw, expectedPhase);
+                lastParsed = parsed;
+                lastInspection = { ok: true, parsed };
+            } catch (error) {
+                lastInspection = inspectSavedJson(raw);
+            }
+
+            const changed = raw !== previousRaw;
+            const savedIssue = parsed ? null : classifySavedResult(raw);
+            appendBatchLog(`결과 조회 ${attempt}차: changed=${changed}, phase=${parsed?.phase ? phaseDisplayLabel(parsed.phase) : '미확인'}, length=${raw.length}, issue=${savedIssue?.type || '-'}`);
+
+            if (savedIssue) {
+                throw makeWorkflowError(`${expectedPhase} 저장 결과가 ${savedIssue.type}입니다. ${savedIssue.message}`, savedIssue.type);
+            }
+
+            if (parsed?.phase === expectedPhase && changed) {
+                // v0.7.33 (#D7-P1-2): attempt_id echo 검증.
+                //   응답에 attempt_id가 누락되었거나 expected와 다르면 다음 회차까지 대기.
+                //   loop 종료까지도 일치 못 하면 아래에서 STALE_RESULT로 분류.
+                if (expectedAttemptId) {
+                    const got = parsed.attempt_id || parsed.attemptId || null;
+                    if (got !== expectedAttemptId) {
+                        lastAttemptMismatch = got;
+                        appendBatchLog(`결과 ${attempt}차: phase 일치하나 attempt_id mismatch (expected=${expectedAttemptId}, got=${got || '없음'}) — 대기`, 'warn');
+                        await sleep(BATCH_RESULT_RETRY_INTERVAL_MS);
+                        continue;
+                    }
+                }
+                return { raw, parsed };
+            }
+
+            await sleep(BATCH_RESULT_RETRY_INTERVAL_MS);
+        }
+
+        // v0.7.33 (#D7-P1-2): phase는 맞지만 attempt_id가 끝까지 mismatch면 stale로 명시.
+        if (expectedAttemptId && lastParsed?.phase === expectedPhase && lastAttemptMismatch !== null) {
+            throw makeWorkflowError(`${expectedPhase} 응답의 attempt_id가 일치하지 않습니다 (expected=${expectedAttemptId}, got=${lastAttemptMismatch || '없음'}). 이전 실행 결과가 그대로 남아 있을 가능성이 큽니다.`, 'STALE_RESULT');
+        }
+
+        if (lastParsed?.phase === expectedPhase) {
+            throw makeWorkflowError(`${expectedPhase} 결과가 기존 저장본과 같아 새 결과 반영 여부를 확인할 수 없습니다. storage string을 정리하거나 결과 다시 읽기를 사용하세요.`, 'STALE_RESULT');
+        }
+
+        if (lastParsed?.phase && lastParsed.phase !== expectedPhase) {
+            throw makeWorkflowError(`${expectedPhase} 대신 ${lastParsed.phase} 저장본이 확인되었습니다.`, 'STALE_RESULT');
+        }
+
+        if (lastRaw === previousRaw) {
+            throw makeWorkflowError(`${expectedPhase} 결과가 저장본에 반영되지 않았습니다. storage string 기존 번역이 유지된 상태일 수 있습니다.`, 'STALE_RESULT');
+        }
+
+        if (lastInspection && !lastInspection.ok) {
+            const context = lastInspection.context?.position != null
+                ? ` 위치=${lastInspection.context.position}`
+                : '';
+            throw makeWorkflowError(`${expectedPhase} 결과 JSON 파싱 실패:${context} ${lastInspection.error.message}`, 'PARSE_ERROR');
+        }
+
+        throw new Error(`${expectedPhase} 결과가 저장본에서 확인되지 않았습니다.`);
+    }
