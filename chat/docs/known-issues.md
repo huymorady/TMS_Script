@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.5 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.6 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -15,7 +15,7 @@
 
 | § | 라인 | 분류 | 내용 | 권장 조치 |
 |---|---|---|---|---|
-| §20 | 전체 | 유지보수 | 0.8.5에서 설정 탭/워크스페이스 handler 분리는 완료. 카테고리 카드 expand/search와 시스템 프롬프트 list/editor handler는 아직 큰 함수 안의 lexical scope에 일부 의존한다 | 다음 패치에서 `attachCategoryGuidelineHandlers`, `attachSystemPromptEditorHandlers`로 분리 |
+| §20 | 전체 | 유지보수 | 0.8.6에서 카테고리 카드/편집/툴바 handler 분리는 완료. 시스템 프롬프트 list/editor handler는 아직 큰 함수 안의 lexical scope에 일부 의존한다 | 다음 패치에서 `attachSystemPromptEditorHandlers`로 분리 |
 | §9 | 2540–2600 | 유지보수 | `BATCH_PHASE_FRAME` + `BATCH_PHASE_PROMPT_DEFAULTS`가 코드 하드코드. V3.1 spec 변경 시 재배포 필요 | JSON 외부 설정으로 분리 (서버 또는 LS 폴백). 마이그 step 동반 |
 
 ---
@@ -119,7 +119,6 @@
 ### §20 / §21 (설정 · 단축키)
 | 라인 | 분류 | 내용 | 권장 |
 |---|---|---|---|
-| §20 L8995–9005 | race | single-expand 카드 빠른 클릭 race | debounce 또는 expand lock |
 | §20 L9200–9250 | 성능 | 워크스페이스 stats 매 탭 전환마다 재계산 | 캐시 + 변경 시만 무효화 |
 | §20 L9300+ | 신뢰 | "사전 백업 자동" 문구 — 실제 코드 미확인 | reset 전 명시적 backup flush + 토스트 확인 |
 | §21 L10165–10175 | 문서 | "정책 C" 언급, 정책 A/B 미가시 | 모든 정책 문서화 |
@@ -149,6 +148,7 @@
 | §17 0.8.3 | 유지보수 | `toggleLsFlag`와 `applyBatchAndRender`를 추가해 사이드바 토글/검토 적용 버튼의 중복 핸들러를 정리하고 구조 테스트로 고정 |
 | §17 0.8.4 | 유지보수 | review table click/keydown/change 액션을 `attachReviewTableHandlers`와 named helper로 분리하고 구조 테스트로 고정 |
 | §20 0.8.5 | 유지보수 | 설정 탭 전환과 워크스페이스 run/override/slot/activity/danger/session handler를 `attachSettingsTabHandlers`, `attachWorkspaceHandlers`, `onWorkspace*` helper로 분리하고 구조 테스트로 고정 |
+| §20 0.8.6 | 유지보수/UX | 카테고리 카드/편집/툴바 handler를 `attachCategoryGuidelineHandlers` 계열 named helper로 분리하고, single-expand 카드 빠른 클릭 race를 lock으로 완화 |
 
 ---
 

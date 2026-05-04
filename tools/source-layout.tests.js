@@ -45,6 +45,14 @@ const settingsShellPath = path.join(
   "20-settings",
   "01-shell-and-tabs.js",
 );
+const settingsCategoryPath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "20-settings",
+  "03-category-guidelines.js",
+);
 const settingsWorkspacePath = path.join(
   repoRoot,
   "src",
@@ -76,6 +84,10 @@ function readReviewControlsSource() {
 
 function readSettingsShellSource() {
   return fs.readFileSync(settingsShellPath, "utf8");
+}
+
+function readSettingsCategorySource() {
+  return fs.readFileSync(settingsCategoryPath, "utf8");
 }
 
 function readSettingsWorkspaceSource() {
@@ -321,5 +333,38 @@ test("settings panel delegates tab and workspace event wiring to named helpers",
     "$('.tw-btn-session-prune', overlay).addEventListener('click', () => {",
   ].forEach((inlinePattern) => {
     assert.ok(!workspaceSource.includes(inlinePattern), `workspace settings should not inline ${inlinePattern}`);
+  });
+});
+
+test("category guideline settings delegate card toolbar and editor events to named helpers", () => {
+  const source = readSettingsCategorySource();
+
+  [
+    "function attachCategoryGuidelineHandlers(",
+    "function attachCategoryToolbarHandlers(",
+    "function onCategoryEnableToggleChange(",
+    "function onCategorySearchInput(",
+    "function scheduleCategoryExpandPanelPosition(",
+    "function attachCategoryCardHandlers(",
+    "function onCategoryCardClick(",
+    "function attachCategoryExpandPanelHandlers(",
+    "function commitCategoryGuidelineEdit(",
+    "function onCategoryExpandCloseClick(",
+  ].forEach((signature) => {
+    assert.ok(source.includes(signature), `${signature} should be defined`);
+  });
+
+  assert.ok(
+    source.includes("attachCategoryGuidelineHandlers({"),
+    "refreshCategoryGuidelines should delegate category wiring",
+  );
+
+  [
+    "card.addEventListener('click', () => {",
+    "enableToggle.addEventListener('change', () => {",
+    "searchEl.addEventListener('input', () => refreshCategoryGuidelines())",
+    "closeBtn.addEventListener('click', (ev) => {",
+  ].forEach((inlinePattern) => {
+    assert.ok(!source.includes(inlinePattern), `category settings should not inline ${inlinePattern}`);
   });
 });

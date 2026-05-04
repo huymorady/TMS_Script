@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.5)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.6)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -494,6 +494,21 @@ run = {
 - 카테고리: search, single-expand 카드 그리드, inline editor (400ms debounce save)
 - 워크스페이스: 세션 prune/clear, run GC, override GC, IDB 슬롯, backup/restore, export/import, danger zone (factory reset)
 
+**Category guideline helper 역할 (v0.8.6).**
+
+| 함수 | 원본 파일 | 역할 | 주요 상태/호출 | 실패 처리 |
+|---|---|---|---|---|
+| `attachCategoryGuidelineHandlers` | `03-category-guidelines.js` | 카테고리 설정 UI의 카드/편집/툴바 handler 연결을 지휘 | `attachCategoryCardHandlers`, `attachCategoryExpandPanelHandlers`, `attachCategoryToolbarHandlers` | 세부 attach helper의 DOM 가드에 위임 |
+| `attachCategoryToolbarHandlers` | `03-category-guidelines.js` | enable toggle, search, resize handler를 한 번만 연결 | `categoriesTab._toolbarBound`, `.tw-category-enable-toggle`, `.tw-category-search` | `categoriesTab`이 없거나 이미 연결됐으면 return |
+| `onCategoryEnableToggleChange` | `03-category-guidelines.js` | 카테고리 주입 enable 저장과 LS 재동기화 | `saveCategoryGuidelinesEnabled`, `loadCategoryGuidelinesEnabled`, `logActivity`, `toast` | 저장 확인 실패 시 checkbox를 저장된 값으로 되돌림 |
+| `onCategorySearchInput` | `03-category-guidelines.js` | 검색어 변경 후 목록 재렌더 | `refreshCategoryGuidelines` | 별도 실패 처리 없음 |
+| `scheduleCategoryExpandPanelPosition` | `03-category-guidelines.js` | resize 뒤 확장 패널 위치 재계산 예약 | `requestAnimationFrame`, `positionCategoryExpandPanel` | list가 없으면 return |
+| `attachCategoryCardHandlers` | `03-category-guidelines.js` | 카드 click handler 연결 | `.tw-category-card`, `onCategoryCardClick` | 카드 없음이면 반복 없음 |
+| `onCategoryCardClick` | `03-category-guidelines.js` | 단일 카드 확장/닫기 토글과 빠른 연속 클릭 lock | `categoriesTab._categoryExpandLock`, `_expandedCategoryId`, `CATEGORY_ID_SET` | 잘못된 id면 return, lock은 `setTimeout`으로 해제 |
+| `attachCategoryExpandPanelHandlers` | `03-category-guidelines.js` | 확장 패널 textarea 저장/blur/닫기 handler 연결 | `registerSettingsCommit`, `unregisterSettingsCommit`, `commitCategoryGuidelineEdit` | 패널 또는 textarea가 없으면 return |
+| `commitCategoryGuidelineEdit` | `03-category-guidelines.js` | 카테고리 본문 저장과 길이/chip/토큰 미터 갱신 | `loadCategoryGuidelines`, `saveCategoryGuidelines`, `refreshCategoryTokenMeter` | 잘못된 category id면 return |
+| `onCategoryExpandCloseClick` | `03-category-guidelines.js` | 확장 패널 닫기 | `_expandedCategoryId = null`, `refreshCategoryGuidelines` | `categoriesTab`이 없으면 return |
+
 **Settings helper 역할 (v0.8.5).**
 
 | 함수 | 현재 위치 | 역할 | 주요 상태/호출 | 실패 처리 |
@@ -514,6 +529,7 @@ run = {
 - v0.7.43: phase 슬롯 preview 버튼
 - v0.7.47: 토큰 미터 (Phase 1+2 / 3 / 4+5 셀, 30k warn / 60k danger)
 - v0.7.48: 단일 💬 배지 (chat/batch 분리 폐기)
+- v0.8.6: 카테고리 카드/편집/툴바 handler는 `attachCategoryGuidelineHandlers`와 named helper로 분리
 
 ---
 

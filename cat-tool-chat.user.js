@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.5
+// @version      0.8.6
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,7 +14,7 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.5)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.6)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~48
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............ ~151
@@ -48,7 +48,7 @@
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.5';
+    const SCRIPT_VERSION = '0.8.6';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -9293,102 +9293,145 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 positionCategoryExpandPanel(listEl);
             }
 
-            // ---- 카드 클릭 핸들러 (확장 토글) ----
-            $$('.tw-category-card', listEl).forEach(card => {
-                card.addEventListener('click', () => {
-                    const id = Number(card.dataset.id);
-                    if (!CATEGORY_ID_SET.has(id)) return;
-                    categoriesTab._expandedCategoryId = (categoriesTab._expandedCategoryId === id) ? null : id;
-                    refreshCategoryGuidelines();
-                });
-            });
-
-            // ---- 확장 패널 텍스트에어리어/닫기 핸들러 ----
             const expandedPanel = $('.tw-category-expand', listEl);
-            if (expandedPanel) {
-                const ta = $('.tw-category-content', expandedPanel);
-                if (ta) {
-                    let saveTimer = null;
-                    const commit = () => {
-                        if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
-                        unregisterSettingsCommit(commit);
-                        const id = Number(ta.dataset.id);
-                        if (!CATEGORY_ID_SET.has(id)) return;
-                        const cur = loadCategoryGuidelines();
-                        cur[id] = { name: getCategoryName(id), content: ta.value };
-                        saveCategoryGuidelines(cur);
-                        // 카드 메타 갱신 (재렌더 없이)
-                        const card = $(`.tw-category-card[data-id="${id}"]`, listEl);
-                        if (card) {
-                            const lenEl = card.querySelector('.tw-card-len');
-                            if (lenEl) lenEl.textContent = `${ta.value.length}자`;
-                            const filled = (ta.value || '').trim().length > 0;
-                            card.classList.toggle('is-empty', !filled);
-                        }
-                        const lenInfo = $('.tw-expand-len', expandedPanel);
-                        if (lenInfo) lenInfo.textContent = `${ta.value.length}자`;
-                        // 채워짐 chip + 토큰 미터 갱신
-                        const fillNow = CATEGORY_CATALOG.reduce((a, c) => a + ((loadCategoryGuidelines()[c.id]?.content || '').trim() ? 1 : 0), 0);
-                        if (filledChip) filledChip.textContent = `채워짐 ${fillNow}/${CATEGORY_CATALOG.length}`;
-                        refreshCategoryTokenMeter();
-                    };
-                    ta.addEventListener('input', () => {
-                        if (saveTimer) clearTimeout(saveTimer);
-                        registerSettingsCommit(commit);
-                        saveTimer = setTimeout(() => {
-                            saveTimer = null;
-                            commit();
-                        }, 400);
-                    });
-                    ta.addEventListener('blur', () => {
-                        commit();
-                    });
-                }
-                const closeBtn = $('.tw-btn-card-close', expandedPanel);
-                if (closeBtn) closeBtn.addEventListener('click', (ev) => {
-                    ev.stopPropagation();
-                    categoriesTab._expandedCategoryId = null;
-                    refreshCategoryGuidelines();
-                });
-            }
+            attachCategoryGuidelineHandlers({ listEl, expandedPanel, filledChip });
 
             // ---- 토큰 미터 갱신 ----
             refreshCategoryTokenMeter();
+        }
 
-            // ---- toolbar 핸들러 (한 번만 바인딩) ----
-            if (!categoriesTab._toolbarBound) {
-                categoriesTab._toolbarBound = true;
-                if (enableToggle) {
-                    enableToggle.addEventListener('change', () => {
-                        const wanted = enableToggle.checked === true;
-                        const saved = saveCategoryGuidelinesEnabled(wanted);
-                        const persisted = loadCategoryGuidelinesEnabled();
-                        if (!saved || persisted !== wanted) {
-                            enableToggle.checked = persisted;
-                            if (typeof logActivity === 'function') {
-                                logActivity('warn', '카테고리 가이드라인 토글 저장 재동기화', { wanted, persisted, saved });
-                            }
-                            toast('카테고리 가이드라인 설정 저장을 확인하지 못해 저장된 값으로 되돌렸습니다.', 'warn');
-                            refreshCategoryGuidelines();
-                            return;
-                        }
-                        if (typeof logActivity === 'function') {
-                            logActivity('config', `카테고리 가이드라인 주입 ${persisted ? '활성' : '비활성'}`);
-                        }
-                        toast(persisted ? '카테고리 가이드라인 주입을 활성화했습니다.' : '카테고리 가이드라인 주입을 비활성화했습니다. (Phase 2/3에 주입되지 않음)', 'info');
-                        refreshCategoryGuidelines();
-                    });
-                }
-                if (searchEl) {
-                    searchEl.addEventListener('input', () => refreshCategoryGuidelines());
-                }
-                // v0.7.47: 윈도우 리사이즈 시 확장 패널 위치 재계산 (반응형 열 수 변동 대응)
-                window.addEventListener('resize', () => {
-                    if (categoriesTab._expandedCategoryId !== null) {
-                        positionCategoryExpandPanel($('.tw-category-list', categoriesTab));
-                    }
-                });
+        function attachCategoryGuidelineHandlers({ listEl, expandedPanel, filledChip }) {
+            attachCategoryCardHandlers(listEl);
+            attachCategoryExpandPanelHandlers(expandedPanel, listEl, filledChip);
+            attachCategoryToolbarHandlers();
+        }
+
+        function attachCategoryToolbarHandlers() {
+            if (!categoriesTab || categoriesTab._toolbarBound) return;
+            const enableToggle = $('.tw-category-enable-toggle', categoriesTab);
+            const searchEl = $('.tw-category-search', categoriesTab);
+
+            categoriesTab._toolbarBound = true;
+            if (enableToggle) {
+                enableToggle.addEventListener('change', () => onCategoryEnableToggleChange(enableToggle));
             }
+            if (searchEl) {
+                searchEl.addEventListener('input', onCategorySearchInput);
+            }
+            // v0.7.47: 윈도우 리사이즈 시 확장 패널 위치 재계산 (반응형 열 수 변동 대응)
+            window.addEventListener('resize', () => {
+                if (categoriesTab._expandedCategoryId !== null) {
+                    scheduleCategoryExpandPanelPosition();
+                }
+            });
+        }
+
+        function onCategoryEnableToggleChange(enableToggle) {
+            const wanted = enableToggle.checked === true;
+            const saved = saveCategoryGuidelinesEnabled(wanted);
+            const persisted = loadCategoryGuidelinesEnabled();
+            if (!saved || persisted !== wanted) {
+                enableToggle.checked = persisted;
+                if (typeof logActivity === 'function') {
+                    logActivity('warn', '카테고리 가이드라인 토글 저장 재동기화', { wanted, persisted, saved });
+                }
+                toast('카테고리 가이드라인 설정 저장을 확인하지 못해 저장된 값으로 되돌렸습니다.', 'warn');
+                refreshCategoryGuidelines();
+                return;
+            }
+            if (typeof logActivity === 'function') {
+                logActivity('config', `카테고리 가이드라인 주입 ${persisted ? '활성' : '비활성'}`);
+            }
+            toast(persisted ? '카테고리 가이드라인 주입을 활성화했습니다.' : '카테고리 가이드라인 주입을 비활성화했습니다. (Phase 2/3에 주입되지 않음)', 'info');
+            refreshCategoryGuidelines();
+        }
+
+        function onCategorySearchInput() {
+            refreshCategoryGuidelines();
+        }
+
+        function scheduleCategoryExpandPanelPosition() {
+            const listEl = categoriesTab ? $('.tw-category-list', categoriesTab) : null;
+            if (!listEl) return;
+            if (typeof requestAnimationFrame === 'function') {
+                requestAnimationFrame(() => positionCategoryExpandPanel(listEl));
+            } else {
+                setTimeout(() => positionCategoryExpandPanel(listEl), 0);
+            }
+        }
+
+        function attachCategoryCardHandlers(listEl) {
+            $$('.tw-category-card', listEl).forEach(card => {
+                card.addEventListener('click', () => onCategoryCardClick(card));
+            });
+        }
+
+        function onCategoryCardClick(card) {
+            if (!categoriesTab || categoriesTab._categoryExpandLock) return;
+            categoriesTab._categoryExpandLock = true;
+            try {
+                const id = Number(card.dataset.id);
+                if (!CATEGORY_ID_SET.has(id)) return;
+                categoriesTab._expandedCategoryId = (categoriesTab._expandedCategoryId === id) ? null : id;
+                refreshCategoryGuidelines();
+            } finally {
+                setTimeout(() => {
+                    if (categoriesTab) categoriesTab._categoryExpandLock = false;
+                }, 0);
+            }
+        }
+
+        function attachCategoryExpandPanelHandlers(expandedPanel, listEl, filledChip) {
+            if (!expandedPanel) return;
+            const ta = $('.tw-category-content', expandedPanel);
+            if (ta) {
+                let saveTimer = null;
+                const commit = () => {
+                    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+                    unregisterSettingsCommit(commit);
+                    commitCategoryGuidelineEdit(ta, expandedPanel, listEl, filledChip);
+                };
+                ta.addEventListener('input', () => {
+                    if (saveTimer) clearTimeout(saveTimer);
+                    registerSettingsCommit(commit);
+                    saveTimer = setTimeout(() => {
+                        saveTimer = null;
+                        commit();
+                    }, 400);
+                });
+                ta.addEventListener('blur', commit);
+            }
+            const closeBtn = $('.tw-btn-card-close', expandedPanel);
+            if (closeBtn) closeBtn.addEventListener('click', onCategoryExpandCloseClick);
+        }
+
+        function commitCategoryGuidelineEdit(ta, expandedPanel, listEl, filledChip) {
+            const id = Number(ta.dataset.id);
+            if (!CATEGORY_ID_SET.has(id)) return;
+            const cur = loadCategoryGuidelines();
+            cur[id] = { name: getCategoryName(id), content: ta.value };
+            saveCategoryGuidelines(cur);
+
+            const card = $(`.tw-category-card[data-id="${id}"]`, listEl);
+            if (card) {
+                const lenEl = card.querySelector('.tw-card-len');
+                if (lenEl) lenEl.textContent = `${ta.value.length}자`;
+                const filled = (ta.value || '').trim().length > 0;
+                card.classList.toggle('is-empty', !filled);
+            }
+            const lenInfo = $('.tw-expand-len', expandedPanel);
+            if (lenInfo) lenInfo.textContent = `${ta.value.length}자`;
+
+            const fillNow = CATEGORY_CATALOG.reduce((a, c) => a + ((loadCategoryGuidelines()[c.id]?.content || '').trim() ? 1 : 0), 0);
+            if (filledChip) filledChip.textContent = `채워짐 ${fillNow}/${CATEGORY_CATALOG.length}`;
+            refreshCategoryTokenMeter();
+        }
+
+        function onCategoryExpandCloseClick(ev) {
+            ev.stopPropagation();
+            if (!categoriesTab) return;
+            categoriesTab._expandedCategoryId = null;
+            refreshCategoryGuidelines();
         }
 
         // v0.7.47: 카테고리 확장 편집 패널 DOM 생성.

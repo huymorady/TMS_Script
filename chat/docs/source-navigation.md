@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.5)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.6)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -88,6 +88,34 @@
 | §21 | `sections/21-hotkeys-debug.js` | Alt+Z, public debug surface, load banner |
 
 ---
+
+## v0.8.6 category guideline helper 지도
+
+위치:
+- `src/cat-tool-chat/sections/20-settings/03-category-guidelines.js`
+
+| 함수 | 현재 위치 | 역할 |
+|---|---:|---|
+| `attachCategoryGuidelineHandlers` | `03-category-guidelines.js` | 카테고리 카드, 확장 편집 패널, 툴바 handler 연결을 한 곳에서 호출 |
+| `attachCategoryToolbarHandlers` | `03-category-guidelines.js` | enable toggle, search, resize handler를 한 번만 연결 |
+| `onCategoryEnableToggleChange` | `03-category-guidelines.js` | enable toggle 저장, 재동기화, 로그/toast 처리 |
+| `onCategorySearchInput` | `03-category-guidelines.js` | 검색어 변경 시 카테고리 카드 목록 갱신 |
+| `scheduleCategoryExpandPanelPosition` | `03-category-guidelines.js` | resize 후 확장 패널 위치를 다음 frame에서 재계산 |
+| `attachCategoryCardHandlers` | `03-category-guidelines.js` | 카드 click을 `onCategoryCardClick`으로 위임 |
+| `onCategoryCardClick` | `03-category-guidelines.js` | 단일 확장 카드 토글과 빠른 연속 클릭 lock 처리 |
+| `attachCategoryExpandPanelHandlers` | `03-category-guidelines.js` | textarea input/blur 저장, 닫기 버튼 handler 연결 |
+| `commitCategoryGuidelineEdit` | `03-category-guidelines.js` | 카테고리 본문 저장, 카드 길이/채워짐 chip/토큰 미터 갱신 |
+| `onCategoryExpandCloseClick` | `03-category-guidelines.js` | 확장 편집 패널 닫기 |
+
+현재 연결:
+
+```text
+refreshCategoryGuidelines
+-> attachCategoryGuidelineHandlers
+   -> attachCategoryCardHandlers -> onCategoryCardClick
+   -> attachCategoryExpandPanelHandlers -> commitCategoryGuidelineEdit / onCategoryExpandCloseClick
+   -> attachCategoryToolbarHandlers -> onCategoryEnableToggleChange / onCategorySearchInput / scheduleCategoryExpandPanelPosition
+```
 
 ## v0.8.5 settings helper 지도
 
