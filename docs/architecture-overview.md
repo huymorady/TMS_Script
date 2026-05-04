@@ -1,6 +1,6 @@
-# TMS CAT Tool Userscript — 아키텍처 개요 (v0.7.48 기준)
+# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.2 기준)
 
-대상 파일: `cat-tool-chat.user.js` (단일 IIFE, ≈10,200 라인).
+대상 파일: `cat-tool-chat.user.js` (배포용 단일 IIFE), `src/cat-tool-chat/` (manifest 기반 원본).
 관련 문서:
 - 모듈별 상세: [section-reference.md](section-reference.md)
 - 알려진 이슈 / 개선 후보: [known-issues.md](known-issues.md)
@@ -60,18 +60,14 @@ happy path 한 번을 함수 체인으로 따라가면:
 4. → `fetchBatchNotes(expectedIds)` (§4, 100개 단위 chunking)
 
 ### 3.2 Phase 1+2 / 3 / 4+5 실행
-모든 phase는 같은 `onRunBatchPhase(phase)` (§15) 골격:
-1. `setBatchStatus('phaseXX_running')` → persist
-2. base prompt 결정: `loadBatchPhasePrompts()` (§9) → 비면 `getActivePrompt()`(§9) 폴백
-3. Frame 결합: `BATCH_PHASE_FRAME` (§9, 하드코드 5 안전 규칙)
-4. 카테고리 주입: phase3/4+5만 — `getActiveCategories()`(§15) + `loadCategoryGuidelines()`(§9), `CATEGORY_GUIDELINES_ENABLED`가 ON일 때
-5. attempt_id 생성 (§15) — LLM이 echo back해야 stale 응답 차단
-6. `callPrefixPromptTran()` (§4) → `pollTask()` (§4)
-7. `fetchSavedResultSnapshot()` (§4) — `fetchOk` 플래그 동반
-8. JSON 추출·검증 (§5) — placeholder count/order, hanja, TB
-9. `run.phaseXX = {raw, parsed, validation}` → `persistBatchRun()` (§15)
-10. Phase 1+2 완료 시: `activeCategoryIds` 추출 → run에 저장
-11. Phase 4+5 완료 시: backup trigger (§8)
+모든 phase는 같은 `onRunBatchPhase(phase)` (§17) 골격을 쓰고, 실제 단계는 헬퍼로 분리되어 있다:
+1. `validateBatchPhaseStart()` — 실행 가능 상태 확인
+2. `confirmBatchStorageOverwrite()` — storage cell overwrite 보호
+3. `confirmBatchOverridePreservation()` — 직접 수정 override 보존 확인
+4. `prepareBatchPhaseRun()` — status/model/lastError 갱신 후 persist
+5. `executeBatchPhaseTask()` — prompt 생성, attempt_id 주입, API 호출, poll, 결과 readback, 검증
+6. `handleBatchPhaseSuccess()` — `run.phaseXX = {raw, parsed, validation}` 저장
+7. `handleBatchPhaseFailure()` — workflowCode별 상태 매핑과 사용자 알림
 
 ### 3.3 검토 → 적용
 1. `renderReviewTable()` (§17/§20) — phase3 + phase45 revision + override + applied 배지 통합

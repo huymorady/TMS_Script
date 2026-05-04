@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.1 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.2 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -15,9 +15,8 @@
 
 | § | 라인 | 분류 | 내용 | 권장 조치 |
 |---|---|---|---|---|
-| §17 / §20 | 전체 | 유지보수 | 0.8.1에서 큰 섹션의 2차 물리 분리는 완료됐지만, 일부 파일은 아직 큰 함수의 lexical scope에 의존한다 | 다음 패치에서 실제 함수 추출 (`settings`, `batch`, `review` helper) |
+| §17 / §20 | 전체 | 유지보수 | 0.8.1에서 큰 섹션의 2차 물리 분리는 완료됐지만, 설정/리뷰 영역 일부 파일은 아직 큰 함수의 lexical scope에 의존한다 | 다음 패치에서 실제 함수 추출 (`settings`, `review` helper) |
 | §9 | 2540–2600 | 유지보수 | `BATCH_PHASE_FRAME` + `BATCH_PHASE_PROMPT_DEFAULTS`가 코드 하드코드. V3.1 spec 변경 시 재배포 필요 | JSON 외부 설정으로 분리 (서버 또는 LS 폴백). 마이그 step 동반 |
-| §15 | 3550–3570 | 모놀리스 | `onRunBatchPhase`가 ~200줄 단일 함수 (수집+검증+API+poll+parse+에러). 단위 테스트 어렵다 | phase별 sub-함수로 분해 (`collectSegments`, `runPhase12`, `runPhase3`, `runPhase45`, `parseResult`) |
 
 ---
 
@@ -148,6 +147,7 @@
 | §15 L3535 | 안정성 | `makeBatchRunId` 난수 suffix를 4자로 강제하고 길이 assert를 추가 |
 | §Repo 0.8.0 | 유지보수 | `src/cat-tool-chat/manifest.json` + `sections/*.js` ToC 기준 1차 분리. 배포 파일은 manifest 조립 결과로 생성 |
 | §Repo 0.8.1 | 유지보수 | `§16`, `§17`, `§20` 대형 섹션을 `sections/16-modal/`, `sections/17-handlers/`, `sections/20-settings/` 하위 조각으로 2차 물리 분리 |
+| §17 0.8.2 | 유지보수 | `onRunBatchPhase`를 검증/저장소 overwrite 확인/override 보존 확인/실행/성공/실패 헬퍼로 분해하고 구조 테스트로 고정 |
 
 ---
 

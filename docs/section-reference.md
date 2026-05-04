@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.1)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.2)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 이슈는 [known-issues.md](known-issues.md).
@@ -322,7 +322,7 @@
 - `createBatchRunBase()`, `ensureBatchRun()`
 - `setBatchStatus(status)`, `appendBatchLog(message, type)`
 - `fetchCurrentPageSegments(run)`
-- `onBatchCollect()`, `onRunBatchPhase(phase)` (~200줄), `onBatchRefetchResult()`, `onBatchReset()`
+- `onBatchCollect()`, `onRunBatchPhase(phase)`, `onBatchRefetchResult()`, `onBatchReset()`
 - `getWorkflowBasePrompt(phaseTag)` — slot → chat 폴백
 - `getActiveCategories()` — Phase1+2 결과 파싱
 - `buildActiveCategoryGuidelinesBlock(activeIds, {checklistOnly})` — Phase 3/4+5 주입 (v0.7.46 checklistOnly)
@@ -395,6 +395,7 @@ run = {
 **주요 entry point (대표).**
 - 채팅: `onSend`, `onResetSession`, `onAdoptTranslation`, `onChatMessageAction`
 - 배치: `onBatchCollect`, `onRunBatchPhase`, `onBatchRefetchResult`, `onBatchReset`
+- Phase 실행 분해: `validateBatchPhaseStart`, `confirmBatchStorageOverwrite`, `confirmBatchOverridePreservation`, `prepareBatchPhaseRun`, `executeBatchPhaseTask`, `handleBatchPhaseSuccess`, `handleBatchPhaseFailure`
 - 검토: `applyBatchTranslationsByIds`, `onReviewOverrideGc`, `onToggleFailedOnly`
 - 토글: 메인탭, compact mode, prompt log toggle, settings
 

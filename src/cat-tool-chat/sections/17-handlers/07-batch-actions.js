@@ -471,29 +471,29 @@
         if (validation.ok) run.lastError = null;
     }
 
-    async function onRunBatchPhase(phaseTag) {
-        return withBatchLock(`phase ${phaseTag}`, async () => {
-        const run = ensureBatchRun();
-        const phaseLabel = phaseDisplayLabel(phaseTag);
+    function validateBatchPhaseStart(run, phaseTag, phaseLabel) {
         // v0.7.20 (#A1): 진입 시 한 번 더 방어. UI 비활성화가 어긋났더라도
         //   동시 실행을 막아 storageStringId race를 차단.
         if (run && isBatchBusy(run.status)) {
             toast(`이미 실행 중입니다 (${run.status}). 완료 후 다시 시도하세요.`, 'error');
-            return;
+            return false;
         }
         if (!run.segments?.length) {
             toast('먼저 현재 페이지를 수집하세요.', 'error');
-            return;
+            return false;
         }
         if (phaseTag === '3' && !run.phase12?.validation?.ok) {
             toast('Phase 1 검증 통과 후 실행할 수 있습니다.', 'error');
-            return;
+            return false;
         }
         if (phaseTag === '4+5' && !run.phase3?.validation?.ok) {
             toast('Phase 2 검증 통과 후 실행할 수 있습니다.', 'error');
-            return;
+            return false;
         }
+        return true;
+    }
 
+    async function confirmBatchStorageOverwrite(run, phaseLabel) {
         // v0.7.28 (#D2-P1-4): storage cell 하드 덼어쓰기 보호.
         //   workflow JSON이 아닌 일반 번역이 들어있으면 (사람이 넣었을 가능성) 명시 수락 요구.
         //   v0.7.18 이하의 'warn' 로그만으로는 실수로 덼어쓰는 걸 완전 차단 못함.
@@ -506,7 +506,7 @@
             if (!cellSnapshot.fetchOk) {
                 appendBatchLog(`${phaseLabel} 실행 중단 — storage cell 조회 실패 (segment id 불일치 가능성). 페이지 새로고침 후 다시 시도하세요.`, 'error');
                 toast(`storage cell 조회 실패로 ${phaseLabel} 실행 중단`, 'error', 5000);
-                return;
+                return false;
             }
             const looksWorkflowJson = (() => {
                 if (!cellSnapshot.raw) return true; // 비어있으면 OK
@@ -523,17 +523,20 @@
                 });
                 if (!ok) {
                     appendBatchLog(`${phaseLabel} 실행 취소됨 — storage cell 덼어쓰기 거부`, 'info');
-                    return;
+                    return false;
                 }
                 appendBatchLog(`${phaseLabel}: storage cell 덼어쓰기 수락 (기존 내용 ${cellSnapshot.raw.length}자)`, 'warn');
             }
+            return true;
         } catch (e) {
             // v0.7.33 (#D7-P1-3): snapshot 조회 자체 실패도 fail-closed.
             appendBatchLog(`${phaseLabel} 실행 중단 — storage cell snapshot 조회 실패: ${e.message}`, 'error');
             toast(`storage cell 조회 실패로 ${phaseLabel} 실행 중단: ${e.message}`, 'error', 5000);
-            return;
+            return false;
         }
+    }
 
+    async function confirmBatchOverridePreservation(run, phaseTag, phaseLabel) {
         // override 보호 — phase 재실행은 최종 후보에 영향 줄 수 있음
         if ((phaseTag === '3' || phaseTag === '4+5') && run.runId) {
             const overrideCount = countReviewOverridesForRun(run.runId);
@@ -546,87 +549,114 @@
                 });
                 if (!ok) {
                     appendBatchLog(`${phaseLabel} 재실행 취소됨 (직접 수정 ${overrideCount}개 유지)`, 'info');
-                    return;
+                    return false;
                 }
                 appendBatchLog(`${phaseLabel} 재실행 — 직접 수정 ${overrideCount}개는 유지됨`, 'warn');
             }
         }
+        return true;
+    }
 
+    function prepareBatchPhaseRun(run, phaseTag) {
+        run.model = getSelectedModel() || run.model || MODELS[0];
+        const statusMap = { '1+2': 'phase12_running', '3': 'phase3_running', '4+5': 'phase45_running' };
+        run.status = statusMap[phaseTag];
+        run.lastExpectedPhase = phaseTag;
+        run.lastError = null;
+        persistBatchRun(run);
+        renderBatchRun();
+    }
+
+    async function executeBatchPhaseTask(run, phaseTag, phaseLabel) {
+        // v0.7.33 (#D7-P1-2): attempt_id 발급 — 매 실행마다 새 식별자를 prompt에 주입.
+        //   응답 JSON의 attempt_id가 echo되지 않거나 다르면 stale로 처리.
+        const attemptId = makeAttemptId();
+        const prompt = buildPromptForPhase(run, phaseTag, attemptId);
+        appendBatchLog(`${phaseLabel} 실행 시작, prompt length=${prompt.length}, attemptId=${attemptId}`);
+        // v0.7.42: verbose prompt 로깅 ON일 때만 LLM에 전달한 prompt 본문을 run.promptLog 에 누적.
+        //   용량 cap과 phase당 건수 cap은 _gcPromptLog 가 처리.
         try {
-            run.model = getSelectedModel() || run.model || MODELS[0];
-            const statusMap = { '1+2': 'phase12_running', '3': 'phase3_running', '4+5': 'phase45_running' };
-            run.status = statusMap[phaseTag];
-            run.lastExpectedPhase = phaseTag;
-            run.lastError = null;
-            persistBatchRun(run);
-            renderBatchRun();
-
-            // v0.7.33 (#D7-P1-2): attempt_id 발급 — 매 실행마다 새 식별자를 prompt에 주입.
-            //   응답 JSON의 attempt_id가 echo되지 않거나 다르면 stale로 처리.
-            const attemptId = makeAttemptId();
-            const prompt = buildPromptForPhase(run, phaseTag, attemptId);
-            appendBatchLog(`${phaseLabel} 실행 시작, prompt length=${prompt.length}, attemptId=${attemptId}`);
-            // v0.7.42: verbose prompt 로깅 ON일 때만 LLM에 전달한 prompt 본문을 run.promptLog 에 누적.
-            //   용량 cap과 phase당 건수 cap은 _gcPromptLog 가 처리.
-            try {
-                if (loadVerbosePromptLogEnabled()) {
-                    const activeIds = Array.isArray(run.activeCategoryIds) ? [...run.activeCategoryIds] : [];
-                    appendPromptLog(run, {
-                        at: new Date().toISOString(),
-                        phase: phaseTag,
-                        attemptId,
-                        model: run.model || '',
-                        promptLength: prompt.length,
-                        prompt,
-                        activeCategoryIds: activeIds,
-                    });
-                }
-            } catch (e) { dwarn('promptLog 기록 실패', e); }
-
-            // v0.7.28 (#D2-P0-2): stale result 오판 차단을 위해 실행 직전 storage cell의
-            //   실제 raw를 snapshot으로 잡는다. 기존 in-memory `run.phase12?.raw` 기반은
-            //   storage에 아직 남아있는 동일 phase의 과거 결과를 새 결과로 오인할 수 있었음.
-            // v0.7.33 (#D7-P1-3): snapshot 조회 실패는 fail-closed.
-            const beforeSnapshot = await fetchSavedResultSnapshot(run.storageStringId);
-            if (!beforeSnapshot.fetchOk) {
-                throw makeWorkflowError(`${phaseLabel} 실행 직전 storage cell snapshot 조회 실패 — segment id 불일치 가능성. 페이지 새로고침 후 재시도하세요.`, 'SNAPSHOT_FAIL');
+            if (loadVerbosePromptLogEnabled()) {
+                const activeIds = Array.isArray(run.activeCategoryIds) ? [...run.activeCategoryIds] : [];
+                appendPromptLog(run, {
+                    at: new Date().toISOString(),
+                    phase: phaseTag,
+                    attemptId,
+                    model: run.model || '',
+                    promptLength: prompt.length,
+                    prompt,
+                    activeCategoryIds: activeIds,
+                });
             }
-            const previousRaw = beforeSnapshot.raw;
-            const taskId = await callPrefixPromptTran(run.projectId, run.storageStringId, prompt, run.model);
-            appendBatchLog(`task 등록 완료: ${taskId}`);
+        } catch (e) { dwarn('promptLog 기록 실패', e); }
 
-            await pollTask(taskId, {
-                maxAttempts: BATCH_MAX_POLL_ATTEMPTS,
-                interval: BATCH_POLL_INTERVAL_MS,
-                onProgress: (n, status, progress) => {
-                    const tail = progress ? ` (${formatTaskProgress(progress)})` : '';
-                    appendBatchLog(`${phaseLabel} 폴링 ${n}차: ${status}${tail}`);
-                },
-            });
-
-            const { raw, parsed } = await waitForExpectedBatchResult(run, phaseTag, previousRaw, attemptId);
-            const validation = validateParsedPhase(run, phaseTag, parsed);
-            storePhaseResult(run, phaseTag, raw, parsed, validation);
-            appendBatchLog(
-                `${phaseLabel} 검증: ${formatPhaseValidation(validation)}`,
-                validation.ok ? 'success' : 'warn'
-            );
-            persistBatchRun(run);
-            renderBatchRun();
-            if (validation.ok) toast(`${phaseLabel} 완료`, 'success');
-        } catch (error) {
-            const statusByCode = {
-                STALE_RESULT: 'stale',
-                BEDROCK_READ_TIMEOUT: 'bedrock_timeout',
-                MODEL_ENDPOINT_ERROR: 'model_endpoint_error',
-            };
-            run.status = statusByCode[error.workflowCode] || 'failed';
-            run.lastError = error.message;
-            appendBatchLog(`${phaseLabel} 실패: ${error.message}`, 'error');
-            persistBatchRun(run);
-            renderBatchRun();
-            toast(error.message, 'error', 5000);
+        // v0.7.28 (#D2-P0-2): stale result 오판 차단을 위해 실행 직전 storage cell의
+        //   실제 raw를 snapshot으로 잡는다. 기존 in-memory `run.phase12?.raw` 기반은
+        //   storage에 아직 남아있는 동일 phase의 과거 결과를 새 결과로 오인할 수 있었음.
+        // v0.7.33 (#D7-P1-3): snapshot 조회 실패는 fail-closed.
+        const beforeSnapshot = await fetchSavedResultSnapshot(run.storageStringId);
+        if (!beforeSnapshot.fetchOk) {
+            throw makeWorkflowError(`${phaseLabel} 실행 직전 storage cell snapshot 조회 실패 — segment id 불일치 가능성. 페이지 새로고침 후 재시도하세요.`, 'SNAPSHOT_FAIL');
         }
+        const previousRaw = beforeSnapshot.raw;
+        const taskId = await callPrefixPromptTran(run.projectId, run.storageStringId, prompt, run.model);
+        appendBatchLog(`task 등록 완료: ${taskId}`);
+
+        await pollTask(taskId, {
+            maxAttempts: BATCH_MAX_POLL_ATTEMPTS,
+            interval: BATCH_POLL_INTERVAL_MS,
+            onProgress: (n, status, progress) => {
+                const tail = progress ? ` (${formatTaskProgress(progress)})` : '';
+                appendBatchLog(`${phaseLabel} 폴링 ${n}차: ${status}${tail}`);
+            },
+        });
+
+        const { raw, parsed } = await waitForExpectedBatchResult(run, phaseTag, previousRaw, attemptId);
+        const validation = validateParsedPhase(run, phaseTag, parsed);
+        return { raw, parsed, validation };
+    }
+
+    function handleBatchPhaseSuccess(run, phaseTag, phaseLabel, execution) {
+        const { raw, parsed, validation } = execution;
+        storePhaseResult(run, phaseTag, raw, parsed, validation);
+        appendBatchLog(
+            `${phaseLabel} 검증: ${formatPhaseValidation(validation)}`,
+            validation.ok ? 'success' : 'warn'
+        );
+        persistBatchRun(run);
+        renderBatchRun();
+        if (validation.ok) toast(`${phaseLabel} 완료`, 'success');
+    }
+
+    function handleBatchPhaseFailure(run, phaseLabel, error) {
+        const statusByCode = {
+            STALE_RESULT: 'stale',
+            BEDROCK_READ_TIMEOUT: 'bedrock_timeout',
+            MODEL_ENDPOINT_ERROR: 'model_endpoint_error',
+        };
+        run.status = statusByCode[error.workflowCode] || 'failed';
+        run.lastError = error.message;
+        appendBatchLog(`${phaseLabel} 실패: ${error.message}`, 'error');
+        persistBatchRun(run);
+        renderBatchRun();
+        toast(error.message, 'error', 5000);
+    }
+
+    async function onRunBatchPhase(phaseTag) {
+        return withBatchLock(`phase ${phaseTag}`, async () => {
+            const run = ensureBatchRun();
+            const phaseLabel = phaseDisplayLabel(phaseTag);
+            if (!validateBatchPhaseStart(run, phaseTag, phaseLabel)) return;
+            if (!await confirmBatchStorageOverwrite(run, phaseLabel)) return;
+            if (!await confirmBatchOverridePreservation(run, phaseTag, phaseLabel)) return;
+
+            try {
+                prepareBatchPhaseRun(run, phaseTag);
+                const execution = await executeBatchPhaseTask(run, phaseTag, phaseLabel);
+                handleBatchPhaseSuccess(run, phaseTag, phaseLabel, execution);
+            } catch (error) {
+                handleBatchPhaseFailure(run, phaseLabel, error);
+            }
         }); // withBatchLock
     }
 
