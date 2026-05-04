@@ -21,7 +21,7 @@
         const isJson = contentType.includes('application/json') || contentType.includes('+json');
         if (!isJson) {
             const text = await res.text().catch(() => '');
-            // v0.7.7 (#13): 응답 본문은 maskSensitive로 요약. verbose 모드에서만 원문 노출.
+            // 응답 본문은 maskSensitive로 요약하고 verbose 모드에서만 원문을 노출한다.
             const looksLikeLogin = /<form[^>]*login|<title[^>]*\bsign\s*in|csrf|\u767b\u5f55|\ub85c\uadf8\uc778/i.test(text);
             const hint = looksLikeLogin ? ' (로그인 세션 만료 가능성)' : '';
             const summary = maskSensitive(text);
@@ -32,11 +32,11 @@
         try {
             data = await res.json();
         } catch (error) {
-            // v0.7.7 (#13): 파서 에러 메시지에는 인덱스 등 위치 힌트가 들어 있어 보통 안전하지만 길이 제한.
+            // 파서 에러 메시지는 길이를 제한해 로그와 토스트 노출을 줄인다.
             throw new Error(`API JSON 파싱 실패 [${res.status}]: ${maskSensitive(error.message, { headChars: 120 })}`);
         }
         if (!res.ok || data.result === false) {
-            // v0.7.7 (#13): server message 자체도 마스킹 (에러 본문에 ID/path 노출 가능)
+            // 서버 메시지에는 ID/path가 섞일 수 있어 마스킹한다.
             const rawMsg = data && (data.message || data.error || data.detail);
             const msgPart = rawMsg ? ` ${maskSensitive(String(rawMsg), { headChars: 160 })}` : '';
             throw new Error(`API 오류: ${res.status}${msgPart}`);
@@ -45,7 +45,7 @@
     }
 
     async function fetchSegmentDetail(stringId) {
-        // v0.8.9: API 계약 문서와 맞춰 URL/DOM에서 온 ID를 모두 엄격 검증한다.
+        // API 계약 문서와 맞춰 URL/DOM에서 온 ID를 모두 엄격 검증한다.
         //   parseInt 단독 사용은 "123abc"를 123으로 통과시키므로 API 호출 전에 차단.
         const params = getUrlParams();
         const requestStringId = parseRequiredInt(stringId, 'stringId');
@@ -55,7 +55,7 @@
         const url = `/api/translate/strings/?id=${requestStringId}&project=${projectId}&target_language=${languageId}&file=${fileId}`;
         const data = await apiJson(url);
         const seg = data.data?.[0] || null;
-        // v0.7.22 (#C1-P0-2): 서버 응답이 요청한 stringId와 다른 세그먼트면 폐기.
+        // 서버 응답이 요청한 stringId와 다른 세그먼트면 폐기.
         //   nonce echo 가 없는 환경에서 stale/cross response 의 1차 방어선.
         const segId = seg?.id ?? seg?.string_id ?? seg?.stringId;
         if (segId != null && String(segId) !== String(requestStringId)) {

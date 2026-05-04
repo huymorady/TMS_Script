@@ -257,6 +257,13 @@ function readCommentPolicySource() {
   return fs.readFileSync(commentPolicyPath, "utf8");
 }
 
+function readAllChatSourceChunks() {
+  return readManifestFiles()
+    .map((file) => path.join(repoRoot, "src", "cat-tool-chat", file))
+    .map((filePath) => fs.readFileSync(filePath, "utf8"))
+    .join("\n");
+}
+
 function lineNumberAt(source, index) {
   return source.slice(0, index).split(/\r?\n/).length;
 }
@@ -475,8 +482,7 @@ test("comment policy is documented and linked", () => {
 test("userscript comments avoid known Korean typo regressions", () => {
   const haystack = [
     readUserscriptSource(),
-    readConstantsSource(),
-    readBatchActionsSource(),
+    readAllChatSourceChunks(),
   ].join("\n");
 
   [
@@ -485,9 +491,43 @@ test("userscript comments avoid known Korean typo regressions", () => {
     "챕으로",
     "덼어쓰기",
     "부패당",
+    "잘주 광쭐",
+    "한근",
+    "TB 매칭 옥션",
+    "caseSensitive/minLen 옥션",
+    "더팝",
+    "원소실",
+    "괄아서",
+    "워래된",
   ].forEach((badPhrase) => {
     assert.ok(!haystack.includes(badPhrase), `unexpected Korean typo remains: ${badPhrase}`);
   });
+});
+
+test("core source comments keep wave-1 version history in docs", () => {
+  const wave1Files = [
+    constantsPath,
+    utilsPath,
+    activityPath,
+    apiPath,
+    compactHelpersPath,
+    textareaDomPath,
+    sessionsPath,
+    backupPath,
+  ];
+
+  for (const file of wave1Files) {
+    const source = fs.readFileSync(file, "utf8");
+    const offenders = source
+      .split(/\r?\n/)
+      .filter((line) => /^\s*\/\//.test(line) && /v0\.[78]\./.test(line));
+
+    assert.deepEqual(
+      offenders,
+      [],
+      `${path.relative(repoRoot, file)} should not keep old patch-version inline comments`,
+    );
+  }
 });
 
 test("batch phase runner delegates workflow steps to focused helpers", () => {

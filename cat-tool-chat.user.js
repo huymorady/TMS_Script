@@ -61,36 +61,36 @@
         ACTIVE_BATCH_RUN: 'tms_workflow_active_batch_run_v1',
         APPLIED_FROM_BATCH: 'tms_workflow_applied_from_batch_v1', // textarea가 배치에서 자동 적용된 세그먼트 추적
         REVIEW_OVERRIDES: 'tms_workflow_review_overrides_v1', // 사용자가 리뷰 탭에서 직접 수정한 최종 후보 (run+id 키)
-        COMPACT_MODE: 'tms_workflow_compact_mode_v1', // v0.7.6 (#4): 배치 패널 컴팩트 모드 (stepper + 카드 접기)
-        SCHEMA_VERSION: 'tms_workflow_schema_version', // v0.7.7 (#10): LS 스키마 버전 가드 (정수). 향후 마이그레이션 분기점.
-        BACKUP_NEXT_SLOT: 'tms_workflow_backup_next_slot', // v0.7.7 (#12): IDB ring 안의 다음 쓸 slot 인덱스 (0..N-1)
-        OVERRIDE_WRITE_COUNTER: 'tms_workflow_override_write_counter', // v0.7.7 (#12): override 쓰기 누적 카운터 (threshold마다 backup trigger)
-        SESSION_WRITE_COUNTER: 'tms_workflow_session_write_counter', // v0.7.23 (#C2-P1-13): 세션 쓰기 누적 카운터
-        ACTIVITY_LOG: 'tms_workflow_activity_log_v1', // v0.7.11: Activity ring (감사 로그). 메모리 + LS 동기화.
-        // v0.7.38 (#D12): Phase 1+2 출력의 active_categories와 짝을 이루는 카테고리별 세부 가이드라인.
+        COMPACT_MODE: 'tms_workflow_compact_mode_v1', // 배치 패널 컴팩트 모드 (stepper + 카드 접기)
+        SCHEMA_VERSION: 'tms_workflow_schema_version', // LS 스키마 버전 가드 (정수). 향후 마이그레이션 분기점.
+        BACKUP_NEXT_SLOT: 'tms_workflow_backup_next_slot', // IDB ring 안의 다음 쓸 slot 인덱스 (0..N-1)
+        OVERRIDE_WRITE_COUNTER: 'tms_workflow_override_write_counter', // override 쓰기 누적 카운터 (threshold마다 백업 트리거)
+        SESSION_WRITE_COUNTER: 'tms_workflow_session_write_counter', // 세션 쓰기 누적 카운터
+        ACTIVITY_LOG: 'tms_workflow_activity_log_v1', // Activity ring (감사 로그). 메모리 + LS 동기화.
+        // Phase 1+2 출력의 active_categories와 짝을 이루는 카테고리별 세부 가이드라인.
         //   구조: { [id:number]: { name:string, content:string } }. id 0–21 (V3.1 프롬프트 명세).
         //   프로젝트 파일별로 동기화되지 않는 전역 설정.
         CATEGORY_GUIDELINES: 'tms_workflow_category_guidelines_v1',
-        // v0.7.40: 카테고리 가이드라인 주입 전역 활성화 스위치 (boolean, 기본 true).
+        // 카테고리 가이드라인 주입 전역 활성화 스위치 (boolean, 기본 true).
         //   중/한 게임 번역 외 프롬프트에서는 false로 두면 Phase 3/4+5 프롬프트에 카테고리 블록이 주입되지 않는다.
         CATEGORY_GUIDELINES_ENABLED: 'tms_workflow_category_guidelines_enabled_v1',
-        // v0.7.42: 테스트/디버깅 용. ON이면 phase 실행 시 LLM에 전달한 prompt 본문을
+        // 테스트/디버깅용. ON이면 phase 실행 시 LLM에 전달한 prompt 본문을
         //   run.promptLog에 누적 저장한다 (phase당 최근 3건 + 총 1MB cap).
         //   기본 false. 용량 압박이 있으면 즉시 OFF로 되돌리는 테스트/디버깅용 설정.
         VERBOSE_PROMPT_LOG_ENABLED: 'tms_workflow_verbose_prompt_log_enabled_v1',
-        // v0.7.43: Phase별 프롬프트 슬롯 (3개). 구조: { phase12?:string, phase3?:string, phase45?:string }
+        // Phase별 프롬프트 슬롯 (3개). 구조: { phase12?:string, phase3?:string, phase45?:string }
         //   각 슬롯 본문은 사용자 편집 가능하며 비어 있거나 미설정 시 기존
         //   getWorkflowBasePrompt() (chat 프롬프트 목록 기반)로 폴백한다.
         //   내부 키는 phase12 / phase3 / phase45 (run.phaseXX 데이터 호환), 표시명은
         //   설정 탭에서 Phase 1 / Phase 2 / Phase 3.
         BATCH_PHASE_PROMPTS: 'tms_workflow_batch_phase_prompts_v1',
-        // v0.8.19: Phase frame/default seed 설정. 코드 fallback을 LS 설정으로 감싸
+        // Phase frame/default seed 설정. 코드 fallback을 LS 설정으로 감싸
         //   이후 프롬프트 스펙 변경 시 런타임 config를 먼저 교체할 수 있게 한다.
         BATCH_PHASE_PROMPT_CONFIG: 'tms_workflow_batch_phase_prompt_config_v1',
         STORAGE_TUNING: 'tms_workflow_storage_tuning_v1',
     };
 
-    // v0.7.7 (#10): 현재 스키마 버전. 신규 LS key/필드를 추가하거나 기존 구조를 변경할 때 +1.
+    // 현재 스키마 버전. 신규 LS key/필드를 추가하거나 기존 구조를 변경할 때 +1.
     // 마이그레이션 step은 SCHEMA_MIGRATIONS에 등록한다.
     const CURRENT_SCHEMA_VERSION = 3;
     const SCHEMA_MIGRATIONS = {
@@ -103,7 +103,7 @@
         },
     };
 
-    // v0.7.7 (#12): IndexedDB ring 백업 설정. LS 손실(quota/수동 삭제/다른 유저스크립트 충돌) 시 복구용.
+    // IndexedDB ring 백업 설정. LS 손실(quota/수동 삭제/다른 유저스크립트 충돌) 시 복구용.
     // 대상: REVIEW_OVERRIDES 전체 + BATCH_RUNS (raw 제외) + SESSIONS 전체. raw segments/raw LLM 응답은 백업하지 않음 (크기 이유).
     // trigger: override 수정 누적 OVERRIDE_BACKUP_THRESHOLD회 또는 phase45 완료.
     const BACKUP_DB_NAME = 'tms-workflow-backup';
@@ -113,7 +113,7 @@
     const OVERRIDE_BACKUP_THRESHOLD = 10;
     const IDB_REQUEST_TIMEOUT_MS = 8000;
     const IDB_TRANSACTION_TIMEOUT_MS = 10000;
-    // v0.7.23 (#C2-P1-13): 세션 쓰기 누적 N회마다 자동 백업. override 보다 빈도가 높아서 threshold는 크게.
+    // 세션 쓰기 누적 N회마다 자동 백업. override보다 빈도가 높아서 threshold는 크게.
     const SESSION_BACKUP_THRESHOLD = 30;
 
     const DEFAULT_PROMPT = {
@@ -122,7 +122,7 @@
         content: '',
     };
 
-    // v0.7.38 (#D12): Phase 1+2 출력의 active_categories[].id와 일치하는 22개 카테고리 카탈로그.
+    // Phase 1+2 출력의 active_categories[].id와 일치하는 22개 카테고리 카탈로그.
     //   V3.1 워크플로우 프롬프트 명세 그대로. 0번은 항상 활성(공통 가이드라인).
     //   실제 가이드라인 텍스트는 LS_KEYS.CATEGORY_GUIDELINES에 사용자가 채워 넣음.
     const CATEGORY_CATALOG_VERSION = 1;
@@ -295,7 +295,7 @@
     }
 
     function parseRequiredInt(value, label) {
-        // v0.7.21 (#B4): parseInt는 "123abc"도 123으로 통과시킨다. URL param 검증은 엄격하게.
+        // parseInt는 "123abc"도 123으로 통과시키므로 URL param은 정규식으로 검증한다.
         const s = String(value ?? '').trim();
         const shown = s ? `"${s.slice(0, 40)}${s.length > 40 ? '…' : ''}"` : '비어 있음';
         if (!/^-?\d+$/.test(s)) {
@@ -309,8 +309,7 @@
     }
 
     function lsGet(key, def = null) {
-        // v0.7.23 (#C2-P1-15): 손상된 JSON을 식별해서 격리소로 옮긴다.
-        //   default 만 넘겨 조용히 더팝해 원소실되는 패턴을 차단.
+        // 손상된 JSON은 기본값으로 조용히 덮지 않고, 원본을 잃지 않도록 격리소로 옮긴다.
         let raw = null;
         try { raw = localStorage.getItem(key); } catch { return def; }
         if (raw == null || raw === '') return def;
@@ -330,7 +329,7 @@
             return def;
         }
     }
-    // v0.7.18 (#4): 저장 성공/실패 반환.
+    // 저장 성공/실패를 반환한다.
     //   호출부에서 quota 등 실패를 감지해 UI/토스트로 올릴 수 있도록.
     //   과거 코드는 반환값을 무시하므로 호환성 문제 없음.
     function lsSet(key, val) {
@@ -422,8 +421,8 @@
         try { dwarn('LS 기본값 사용', key, reason, meta); } catch (_) {}
     }
 
-    // v0.7.7 (#10): LS 스키마 버전 가드.
-    // - 저장된 버전이 없으면(=신규 설치 또는 v0.7.6 이전) CURRENT로 도장만 찍는다.
+    // LS 스키마 버전 가드.
+    // - 저장된 버전이 없으면(=신규 설치 또는 구버전) CURRENT로 도장만 찍는다.
     // - 저장 버전 < CURRENT: SCHEMA_MIGRATIONS의 step을 순서대로 실행 후 도장 갱신.
     // - 저장 버전 > CURRENT: 다운그레이드 시나리오. 스키마 변경 없이 경고만 남긴다 (데이터 보존 우선).
     function ensureSchemaVersion() {
@@ -500,7 +499,7 @@
         setTimeout(() => el.remove(), ms);
     }
 
-    // v0.7.5: 로그 레벨 가드 — localStorage 'tms_workflow_log_level' (silent/error/warn/info/verbose)
+    // 로그 레벨 가드 — localStorage 'tms_workflow_log_level' (silent/error/warn/info/verbose)
     // 기본은 'warn' — info/verbose 는 디버깅 시에만. dverbose/dinfo/dwarn/derror 헬퍼로 wrap.
     const LOG_LEVEL_RANK = { silent: 0, error: 1, warn: 2, info: 3, verbose: 4 };
     const LOG_TAG = '[TMS-WF]';
@@ -538,7 +537,7 @@
         return getDebugSurfaceSetting(options) === 'on';
     }
 
-    // v0.7.7 (#13): 민감 데이터 마스킹.
+    // 민감 데이터 마스킹.
     // 에러 메시지가 toast/배치 로그/스크린샷으로 새어나갈 때 응답 본문을 그대로 노출하지 않는다.
     // - 기본: { length, hash, head: 첫 N자 } 요약 문자열 반환
     // - verbose 모드(LOG_RANK >= 4): 원문 그대로 반환 (디버깅용)
@@ -558,7 +557,7 @@
         return `len=${len} hash=${hex} head="${head}${ellipsis}"`;
     }
     // 사용자가 콘솔에서 즉시 토글 — window.tmsLog('verbose') / 'silent' 등
-    // v0.8.10: debug surface gate — getDebugSurfaceSetting()이 on/off만 인정한다.
+    // debug surface gate — getDebugSurfaceSetting()이 on/off만 인정한다.
     //   window에 노출. 일반 사용자에게는 숨겼다가 진단 필요할 때만 열어주는 패턴.
     try {
         if (isDebugSurfaceEnabled({ warn: true })) {
@@ -575,7 +574,7 @@
     } catch {}
 
     // ========================================================================
-    // §3  Activity ring (감사 로그) — v0.7.11
+    // §3  Activity ring (감사 로그)
     // - 메모리 ring + LS 동기화. 워크스페이스 탭에서 가시화.
     // - logActivity(category, message, meta) 로 호출. 콘솔 출력은 LOG_RANK 가드.
     // - getActivityLog() 로 최근 N개 조회 (최신이 0번 인덱스).
@@ -652,19 +651,15 @@
         _activityRing = [];
         try { localStorage.removeItem(LS_KEYS.ACTIVITY_LOG); } catch {}
     }
-    // v0.7.26 (#C5-P1-18): debug surface 게이트.
-    //   tmsLog/tmsWorkflow.open 같은 stable surface는 영향 없음 (사용자 docs 호환).
-    // v0.7.36 (#D10-P2): opt-out → opt-in 으로 전환. 기본값에서 디버그 surface를 노출하면
-    //   page script와의 prototype pollution 가능성을 키운다. 명시적으로 'on'을 설정한
-    //   세션에서만 window.tmsActivity가 붙는다.
-    // v0.8.10: getDebugSurfaceSetting()/isDebugSurfaceEnabled()로 on/off 판별과 오타 경고를 중앙화.
+    // debug surface는 명시적으로 on일 때만 window.tmsActivity를 노출한다.
+    // 기본 노출은 page script와의 prototype pollution 표면을 키우므로 opt-in으로 둔다.
     try {
         if (isDebugSurfaceEnabled({ warn: true })) {
             window.tmsActivity = { get: getActivityLog, clear: clearActivityLog, log: logActivity };
         }
     } catch {}
 
-    // v0.7.5: 자체 confirm 모달 — 브라우저 confirm()을 대체. Promise<boolean> 반환.
+    // 자체 confirm 모달: 브라우저 confirm() 대신 Promise<boolean> 반환.
     // \n 줄바꿈 보존 + 모달 톤 일관성 + Esc/Enter 단축키.
     function twConfirm({ title = '확인', message = '', confirmLabel = '확인', cancelLabel = '취소', danger = false } = {}) {
         return new Promise((resolve) => {
@@ -717,7 +712,7 @@
         });
     }
 
-    // v0.7.24 (#C3-P1-14): 부분 복원 범위 선택 다이얼로그.
+    // 부분 복원 범위 선택 다이얼로그.
     //   resolve {sessions, overrides, runs} | null (취소).
     //   counts 파라미터 (선택): { sessions, runs, overrides } 표시용.
     function twChooseRestoreScope({ slot, counts = null } = {}) {
@@ -798,7 +793,7 @@
         const isJson = contentType.includes('application/json') || contentType.includes('+json');
         if (!isJson) {
             const text = await res.text().catch(() => '');
-            // v0.7.7 (#13): 응답 본문은 maskSensitive로 요약. verbose 모드에서만 원문 노출.
+            // 응답 본문은 maskSensitive로 요약하고 verbose 모드에서만 원문을 노출한다.
             const looksLikeLogin = /<form[^>]*login|<title[^>]*\bsign\s*in|csrf|\u767b\u5f55|\ub85c\uadf8\uc778/i.test(text);
             const hint = looksLikeLogin ? ' (로그인 세션 만료 가능성)' : '';
             const summary = maskSensitive(text);
@@ -809,11 +804,11 @@
         try {
             data = await res.json();
         } catch (error) {
-            // v0.7.7 (#13): 파서 에러 메시지에는 인덱스 등 위치 힌트가 들어 있어 보통 안전하지만 길이 제한.
+            // 파서 에러 메시지는 길이를 제한해 로그와 토스트 노출을 줄인다.
             throw new Error(`API JSON 파싱 실패 [${res.status}]: ${maskSensitive(error.message, { headChars: 120 })}`);
         }
         if (!res.ok || data.result === false) {
-            // v0.7.7 (#13): server message 자체도 마스킹 (에러 본문에 ID/path 노출 가능)
+            // 서버 메시지에는 ID/path가 섞일 수 있어 마스킹한다.
             const rawMsg = data && (data.message || data.error || data.detail);
             const msgPart = rawMsg ? ` ${maskSensitive(String(rawMsg), { headChars: 160 })}` : '';
             throw new Error(`API 오류: ${res.status}${msgPart}`);
@@ -822,7 +817,7 @@
     }
 
     async function fetchSegmentDetail(stringId) {
-        // v0.8.9: API 계약 문서와 맞춰 URL/DOM에서 온 ID를 모두 엄격 검증한다.
+        // API 계약 문서와 맞춰 URL/DOM에서 온 ID를 모두 엄격 검증한다.
         //   parseInt 단독 사용은 "123abc"를 123으로 통과시키므로 API 호출 전에 차단.
         const params = getUrlParams();
         const requestStringId = parseRequiredInt(stringId, 'stringId');
@@ -832,7 +827,7 @@
         const url = `/api/translate/strings/?id=${requestStringId}&project=${projectId}&target_language=${languageId}&file=${fileId}`;
         const data = await apiJson(url);
         const seg = data.data?.[0] || null;
-        // v0.7.22 (#C1-P0-2): 서버 응답이 요청한 stringId와 다른 세그먼트면 폐기.
+        // 서버 응답이 요청한 stringId와 다른 세그먼트면 폐기.
         //   nonce echo 가 없는 환경에서 stale/cross response 의 1차 방어선.
         const segId = seg?.id ?? seg?.string_id ?? seg?.stringId;
         if (segId != null && String(segId) !== String(requestStringId)) {
@@ -1037,10 +1032,10 @@
     // 세 스크립트 중 하나라도 수정하면 나머지 두 곳도 함께 갱신한다.
     // 커버:
     //   - {value1}, {0}, {한글}, {value-1}, {user.name} 등 중괄호 플레이스홀더
-    //   - %1$s, %2$d, %1$@, %1$i, %1$f 등 위치적 printf (v0.7.25 #C4-P2-22: i/f 추가)
-    //   - %@, %s, %d, %i, %f, %05d, %3.2f 등 단순 printf + width spec (v0.7.25 #C4-P2-22)
-    //   - %u, %x, %X, %o, %c, %p, %g, %e 추가 (v0.7.31 #D5-P1-12)
-    //   - %ld, %lld, %lu, %llu 등 long/longlong 수식 (v0.7.31 #D5-P1-12)
+    //   - %1$s, %2$d, %1$@, %1$i, %1$f 등 위치적 printf
+    //   - %@, %s, %d, %i, %f, %05d, %3.2f 등 단순 printf + width spec
+    //   - %u, %x, %X, %o, %c, %p, %g, %e 등 추가 printf 타입
+    //   - %ld, %lld, %lu, %llu 등 long/longlong 수식
     //   - \n, \r, \t 이스케이프 시퀀스
     //   - <br>, <color=...>, <b>, <size=N>, <sprite=N> 등 임의 HTML/Unity rich text 태그
     //   - [color=#...], [b], [url=...], [sprite] 등 임의 BBCode 태그
@@ -1061,13 +1056,13 @@
 
     const TOKEN_PATTERN = buildTokenPattern();
 
-    // v0.7.31 (#D5-P1-13): 순서 있는 플레이스홀더 리스트 (중복 보존).
+    // 순서 있는 플레이스홀더 리스트 (중복 보존).
     //   extractPlaceholders는 Set 으로 중복을 떨구어 `%s %s` 순서 검사에는 쓰면 안 된다.
     function listPlaceholders(text) {
         return String(text || '').match(TOKEN_PATTERN) || [];
     }
 
-    // v0.7.31 (#D5-P1-16): hanja-like 검사 전 protected token을 제거.
+    // hanja-like 검사 전 protected token을 제거한다.
     //   <color=...>, [color=#...] 같은 BBCode/HTML 태그 속 속성명이
     //   한자로 오인되는 경우가 있어 false positive가 발생했다.
     function stripProtectedTokens(text) {
@@ -1083,7 +1078,7 @@
         return Array.from(new Set(String(text || '').match(TOKEN_PATTERN) || []));
     }
 
-    // v0.7.16 (#1): 중복 플레이스홀더(`%s %s`)도 정확히 비교하기 위한 카운트 맵.
+    // 중복 플레이스홀더(`%s %s`)도 정확히 비교하기 위한 카운트 맵.
     // src/dst 토큰 카운트 차이를 비교하여 누락/초과 토큰을 토큰별 갯수까지 잡아낸다.
     function countPlaceholders(text) {
         const counts = new Map();
@@ -1093,7 +1088,7 @@
         return counts;
     }
 
-    // v0.7.16 (#1): 토큰 카운트 기반 missing 검사. src 카운트 > dst 카운트인 토큰만 반환.
+    // 토큰 카운트 기반 missing 검사. src 카운트 > dst 카운트인 토큰만 반환.
     // 반환 형식: [{ token, expected, actual }] — Phase3/45 검증의 missingPlaceholders로 그대로 쓸 수 있음.
     function diffPlaceholderCounts(srcText, dstText) {
         const src = countPlaceholders(srcText);
@@ -1106,7 +1101,7 @@
         return out;
     }
 
-    // v0.7.17 (#1): 토큰 카운트 기반 extra 검사. dst 카운트 > src 카운트인 토큰만 반환.
+    // 토큰 카운트 기반 extra 검사. dst 카운트 > src 카운트인 토큰만 반환.
     // 원문에 없던 `{0}`가 번역에 끼어들거나, `%s`가 1→2로 늘어난 경우를 잡는다.
     // 반환 형식: [{ token, expected, actual }] (expected < actual)
     function diffPlaceholderExtras(srcText, dstText) {
@@ -1133,18 +1128,18 @@
     // 텍스트에서 첫 번째 균형 잡힌 JSON 객체/배열 substring을 추출.
     // 문자열 리터럴과 이스케이프를 인지하므로 본문 뒤에 자연어/추가 블록이
     // 붙어 있어도 첫 완전 객체만 반환한다. 못 찾으면 null.
-    // v0.7.18 (#5): 앞쪽 닫히지 않은 `{` (예: "예: {")이 있으면 다음 후보에서 계속 탐색.
+    // 앞쪽 닫히지 않은 `{` (예: "예: {")이 있으면 다음 후보에서 계속 탐색.
     //   이전에는 첫 시작점이 닫히지 않으면 바로 null 반환해서 뒤 정상 JSON을 놓쳐다.
-    // v0.7.19 (#1): extractAllJsonCandidates에 위임 — 첫 후보만 반환.
+    // extractAllJsonCandidates에 위임해 첫 후보만 반환한다.
     function extractFirstJsonValue(text) {
         const all = extractAllJsonCandidates(text);
         return all.length ? all[0] : null;
     }
 
-    // v0.7.19 (#1): 본문에서 모든 균형 잡힌 JSON 후보를 순서대로 추출.
+    // 본문에서 모든 균형 잡힌 JSON 후보를 순서대로 추출.
     //   앞쪽 "닫힌 엉뚱한 JSON"(예: `{"example":true}`)이 있어도 뒤의 진짜 JSON을
     //   parseWorkflowJson이 expectedPhase로 골라낼 수 있도록 다중 후보를 제공.
-    //   닫히지 않은 시작점은 v0.7.18 (#5)와 동일하게 건너뛴다.
+    //   닫히지 않은 시작점은 건너뛴다.
     function extractAllJsonCandidates(text) {
         const src = String(text || '');
         const out = [];
@@ -1176,7 +1171,7 @@
                 out.push(src.slice(i, closedAt + 1));
                 i = closedAt; // 닫힌 괄호 이후에서 다음 후보 탐색
             }
-            // 닫히지 않은 시작점은 버리고 i++로 다음 시작점 탐색 (v0.7.18 #5)
+            // 닫히지 않은 시작점은 버리고 i++로 다음 시작점 탐색
         }
         return out;
     }
@@ -1195,7 +1190,7 @@
         if (parsed !== null && (!expectedPhase || parsed.phase === expectedPhase)) {
             return parsed;
         }
-        // 3) v0.7.19 (#1): 모든 JSON 후보를 순회하며 expectedPhase 일치 후보 탐색
+        // 3) 모든 JSON 후보를 순회하며 expectedPhase 일치 후보 탐색
         const candidates = extractAllJsonCandidates(cleaned);
         let firstParsed = parsed; // 통째 파싱이 성공했다면 이미 가진 값
         for (const cand of candidates) {
@@ -1315,7 +1310,7 @@
         const placeholderOrderMismatch = [];
         const tbTermsMissed = [];
         const tb = tbTerms instanceof Map ? tbTerms : null;
-        // v0.7.25 (#C4-P2-23): TB 매칭 옥션. 기본값은 기존 동작 유지 (case-sensitive, minLen=1).
+        // TB 매칭 옵션. 기본값은 기존 동작 유지 (case-sensitive, minLen=1).
         const tbCaseSensitive = opts.tbCaseSensitive !== false;
         const tbMinLen = Number.isFinite(opts.tbMinLen) && opts.tbMinLen > 0 ? opts.tbMinLen : 1;
 
@@ -1338,7 +1333,7 @@
             }
 
             // placeholder order
-            // v0.7.36 (#D10-P2): extractPlaceholders는 Set이라 `%s %s` 같은 중복 토큰의 순서가 사라진다.
+            // extractPlaceholders는 Set이라 `%s %s` 같은 중복 토큰의 순서가 사라진다.
             //   순서 검사에는 listPlaceholders(중복 보존)을 써야 D5 검증과 일관된다.
             const srcPh = listPlaceholders(src);
             if (srcPh.length >= 2) {
@@ -1353,7 +1348,7 @@
                 if (mismatched) placeholderOrderMismatch.push({ id, expected: srcSeq, actual: finalSeq });
             }
 
-            // v0.7.16 (#1): 중복 토큰 카운트 부족도 warn-only로 잡기
+            // 중복 토큰 카운트 부족도 warn-only로 잡기
             const phCountDiff = diffPlaceholderCounts(src, finalText);
             if (phCountDiff.length) {
                 placeholderOrderMismatch.push({
@@ -1365,8 +1360,8 @@
             }
 
             // tb terms
-            // v0.7.25 (#C4-P2-23): caseSensitive/minLen 옥션 적용. 기본은 기존 동작.
-            // v0.7.31 (#D5-P1-15): tb는 이제 Map<src, target[]>. 다수 target 중 하나라도
+            // caseSensitive/minLen 옵션 적용. 기본은 기존 동작.
+            // tb는 Map<src, target[]>라 다수 target 중 하나라도
             //   dst에 들어있으면 통과.
             if (tb && tb.size && src) {
                 const haystackSrc = tbCaseSensitive ? src : src.toLowerCase();
@@ -1422,7 +1417,7 @@
             const id = normalizeId(item.id);
             const src = sourceById.get(id)?.origin_string || '';
             const translated = typeof item.t === 'string' ? item.t : '';
-            // v0.7.16 (#1): 토큰 카운트 비교로 중복 누락(`%s %s` → `%s`)도 잡는다.
+            // 토큰 카운트 비교로 중복 누락(`%s %s` → `%s`)도 잡는다.
             const diff = diffPlaceholderCounts(src, translated);
             if (diff.length) {
                 missingPlaceholders.push({
@@ -1430,7 +1425,7 @@
                     missing: diff.map(d => d.expected > 1 ? `${d.token}(×${d.actual}/${d.expected})` : d.token),
                 });
             }
-            // v0.7.17 (#1): src에 없거나 더 적은 토큰이 dst에 추가된 경우도 게이트로 잡는다.
+            // src에 없거나 더 적은 토큰이 dst에 추가된 경우도 게이트로 잡는다.
             const extras = diffPlaceholderExtras(src, translated);
             if (extras.length) {
                 extraPlaceholders.push({
@@ -1440,9 +1435,8 @@
             }
         }
 
-        // v0.7.25 (#C4-P2-24): \p{Script=Han}/u로 교체 — CJK Extensions A-G까지 커버.
-        //   기존 [\u4e00-\u9fff]는 BMP CJK 일부(Basic)만 감지 가능했다.
-        // v0.7.31 (#D5-P1-16): protected token (BBCode/HTML 태그 속성명)을 제거한 뒤 검사.
+        // \p{Script=Han}/u로 CJK Extensions A-G까지 감지한다.
+        // protected token (BBCode/HTML 태그 속성명)을 제거한 뒤 검사한다.
         const hanjaLike = translations
             .filter(item => typeof item.t === 'string' && containsCjkIdeograph(stripProtectedTokens(item.t)))
             .map(item => normalizeId(item.id));
@@ -1466,7 +1460,7 @@
             missingPlaceholders,
             extraPlaceholders,
             hanjaLike,
-            // v0.7.25 (#C4-P2-23): TB 누락 요약 (warn-only 공개) — ok에는 영향 없음.
+            // TB 누락 요약은 warn-only 공개이며 ok에는 영향 없음.
             tbMissing: warnings.tbTermsMissed || [],
             warnings,
         };
@@ -1528,7 +1522,7 @@
             const id = normalizeId(item.id);
             const src = sourceById.get(id)?.origin_string || '';
             const finalText = finalTextById.get(id) || '';
-            // v0.7.16 (#1): 토큰 카운트 비교로 중복 누락도 잡는다.
+            // 토큰 카운트 비교로 중복 누락도 잡는다.
             const diff = diffPlaceholderCounts(src, finalText);
             if (diff.length) {
                 missingPlaceholders.push({
@@ -1536,7 +1530,7 @@
                     missing: diff.map(d => d.expected > 1 ? `${d.token}(×${d.actual}/${d.expected})` : d.token),
                 });
             }
-            // v0.7.17 (#1): final 텍스트에 src보다 많은(또는 src에 없던) 토큰이 끼어든 경우도 게이트.
+            // final 텍스트에 src보다 많은(또는 src에 없던) 토큰이 끼어든 경우도 게이트.
             const extras = diffPlaceholderExtras(src, finalText);
             if (extras.length) {
                 extraPlaceholders.push({
@@ -1546,8 +1540,8 @@
             }
         }
 
-        // v0.7.25 (#C4-P2-24): \p{Script=Han}/u로 교체 (Phase 4+5).
-        // v0.7.31 (#D5-P1-16): protected token 제거 후 검사.
+        // \p{Script=Han}/u로 CJK Extensions A-G까지 감지한다.
+        // protected token 제거 후 검사한다.
         const hanjaLike = revisions
             .filter(item => containsCjkIdeograph(stripProtectedTokens(finalTextById.get(normalizeId(item.id)) || '')))
             .map(item => normalizeId(item.id));
@@ -1579,7 +1573,7 @@
             missingPlaceholders,
             extraPlaceholders,
             hanjaLike,
-            // v0.7.25 (#C4-P2-23): TB 누락 요약 (warn-only 공개).
+            // TB 누락 요약은 warn-only로 공개한다.
             tbMissing: warnings.tbTermsMissed || [],
             changedCount,
             warnings,
@@ -1610,7 +1604,7 @@
     }
 
     function buildBatchTbSummary(segments) {
-        // v0.7.36 (#D10-P2): D5 검증과 정합 — 같은 source의 다중 target을 모두 보존.
+        // D5 검증과 정합 — 같은 source의 다중 target을 모두 보존.
         //   기존 Map<src, target>는 last-write-wins라 두 번째 target만 살아남고, 이후
         //   validateParsedPhase의 _addTb가 단일 entry만 받아 alternate 표기가 누락됐다.
         //   Map<src, target[]>로 누적한 뒤, formatBatchTbSummary가 그대로 쓸 수 있게
@@ -1647,7 +1641,7 @@
     // ========================================================================
 
     // 현재 활성 세그먼트의 번역 입력 textarea 찾기
-    // TMS Naive UI 구조에 맞춤 (v0.3.0)
+    // TMS Naive UI 구조에 맞춘 string-item 탐색.
     function findStringItemByStringId(stringId) {
         const targetId = normalizeId(stringId);
         return $$('.string-item')
@@ -1752,9 +1746,9 @@
         return null;
     }
 
-    // v0.7.32 (#D6-P2-9): strict 버전 — stringId에 정확히 속한 textarea만 허용.
-    //   active item / focused fallback은 쓰지 않는다. 채팅 apply / adopt 같은 쓰기 경로에서
-    //   사용자가 세그먼트를 바꾨 뒤 다른 칸에 자캊 쓰는 사고를 차단한다.
+    // 엄격 탐색: stringId에 정확히 속한 textarea만 허용한다.
+    //   active item / focused fallback은 쓰지 않아 채팅 apply / adopt 같은 쓰기 경로에서
+    //   사용자가 세그먼트를 바꾼 뒤 다른 칸에 잘못 쓰는 사고를 차단한다.
     function findTranslationTextareaStrict(stringId) {
         if (!stringId) return null;
         return findTranslationTextareaForStringId(stringId);
@@ -1789,7 +1783,7 @@
     // ========================================================================
     function loadSessions() {
         const v = lsGet(LS_KEYS.SESSIONS, {});
-        // v0.7.23 (#C2-P1-28): 타입 가드 — 손상된 구조면 기본값으로 폴백.
+        // 손상된 세션 구조면 기본값으로 폴백한다.
         if (v && typeof v === 'object' && !Array.isArray(v)) return v;
         warnStorageFallback(LS_KEYS.SESSIONS, 'sessions 구조가 객체가 아님', {
             type: Array.isArray(v) ? 'array' : typeof v,
@@ -1797,7 +1791,7 @@
         return {};
     }
     function saveSessions(sessions) {
-        // v0.7.21 (#B2): 저장 성공/실패를 호출부에 전파.
+        // 저장 성공/실패를 호출부에 전파한다.
         return lsSet(LS_KEYS.SESSIONS, sessions);
     }
     function getSession(stringId) {
@@ -1809,7 +1803,7 @@
         session.updated = Date.now(); // 마지막 업데이트 시각 기록
         sessions[stringId] = session;
         const ok = saveSessions(sessions);
-        // v0.7.23 (#C2-P1-13): 세션 쓰기 누적 카운터 — N회마다 backup trigger.
+        // 세션 쓰기 누적 카운터는 N회마다 IDB 백업을 트리거한다.
         if (ok) {
             try { _bumpSessionWriteCounter(); } catch (e) { dwarn('session backup counter bump 실패', e); }
         }
@@ -1870,7 +1864,7 @@
         saveSessions({});
     }
 
-    // v0.7.9: 워크스페이스 전체 통계 (sessions + prompts + runs + overrides + IDB slots + LS approx)
+    // 워크스페이스 전체 통계 (sessions + prompts + runs + overrides + IDB slots + LS approx)
     // 설정 패널 "📊 저장 현황" 카드와 관리 섹션이 공유.
     function getWorkspaceStats() {
         const errors = [];
@@ -1931,7 +1925,7 @@
         };
     }
 
-    // v0.7.9: override 관리 (수동 정리)
+    // override 관리 (수동 정리)
     function clearOverridesForRun(runId) {
         if (!runId) return 0;
         const all = loadReviewOverrides();
@@ -1958,7 +1952,7 @@
         return { removedRuns, removedEntries };
     }
 
-    // v0.7.10: Run-level GC. 정책 = (가장 최근 keepRecent개는 무조건 유지) AND (활성 run 보호) AND (보호 상태 보호) AND (maxAgeDays 초과만 삭제 후보).
+    // run GC 정책 = (가장 최근 keepRecent개는 무조건 유지) AND (활성 run 보호) AND (보호 상태 보호) AND (maxAgeDays 초과만 삭제 후보).
     // dryRun=true면 candidates만 반환. dryRun=false면 실제 삭제 + 짝 override + dangling import 정리.
     function pruneOldRuns(opts = {}) {
         const {
@@ -2019,7 +2013,7 @@
         };
     }
 
-    // v0.7.10: import diff/preview. 백업 JSON과 현재 LS를 비교해 신규/덮어쓸/동일 카운트를 카테고리별로 계산.
+    // import diff/preview. 백업 JSON과 현재 LS를 비교해 신규/덮어쓸/동일 카운트를 카테고리별로 계산.
     // sessions/batchRuns/overrides는 id-keyed 객체, prompts는 array(name keyed)로 가정.
     function diffImportPreview(data) {
         const out = {
@@ -2079,7 +2073,7 @@
         return out;
     }
 
-    // v0.7.11: run → 그 run으로 만들어진 chat 세션 역방향 조회.
+    // run → 그 run으로 만들어진 chat 세션 역방향 조회.
     // 반환: [{stringId, updated, importedAt, msgCount, lastMsgPreview}], updated 내림차순.
     function findSessionsForRun(runId) {
         if (!runId) return [];
@@ -2104,7 +2098,7 @@
         return out;
     }
 
-    // v0.7.11: Factory Reset. 모든 LS 워크스페이스 키와 IDB 백업을 비운다.
+    // Factory Reset. 모든 LS 워크스페이스 키와 IDB 백업을 비운다.
     // - 안전망: 호출 직전에 자동 1회 IDB 백업 (caller가 별도 호출). 본 함수는 LS만 정리.
     // - prompts는 옵션 (기본은 보존: 사용자가 손수 만든 시스템 프롬프트는 잘 보존되어야 함).
     // - 반환: { clearedKeys: [...], promptsCleared: bool }
@@ -2125,7 +2119,7 @@
         if (includePrompts) {
             targetKeys.push(LS_KEYS.SYSTEM_PROMPTS);
             targetKeys.push(LS_KEYS.ACTIVE_PROMPT_ID);
-            // v0.7.48 cleanup: 제거된 legacy LS 키도 잘주 광쭐 정리 대상에 포함.
+            // 제거된 legacy LS 키도 잔여 흔적 정리 대상에 포함.
             targetKeys.push('tms_workflow_chat_active_prompt_v1');
             targetKeys.push('tms_workflow_batch_active_prompt_v1');
             targetKeys.push('tms_workflow_prompt_lock_v1');
@@ -2141,10 +2135,10 @@
         return { clearedKeys, promptsCleared: !!includePrompts };
     }
 
-    // v0.7.11: 위험 작업 직전 안전망 백업. triggerBackupAsync('pre-action') wrapper.
+    // 위험 작업 직전 안전망 백업. triggerBackupAsync('pre-action') wrapper.
     // - 호출 후 짧게 sleep해서 IDB 쓰기가 시작되도록.
     async function preActionBackup(actionLabel) {
-        // v0.7.21 (#B1): IDB write 완료를 실제로 기다린다 (기존 200ms sleep 제거).
+        // IDB write 완료를 실제로 기다린다 (기존 200ms sleep 제거).
         //   IDB blocked/quota로 실패하면 false 반환 → 호출부가 reset/위험 액션을 중단.
         try {
             if (typeof createBackupNow === 'function') {
@@ -2159,7 +2153,7 @@
         return false;
     }
 
-    // v0.7.8 (#4): BATCH_RUNS GC 시 SESSIONS의 dangling importedFromRunId nullify
+    // BATCH_RUNS GC 시 SESSIONS의 dangling importedFromRunId nullify.
     // - 세션 자체는 유지 (대화 이력 손실 방지). importedFromRunId만 null로 설정.
     // - source는 'batch_import' 그대로 둔다 (히스토리 흔적 보존).
     // 반환: nullify된 세션 개수
@@ -2178,7 +2172,7 @@
         return count;
     }
 
-    // v0.7.26 (#C5-P1-16): 프롬프트 redact 헬퍼.
+    // 프롬프트 redact 헬퍼.
     //   includePrompts: true로 export할 때, 기본은 content를 {redacted:true,length,hash}로 마스킹.
     //   prompt 원문이 백업 파일/공유 채널로 새는 걸 막는다. 사용자가 raw가 필요하면 명시적으로 redactPromptContent:false 지정.
     function _redactPromptContent(prompts) {
@@ -2196,20 +2190,20 @@
     }
 
     // Export: 세션만 / 프롬프트만 / 전체 선택 가능
-    // v0.7.8 (#2): includeBatchRuns / includeOverrides 옵션 — 워크스페이스 통째로 백업 가능
-    // v0.7.26 (#C5-P1-16): includePrompts: true일 때 redactPromptContent 기본 true.
+    // includeBatchRuns / includeOverrides 옵션으로 워크스페이스 통째로 백업 가능.
+    // includePrompts: true일 때 redactPromptContent 기본 true.
     function exportSessionsJson(opts = {}) {
         const {
             includeSessions = true,
             includePrompts = false,
             includeBatchRuns = false,
             includeOverrides = false,
-            includeCategoryGuidelines = false, // v0.7.41: 카테고리 가이드라인 22개 슬롯 백업
+            includeCategoryGuidelines = false, // 카테고리 가이드라인 22개 슬롯 백업
             stripRawSegments = true, // batch run의 무거운 raw 섹션 기본 제거
-            redactPromptContent = true, // v0.7.26 #C5-P1-16: 기본 redact, 명시적으로 false 줄 때만 raw
+            redactPromptContent = true, // 기본 redact, 명시적으로 false 줄 때만 raw
         } = opts;
         const data = {
-            version: 3, // v0.7.8: workspace 필드 도입
+            version: 3, // workspace 필드 포함 export 형식
             exported: new Date().toISOString(),
             schemaVersion: typeof CURRENT_SCHEMA_VERSION !== 'undefined' ? CURRENT_SCHEMA_VERSION : 1,
         };
@@ -2234,7 +2228,7 @@
                 }
             } catch { data.batchRuns = {}; }
         }
-        // v0.7.41: 카테고리 가이드라인 (원본 그대로 명시적 포함 시에만).
+        // 카테고리 가이드라인 (원본 그대로 명시적 포함 시에만).
         if (includeCategoryGuidelines) {
             try { data.categoryGuidelines = loadCategoryGuidelines(); } catch { data.categoryGuidelines = {}; }
             try { data.categoryGuidelinesEnabled = loadCategoryGuidelinesEnabled(); } catch { data.categoryGuidelinesEnabled = true; }
@@ -2250,7 +2244,7 @@
             restorePrompts = false,
             restoreOverrides = false,
             restoreBatchRuns = false,
-            restoreCategoryGuidelines = false, // v0.7.41
+            restoreCategoryGuidelines = false,
             mergeSessions = false, // true면 기존 세션에 병합, false면 덮어쓰기
             mergeOverrides = false,
             mergeBatchRuns = false,
@@ -2261,16 +2255,16 @@
         const hasPrompts = !!data.prompts;
         const hasOverrides = !!data.overrides;
         const hasBatchRuns = !!data.batchRuns;
-        const hasCategoryGuidelines = data.categoryGuidelines !== undefined; // v0.7.41
+        const hasCategoryGuidelines = data.categoryGuidelines !== undefined;
         if (!hasSessions && !hasPrompts && !hasOverrides && !hasBatchRuns && !hasCategoryGuidelines) {
             throw new Error('잘못된 형식: sessions/prompts/overrides/batchRuns/categoryGuidelines 중 하나도 없습니다.');
         }
 
-        // v0.7.35 (#D9-P1-4): pre-validation — 저장 전에 포맷 검증을 한근한 다음 저장 시작.
+        // pre-validation — 저장 전에 포맷 검증을 한 번 끝낸 다음 저장 시작.
         //   기존엔 prompts 단계에서 redacted/형식 오류를 throw했는데, 그 시점엔 이미 sessions가 저장되어
-        //   _rollbackImport 호출 없이 부분 적용 상태로 남을 수 있었다. 저장 이전에 괄아서 검증한다.
+        //   _rollbackImport 호출 없이 부분 적용 상태로 남을 수 있었다. 저장 이전에 한 번에 검증한다.
         let _validatedPromptList = null;
-        // v0.7.36 (#D10-P2): 페이로드 타입 검증을 prompts 검증과 같은 단계에서 같이 처리.
+        // 페이로드 타입 검증을 prompts 검증과 같은 단계에서 같이 처리.
         //   sessions/overrides/batchRuns는 plain object, prompts는 array여야 한다.
         //   잘못된 타입(문자열·배열 혼동·null)이 그대로 LS에 들어가면 이후 load 함수의
         //   defensive 가드 fallback에 의존하게 되어 백업 시점의 원본 데이터를 잃을 수 있다.
@@ -2306,7 +2300,7 @@
         let overridesCount = 0;
         let batchRunsCount = 0;
 
-        // v0.7.30 (#D4-P1-5): import 원자성 강화.
+        // import 원자성 강화.
         //   기존엔 saveSessions/savePrompts/saveReviewOverrides 반환값을 무시해
         //   sessions 저장은 실패했지만 overrides/runs는 그대로 쓰이는 일이 있을 수 있었다.
         //   import 시작 전 LS 스냅을 떨어 실패 시 rollback하고, 모든 save 반환값을 검사한다.
@@ -2339,7 +2333,7 @@
         }
 
         if (restorePrompts && hasPrompts) {
-            // v0.7.35 (#D9-P1-4): pre-validation으로 이미 redacted/형식 검증 완료.
+            // pre-validation으로 이미 redacted/형식 검증 완료.
             //   여기서는 저장 및 rollback만 담당.
             const safe = _validatedPromptList || [];
             const promptsOk = savePrompts(safe);
@@ -2362,7 +2356,7 @@
             } else {
                 payload = data.overrides;
             }
-            // v0.7.30 (#D4-P1-5): saveReviewOverrides 실패 전파.
+            // saveReviewOverrides 실패 전파.
             const ok = saveReviewOverrides(payload);
             if (!ok) {
                 _rollbackImport('saveReviewOverrides 실패');
@@ -2372,9 +2366,9 @@
         }
 
         if (restoreBatchRuns && hasBatchRuns) {
-            // v0.7.18 (#3): import 시에도 10건 자동 잘림 방지 (skipGc)
-            // v0.7.19 (#2): JSON export 기본값이 stripRawSegments=true라 import된 run도 segments 없음 → 백업 복원과 동일 표시.
-            // v0.7.19 (#3): 저장 실패 전파 (lsSet quota 수동 감지 → throw로 호출부에 알림)
+            // import 시에도 10건 자동 잘림 방지를 위해 skipGc 사용.
+            // JSON export 기본값이 stripRawSegments=true라 import된 run도 segments 없음 → 백업 복원과 동일 표시.
+            // 저장 실패를 throw로 호출부에 전파한다.
             const incoming = _markRunsAsRestored({ ...data.batchRuns });
             const ok = mergeBatchRuns
                 ? saveBatchRuns({ ...loadBatchRuns(), ...incoming }, { skipGc: true })
@@ -2382,9 +2376,9 @@
             if (!ok) {
                 try { logActivity('error', `import: batch run 저장 실패 (LS quota?)`, { count: Object.keys(incoming).length }); } catch (_) {}
                 _rollbackImport('saveBatchRuns 실패');
-                throw new Error('batch run 저장 실패 — LS 용량 초과 가능성. 워크스페이스 탭에서 워래된 run 정리 후 다시 시도하세요. 변경 사항은 롤백되었습니다.');
+                throw new Error('batch run 저장 실패 — LS 용량 초과 가능성. 워크스페이스 탭에서 오래된 run 정리 후 다시 시도하세요. 변경 사항은 롤백되었습니다.');
             }
-            // v0.7.37 (#D11-P3): overwrite import는 기존 runs 집합을 통째로 교체하므로
+            // overwrite import는 기존 runs 집합을 통째로 교체하므로
             //   사라진 runId를 가리키던 applied-from-batch 기록을 같이 정리.
             //   merge import는 기존 runs를 보존하므로 orphan이 생기지 않는다.
             if (!mergeBatchRuns) {
@@ -2393,7 +2387,7 @@
             batchRunsCount = Object.keys(data.batchRuns).length;
         }
 
-        // v0.7.41: 카테고리 가이드라인 복원 (항상 overwrite). enabled 스위치도 같이 적용.
+        // 카테고리 가이드라인 복원 (항상 overwrite). enabled 스위치도 같이 적용.
         if (restoreCategoryGuidelines && hasCategoryGuidelines) {
             const incoming = (data.categoryGuidelines && typeof data.categoryGuidelines === 'object' && !Array.isArray(data.categoryGuidelines))
                 ? data.categoryGuidelines : {};
@@ -2415,7 +2409,7 @@
     }
 
     // ========================================================================
-    // §8  IndexedDB ring 백업 — v0.7.7 (#12)
+    // §8  IndexedDB ring 백업
     // - 5 slot ring buffer. nextSlot은 LS에 보관(IDB 실패 시에도 진행).
     // - snapshot 내용: sessions(전체) + overrides(전체) + runs(메타+parsed only, raw 제외)
     // - trigger: override 누적 N회, 또는 phase45 완료, 또는 수동.
@@ -2442,7 +2436,7 @@
             req.onblocked = () => reject(new Error('IDB open blocked'));
         });
         _backupDbPromise = openPromise;
-        // v0.8.8: 실패한 open promise는 캐시에 남기지 않는다.
+        // 실패한 open promise는 캐시에 남기지 않는다.
         // 브라우저/사이트 상태가 회복된 뒤 다음 백업/복원 호출에서 다시 열 수 있게 한다.
         openPromise.catch(() => {
             if (_backupDbPromise === openPromise) _backupDbPromise = null;
@@ -2530,7 +2524,7 @@
         if (includeRaw) return out;
         // raw segments: 무겁고 서버에서 다시 받을 수 있음 — 백업 제외
         delete out.segments;
-        // v0.7.42: verbose prompt 로그는 디버깅 전용이므로 백업에서 제외.
+        // verbose prompt 로그는 디버깅 전용이므로 백업에서 제외.
         delete out.promptLog;
         // phase raw text도 제외 (parsed 만 보존)
         for (const k of ['phase12', 'phase3', 'phase45']) {
@@ -2570,7 +2564,7 @@
     }
 
     // fire-and-forget. 실패해도 운영에는 영향 없음 (LS가 source of truth).
-    // v0.7.21 (#B1): backup 완료 근거가 필요한 경로는 await 가능한
+    // backup 완료 근거가 필요한 경로는 await 가능한
     //   버전을 쓰도록 분리. 내부 IDB write Promise를 돌려준다.
     //   실패 시 호출부에서 reset/위험 액션을 중단할 수 있도록 throw.
     async function createBackupNow(trigger = 'manual') {
@@ -2584,7 +2578,7 @@
         try {
             const snap = buildBackupSnapshot(trigger);
             snap.slot = _nextBackupSlot();
-            // v0.7.21 (#B1): fire-and-forget 경로. await 가 필요하면 createBackupNow 사용.
+            // fire-and-forget 경로. await가 필요하면 createBackupNow 사용.
             return writeBackupSlot(snap)
                 .then(() => { dverbose(`backup slot ${snap.slot} 작성 (${trigger})`); return snap.slot; })
                 .catch((e) => { dwarn('IDB backup 실패', e); throw e; });
@@ -2605,7 +2599,7 @@
         }
     }
 
-    // v0.7.23 (#C2-P1-13): 세션 쓰기 N회마다 백업 trigger.
+    // 세션 쓰기 N회마다 백업 trigger.
     //   원래 override 변경만 카운트해서 chat-only 워크플로우에서는 백업이 안 돌았음.
     function _bumpSessionWriteCounter() {
         const cur = Number(lsGet(LS_KEYS.SESSION_WRITE_COUNTER, 0)) || 0;
@@ -2619,7 +2613,7 @@
         }
     }
 
-    // v0.7.18 (#2): 복원된 run은 segments가 빠져 있어 재실행 가드(L5258 phase12Btn disable)로 막힌다.
+    // 복원된 run은 segments가 빠져 있어 재실행 가드로 막힌다.
     //   사용자에게 "이 run은 복원본 — 결과 보관용"이라고 한 눈에 보이게 run에 플래그 주입.
     //   header 칩은 renderBatchRunHeader에서 렌더링.
     function _markRunsAsRestored(runs) {
@@ -2636,9 +2630,9 @@
         return runs;
     }
 
-    // v0.7.9: 특정 슬롯에서 강제 복원 (수동 트리거). 호출부에서 confirm 책임.
+    // 특정 슬롯에서 강제 복원 (수동 트리거). 호출부에서 confirm 책임.
     // mode: 'overwrite' (기본 — LS 통째 교체) | 'merge' (슬롯이 가진 키만 덮어씀)
-    // v0.7.24 (#C3-P1-14): scope 인자로 부분 복원 지원. 기본값은 전체 true (기존 동작 호환).
+    // scope 인자로 부분 복원 지원. 기본값은 전체 true (기존 동작 호환).
     async function restoreFromBackupSlot(slot, mode = 'overwrite', scope = { sessions: true, overrides: true, runs: true }) {
         const sc = {
             sessions: scope?.sessions !== false,
@@ -2651,9 +2645,9 @@
         const all = await readAllBackupSlots();
         const snap = all.find(s => s && s.slot === slot);
         if (!snap) throw new Error(`slot ${slot} 비어 있음`);
-        // v0.7.18 (#3): 복원 시 전체 보존. (#2): segments 누락 run에 플래그.
+        // 복원 시 전체 보존. segments 누락 run에는 플래그를 붙인다.
         const restoredRuns = _markRunsAsRestored({ ...(snap.runs || {}) });
-        // v0.7.35 (#D9-P1-5): _priorSnapshot pattern.
+        // _priorSnapshot pattern.
         //   기존엔 첫 save 실패 후 throw만 했고, 두 번째/세 번째 save 실패는 throw 시점에
         //   이미 LS가 부분 변경된 상태였다. 사전 스냅 후 어떤 단계 실패든 prior로 되돌린다.
         const _priorSnapshot = {
@@ -2671,8 +2665,8 @@
                 try { logActivity('error', `IDB restore rollback 자체 실패: ${e.message}`); } catch (_) {}
             }
         }
-        // v0.7.19 (#3): 저장 실패 감지 — skipGc로 11건+ 복원시 quota 가능성 ↑. 실패 시 throw로 호출부에 알림.
-        // v0.7.21 (#B3): 부분 복원/부분 손실 방지 — 가장 큰 batchRuns를 먼저 저장해
+        // 저장 실패 감지 — skipGc로 11건+ 복원 시 quota 가능성 ↑. 실패 시 throw로 호출부에 알림.
+        // 부분 복원/부분 손실 방지 — 가장 큰 batchRuns를 먼저 저장해
         //   quota 실패 시 sessions/overrides가 이미 덮이는 일 없이 롤백. 단,
         //   merge 모드에서 snap.runs가 없으면 batchRuns step을 건너뛴다.
         let runsOk = true;
@@ -2684,7 +2678,7 @@
                     _rollbackRestore('saveBatchRuns 실패 (overwrite)');
                     throw new Error('batch run 저장 실패 — 변경 사항은 롤백되었습니다. 오래된 run 정리 후 다시 시도하세요.');
                 }
-                // v0.7.37 (#D11-P3): overwrite는 기존 runs 집합을 통째로 교체하므로
+                // overwrite는 기존 runs 집합을 통째로 교체하므로
                 //   사라진 runId를 가리키던 applied-from-batch 기록을 같이 정리.
                 try { pruneAppliedFromBatchOrphans(new Set(Object.keys(restoredRuns))); } catch (e) { dwarn('IDB 복원(overwrite): applied orphan 정리 실패', e); }
             }
@@ -2758,7 +2752,7 @@
                 + '복원하시겠습니까? (취소하면 빈 상태로 진행)',
         });
         if (!ok) return false;
-        // v0.7.35 (#D9-P1-5): _priorSnapshot pattern.
+        // _priorSnapshot pattern.
         //   사전 조건상 LS는 비어 있지만, 호출 사이의 race로 다른 탭/스크립트가 채웠을 수 있다.
         //   안전하게 prior 캡처 후 어떤 단계 실패든 복원한다.
         const _priorSnapshot = {
@@ -2777,7 +2771,7 @@
             }
         }
         try {
-            // v0.7.30 (#D4-P1-5): 자동 복원도 sessions/overrides save 반환값 점검.
+            // 자동 복원도 sessions/overrides save 반환값 점검.
             if (snap.sessions) {
                 const sOk = saveSessions(snap.sessions);
                 if (!sOk) { _rollbackAutoRestore('saveSessions 실패'); throw new Error('sessions 저장 실패 — LS 용량 초과 가능성. 변경 사항은 롤백되었습니다.'); }
@@ -2786,8 +2780,8 @@
                 const oOk = saveReviewOverrides(snap.overrides);
                 if (!oOk) { _rollbackAutoRestore('saveReviewOverrides 실패'); throw new Error('overrides 저장 실패 — LS 용량 초과 가능성. 변경 사항은 롤백되었습니다.'); }
             }
-            // v0.7.18 (#2,#3): 복원본 run에 플래그 + 전체 보존 (최근 10개 잘림 방지)
-            // v0.7.19 (#3): 저장 실패 감지
+            // 복원본 run에 플래그 + 전체 보존 (최근 10개 잘림 방지).
+            // 저장 실패 감지.
             if (snap.runs) {
                 const runsOk = saveBatchRuns(_markRunsAsRestored({ ...snap.runs }), { skipGc: true });
                 if (!runsOk) {
@@ -2795,7 +2789,7 @@
                     _rollbackAutoRestore('saveBatchRuns 실패');
                     throw new Error('batch run 저장 실패 — LS 용량 초과 가능성. 변경 사항은 롤백되었습니다.');
                 }
-                // v0.7.37 (#D11-P3): auto-restore도 overwrite와 동일하게 orphan applied 정리.
+                // auto-restore도 overwrite와 동일하게 orphan applied 정리.
                 //   사전 LS empty 가드는 sessions/overrides/runs만 보고 applied-from-batch는 안 본다.
                 try { pruneAppliedFromBatchOrphans(new Set(Object.keys(snap.runs))); } catch (e) { dwarn('IDB auto-restore: applied orphan 정리 실패', e); }
             }

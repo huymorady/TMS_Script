@@ -1,6 +1,6 @@
 
     // ========================================================================
-    // §3  Activity ring (감사 로그) — v0.7.11
+    // §3  Activity ring (감사 로그)
     // - 메모리 ring + LS 동기화. 워크스페이스 탭에서 가시화.
     // - logActivity(category, message, meta) 로 호출. 콘솔 출력은 LOG_RANK 가드.
     // - getActivityLog() 로 최근 N개 조회 (최신이 0번 인덱스).
@@ -77,19 +77,15 @@
         _activityRing = [];
         try { localStorage.removeItem(LS_KEYS.ACTIVITY_LOG); } catch {}
     }
-    // v0.7.26 (#C5-P1-18): debug surface 게이트.
-    //   tmsLog/tmsWorkflow.open 같은 stable surface는 영향 없음 (사용자 docs 호환).
-    // v0.7.36 (#D10-P2): opt-out → opt-in 으로 전환. 기본값에서 디버그 surface를 노출하면
-    //   page script와의 prototype pollution 가능성을 키운다. 명시적으로 'on'을 설정한
-    //   세션에서만 window.tmsActivity가 붙는다.
-    // v0.8.10: getDebugSurfaceSetting()/isDebugSurfaceEnabled()로 on/off 판별과 오타 경고를 중앙화.
+    // debug surface는 명시적으로 on일 때만 window.tmsActivity를 노출한다.
+    // 기본 노출은 page script와의 prototype pollution 표면을 키우므로 opt-in으로 둔다.
     try {
         if (isDebugSurfaceEnabled({ warn: true })) {
             window.tmsActivity = { get: getActivityLog, clear: clearActivityLog, log: logActivity };
         }
     } catch {}
 
-    // v0.7.5: 자체 confirm 모달 — 브라우저 confirm()을 대체. Promise<boolean> 반환.
+    // 자체 confirm 모달: 브라우저 confirm() 대신 Promise<boolean> 반환.
     // \n 줄바꿈 보존 + 모달 톤 일관성 + Esc/Enter 단축키.
     function twConfirm({ title = '확인', message = '', confirmLabel = '확인', cancelLabel = '취소', danger = false } = {}) {
         return new Promise((resolve) => {
@@ -142,7 +138,7 @@
         });
     }
 
-    // v0.7.24 (#C3-P1-14): 부분 복원 범위 선택 다이얼로그.
+    // 부분 복원 범위 선택 다이얼로그.
     //   resolve {sessions, overrides, runs} | null (취소).
     //   counts 파라미터 (선택): { sessions, runs, overrides } 표시용.
     function twChooseRestoreScope({ slot, counts = null } = {}) {

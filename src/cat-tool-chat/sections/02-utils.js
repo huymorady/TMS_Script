@@ -28,7 +28,7 @@
     }
 
     function parseRequiredInt(value, label) {
-        // v0.7.21 (#B4): parseInt는 "123abc"도 123으로 통과시킨다. URL param 검증은 엄격하게.
+        // parseInt는 "123abc"도 123으로 통과시키므로 URL param은 정규식으로 검증한다.
         const s = String(value ?? '').trim();
         const shown = s ? `"${s.slice(0, 40)}${s.length > 40 ? '…' : ''}"` : '비어 있음';
         if (!/^-?\d+$/.test(s)) {
@@ -42,8 +42,7 @@
     }
 
     function lsGet(key, def = null) {
-        // v0.7.23 (#C2-P1-15): 손상된 JSON을 식별해서 격리소로 옮긴다.
-        //   default 만 넘겨 조용히 더팝해 원소실되는 패턴을 차단.
+        // 손상된 JSON은 기본값으로 조용히 덮지 않고, 원본을 잃지 않도록 격리소로 옮긴다.
         let raw = null;
         try { raw = localStorage.getItem(key); } catch { return def; }
         if (raw == null || raw === '') return def;
@@ -63,7 +62,7 @@
             return def;
         }
     }
-    // v0.7.18 (#4): 저장 성공/실패 반환.
+    // 저장 성공/실패를 반환한다.
     //   호출부에서 quota 등 실패를 감지해 UI/토스트로 올릴 수 있도록.
     //   과거 코드는 반환값을 무시하므로 호환성 문제 없음.
     function lsSet(key, val) {
@@ -155,8 +154,8 @@
         try { dwarn('LS 기본값 사용', key, reason, meta); } catch (_) {}
     }
 
-    // v0.7.7 (#10): LS 스키마 버전 가드.
-    // - 저장된 버전이 없으면(=신규 설치 또는 v0.7.6 이전) CURRENT로 도장만 찍는다.
+    // LS 스키마 버전 가드.
+    // - 저장된 버전이 없으면(=신규 설치 또는 구버전) CURRENT로 도장만 찍는다.
     // - 저장 버전 < CURRENT: SCHEMA_MIGRATIONS의 step을 순서대로 실행 후 도장 갱신.
     // - 저장 버전 > CURRENT: 다운그레이드 시나리오. 스키마 변경 없이 경고만 남긴다 (데이터 보존 우선).
     function ensureSchemaVersion() {
@@ -233,7 +232,7 @@
         setTimeout(() => el.remove(), ms);
     }
 
-    // v0.7.5: 로그 레벨 가드 — localStorage 'tms_workflow_log_level' (silent/error/warn/info/verbose)
+    // 로그 레벨 가드 — localStorage 'tms_workflow_log_level' (silent/error/warn/info/verbose)
     // 기본은 'warn' — info/verbose 는 디버깅 시에만. dverbose/dinfo/dwarn/derror 헬퍼로 wrap.
     const LOG_LEVEL_RANK = { silent: 0, error: 1, warn: 2, info: 3, verbose: 4 };
     const LOG_TAG = '[TMS-WF]';
@@ -271,7 +270,7 @@
         return getDebugSurfaceSetting(options) === 'on';
     }
 
-    // v0.7.7 (#13): 민감 데이터 마스킹.
+    // 민감 데이터 마스킹.
     // 에러 메시지가 toast/배치 로그/스크린샷으로 새어나갈 때 응답 본문을 그대로 노출하지 않는다.
     // - 기본: { length, hash, head: 첫 N자 } 요약 문자열 반환
     // - verbose 모드(LOG_RANK >= 4): 원문 그대로 반환 (디버깅용)
@@ -291,7 +290,7 @@
         return `len=${len} hash=${hex} head="${head}${ellipsis}"`;
     }
     // 사용자가 콘솔에서 즉시 토글 — window.tmsLog('verbose') / 'silent' 등
-    // v0.8.10: debug surface gate — getDebugSurfaceSetting()이 on/off만 인정한다.
+    // debug surface gate — getDebugSurfaceSetting()이 on/off만 인정한다.
     //   window에 노출. 일반 사용자에게는 숨겼다가 진단 필요할 때만 열어주는 패턴.
     try {
         if (isDebugSurfaceEnabled({ warn: true })) {

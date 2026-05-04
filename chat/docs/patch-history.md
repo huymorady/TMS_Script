@@ -187,6 +187,7 @@ git log --date=short --pretty=format:"%h`t%ad`t%s" --reverse -- cat-tool-chat.us
 | `chat/docs/modal-ui-map.md` | `e644b55` | 모달 UI 구조 지도. 탭, 패널, 버튼, 렌더/핸들러 연결고리를 한눈에 확인 |
 | `chat/docs/patch-playbook.md` | `4049688` | 새 패치를 진행할 때의 작업 순서. 계획 작성, 소스 수정, 빌드, 검증, 문서 갱신 기준 |
 | `chat/docs/comment-policy.md` | 이번 커밋 | 스크립트 안에는 안전 계약 주석만 짧게 남기고, 패치 배경/긴 설명은 문서로 옮기는 기준 |
+| `주석 분리 1차 계획` | 이번 커밋 | `§1~§8`의 오래된 버전 anchor 주석을 문서 기준으로 옮기고, 이상한 한국어 표현을 회귀 테스트로 막는 정리 흐름 |
 | `chat/docs/state-data-map.md` | `4049688` | localStorage/IndexedDB/런타임 상태 지도. 저장 키와 데이터 수명, 위험 작업의 영향 범위 확인 |
 | `chat/docs/verification-matrix.md` | `4049688` | 변경 유형별 검증 기준. 어떤 패치에서 `npm run verify`, 로컬 테스트, 수동 확인이 필요한지 분리 |
 | `chat/reference/TMS CAT 툴 API 레퍼런스` | `cd16402` ~ `6799264` | TMS API 사실 레퍼런스. 실제 endpoint, 요청/응답 필드, readback 흐름을 모으는 기준 |

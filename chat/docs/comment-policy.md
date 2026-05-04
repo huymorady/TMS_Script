@@ -67,6 +67,17 @@ const requestStringId = currentStringId;
 
 ---
 
+## 섹션별 정리 방식
+
+주석 정리는 한 번에 전부 밀지 않고 섹션 단위로 진행한다.
+
+- 1차 범위는 `§1~§8`이다.
+- 오래된 버전 번호와 리뷰 대응 번호는 코드에서 제거하고, 동작 계약은 `section-reference.md`와 `patch-history.md`에 남긴다.
+- 코드에는 schema migration, fail-closed, backup/restore, strict selector, placeholder/token edge case처럼 실수하면 데이터가 오염될 수 있는 이유만 남긴다.
+- 이후 `§9~§21`도 같은 방식으로 별도 계획 문서를 만든 뒤 정리한다.
+
+---
+
 ## 한국어 표현 점검
 
 주석과 사용자에게 보이는 문구는 자연스러운 한국어를 우선한다.
@@ -78,11 +89,19 @@ const requestStringId = currentStringId;
 | 덼어쓰기 | 덮어쓰기 |
 | 접고는 테스트 주기 용도 | 테스트/디버깅용 설정 |
 | 부패당한 구조 | 손상된 구조 |
+| 잘주 광쭐 | 잔여 흔적 |
+| 한근 | 한 번 |
+| TB 매칭 옥션 | TB 매칭 옵션 |
+| caseSensitive/minLen 옥션 | caseSensitive/minLen 옵션 |
+| 더팝 | 덮음, 폴백, 격리 등 정확한 동작 |
+| 원소실 | 원본 손실 |
+| 괄아서 | 한 번에, 모아서 |
+| 워래된 | 오래된 |
 
 새 문구를 넣은 뒤에는 아래처럼 확인한다.
 
 ```powershell
-rg -n "프로프트|접고는|챕|덼어쓰기" src\cat-tool-chat cat-tool-chat.user.js
+rg -n "프로프트|접고는|챕|덼어쓰기|잘주 광쭐|한근|옥션|더팝|원소실|괄아서|워래된" src\cat-tool-chat cat-tool-chat.user.js
 ```
 
 ---

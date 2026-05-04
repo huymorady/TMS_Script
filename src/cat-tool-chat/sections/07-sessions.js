@@ -4,7 +4,7 @@
     // ========================================================================
     function loadSessions() {
         const v = lsGet(LS_KEYS.SESSIONS, {});
-        // v0.7.23 (#C2-P1-28): 타입 가드 — 손상된 구조면 기본값으로 폴백.
+        // 손상된 세션 구조면 기본값으로 폴백한다.
         if (v && typeof v === 'object' && !Array.isArray(v)) return v;
         warnStorageFallback(LS_KEYS.SESSIONS, 'sessions 구조가 객체가 아님', {
             type: Array.isArray(v) ? 'array' : typeof v,
@@ -12,7 +12,7 @@
         return {};
     }
     function saveSessions(sessions) {
-        // v0.7.21 (#B2): 저장 성공/실패를 호출부에 전파.
+        // 저장 성공/실패를 호출부에 전파한다.
         return lsSet(LS_KEYS.SESSIONS, sessions);
     }
     function getSession(stringId) {
@@ -24,7 +24,7 @@
         session.updated = Date.now(); // 마지막 업데이트 시각 기록
         sessions[stringId] = session;
         const ok = saveSessions(sessions);
-        // v0.7.23 (#C2-P1-13): 세션 쓰기 누적 카운터 — N회마다 backup trigger.
+        // 세션 쓰기 누적 카운터는 N회마다 IDB 백업을 트리거한다.
         if (ok) {
             try { _bumpSessionWriteCounter(); } catch (e) { dwarn('session backup counter bump 실패', e); }
         }
@@ -85,7 +85,7 @@
         saveSessions({});
     }
 
-    // v0.7.9: 워크스페이스 전체 통계 (sessions + prompts + runs + overrides + IDB slots + LS approx)
+    // 워크스페이스 전체 통계 (sessions + prompts + runs + overrides + IDB slots + LS approx)
     // 설정 패널 "📊 저장 현황" 카드와 관리 섹션이 공유.
     function getWorkspaceStats() {
         const errors = [];
@@ -146,7 +146,7 @@
         };
     }
 
-    // v0.7.9: override 관리 (수동 정리)
+    // override 관리 (수동 정리)
     function clearOverridesForRun(runId) {
         if (!runId) return 0;
         const all = loadReviewOverrides();
@@ -173,7 +173,7 @@
         return { removedRuns, removedEntries };
     }
 
-    // v0.7.10: Run-level GC. 정책 = (가장 최근 keepRecent개는 무조건 유지) AND (활성 run 보호) AND (보호 상태 보호) AND (maxAgeDays 초과만 삭제 후보).
+    // run GC 정책 = (가장 최근 keepRecent개는 무조건 유지) AND (활성 run 보호) AND (보호 상태 보호) AND (maxAgeDays 초과만 삭제 후보).
     // dryRun=true면 candidates만 반환. dryRun=false면 실제 삭제 + 짝 override + dangling import 정리.
     function pruneOldRuns(opts = {}) {
         const {
@@ -234,7 +234,7 @@
         };
     }
 
-    // v0.7.10: import diff/preview. 백업 JSON과 현재 LS를 비교해 신규/덮어쓸/동일 카운트를 카테고리별로 계산.
+    // import diff/preview. 백업 JSON과 현재 LS를 비교해 신규/덮어쓸/동일 카운트를 카테고리별로 계산.
     // sessions/batchRuns/overrides는 id-keyed 객체, prompts는 array(name keyed)로 가정.
     function diffImportPreview(data) {
         const out = {
@@ -294,7 +294,7 @@
         return out;
     }
 
-    // v0.7.11: run → 그 run으로 만들어진 chat 세션 역방향 조회.
+    // run → 그 run으로 만들어진 chat 세션 역방향 조회.
     // 반환: [{stringId, updated, importedAt, msgCount, lastMsgPreview}], updated 내림차순.
     function findSessionsForRun(runId) {
         if (!runId) return [];
@@ -319,7 +319,7 @@
         return out;
     }
 
-    // v0.7.11: Factory Reset. 모든 LS 워크스페이스 키와 IDB 백업을 비운다.
+    // Factory Reset. 모든 LS 워크스페이스 키와 IDB 백업을 비운다.
     // - 안전망: 호출 직전에 자동 1회 IDB 백업 (caller가 별도 호출). 본 함수는 LS만 정리.
     // - prompts는 옵션 (기본은 보존: 사용자가 손수 만든 시스템 프롬프트는 잘 보존되어야 함).
     // - 반환: { clearedKeys: [...], promptsCleared: bool }
@@ -340,7 +340,7 @@
         if (includePrompts) {
             targetKeys.push(LS_KEYS.SYSTEM_PROMPTS);
             targetKeys.push(LS_KEYS.ACTIVE_PROMPT_ID);
-            // v0.7.48 cleanup: 제거된 legacy LS 키도 잘주 광쭐 정리 대상에 포함.
+            // 제거된 legacy LS 키도 잔여 흔적 정리 대상에 포함.
             targetKeys.push('tms_workflow_chat_active_prompt_v1');
             targetKeys.push('tms_workflow_batch_active_prompt_v1');
             targetKeys.push('tms_workflow_prompt_lock_v1');
@@ -356,10 +356,10 @@
         return { clearedKeys, promptsCleared: !!includePrompts };
     }
 
-    // v0.7.11: 위험 작업 직전 안전망 백업. triggerBackupAsync('pre-action') wrapper.
+    // 위험 작업 직전 안전망 백업. triggerBackupAsync('pre-action') wrapper.
     // - 호출 후 짧게 sleep해서 IDB 쓰기가 시작되도록.
     async function preActionBackup(actionLabel) {
-        // v0.7.21 (#B1): IDB write 완료를 실제로 기다린다 (기존 200ms sleep 제거).
+        // IDB write 완료를 실제로 기다린다 (기존 200ms sleep 제거).
         //   IDB blocked/quota로 실패하면 false 반환 → 호출부가 reset/위험 액션을 중단.
         try {
             if (typeof createBackupNow === 'function') {
@@ -374,7 +374,7 @@
         return false;
     }
 
-    // v0.7.8 (#4): BATCH_RUNS GC 시 SESSIONS의 dangling importedFromRunId nullify
+    // BATCH_RUNS GC 시 SESSIONS의 dangling importedFromRunId nullify.
     // - 세션 자체는 유지 (대화 이력 손실 방지). importedFromRunId만 null로 설정.
     // - source는 'batch_import' 그대로 둔다 (히스토리 흔적 보존).
     // 반환: nullify된 세션 개수
@@ -393,7 +393,7 @@
         return count;
     }
 
-    // v0.7.26 (#C5-P1-16): 프롬프트 redact 헬퍼.
+    // 프롬프트 redact 헬퍼.
     //   includePrompts: true로 export할 때, 기본은 content를 {redacted:true,length,hash}로 마스킹.
     //   prompt 원문이 백업 파일/공유 채널로 새는 걸 막는다. 사용자가 raw가 필요하면 명시적으로 redactPromptContent:false 지정.
     function _redactPromptContent(prompts) {
@@ -411,20 +411,20 @@
     }
 
     // Export: 세션만 / 프롬프트만 / 전체 선택 가능
-    // v0.7.8 (#2): includeBatchRuns / includeOverrides 옵션 — 워크스페이스 통째로 백업 가능
-    // v0.7.26 (#C5-P1-16): includePrompts: true일 때 redactPromptContent 기본 true.
+    // includeBatchRuns / includeOverrides 옵션으로 워크스페이스 통째로 백업 가능.
+    // includePrompts: true일 때 redactPromptContent 기본 true.
     function exportSessionsJson(opts = {}) {
         const {
             includeSessions = true,
             includePrompts = false,
             includeBatchRuns = false,
             includeOverrides = false,
-            includeCategoryGuidelines = false, // v0.7.41: 카테고리 가이드라인 22개 슬롯 백업
+            includeCategoryGuidelines = false, // 카테고리 가이드라인 22개 슬롯 백업
             stripRawSegments = true, // batch run의 무거운 raw 섹션 기본 제거
-            redactPromptContent = true, // v0.7.26 #C5-P1-16: 기본 redact, 명시적으로 false 줄 때만 raw
+            redactPromptContent = true, // 기본 redact, 명시적으로 false 줄 때만 raw
         } = opts;
         const data = {
-            version: 3, // v0.7.8: workspace 필드 도입
+            version: 3, // workspace 필드 포함 export 형식
             exported: new Date().toISOString(),
             schemaVersion: typeof CURRENT_SCHEMA_VERSION !== 'undefined' ? CURRENT_SCHEMA_VERSION : 1,
         };
@@ -449,7 +449,7 @@
                 }
             } catch { data.batchRuns = {}; }
         }
-        // v0.7.41: 카테고리 가이드라인 (원본 그대로 명시적 포함 시에만).
+        // 카테고리 가이드라인 (원본 그대로 명시적 포함 시에만).
         if (includeCategoryGuidelines) {
             try { data.categoryGuidelines = loadCategoryGuidelines(); } catch { data.categoryGuidelines = {}; }
             try { data.categoryGuidelinesEnabled = loadCategoryGuidelinesEnabled(); } catch { data.categoryGuidelinesEnabled = true; }
@@ -465,7 +465,7 @@
             restorePrompts = false,
             restoreOverrides = false,
             restoreBatchRuns = false,
-            restoreCategoryGuidelines = false, // v0.7.41
+            restoreCategoryGuidelines = false,
             mergeSessions = false, // true면 기존 세션에 병합, false면 덮어쓰기
             mergeOverrides = false,
             mergeBatchRuns = false,
@@ -476,16 +476,16 @@
         const hasPrompts = !!data.prompts;
         const hasOverrides = !!data.overrides;
         const hasBatchRuns = !!data.batchRuns;
-        const hasCategoryGuidelines = data.categoryGuidelines !== undefined; // v0.7.41
+        const hasCategoryGuidelines = data.categoryGuidelines !== undefined;
         if (!hasSessions && !hasPrompts && !hasOverrides && !hasBatchRuns && !hasCategoryGuidelines) {
             throw new Error('잘못된 형식: sessions/prompts/overrides/batchRuns/categoryGuidelines 중 하나도 없습니다.');
         }
 
-        // v0.7.35 (#D9-P1-4): pre-validation — 저장 전에 포맷 검증을 한근한 다음 저장 시작.
+        // pre-validation — 저장 전에 포맷 검증을 한 번 끝낸 다음 저장 시작.
         //   기존엔 prompts 단계에서 redacted/형식 오류를 throw했는데, 그 시점엔 이미 sessions가 저장되어
-        //   _rollbackImport 호출 없이 부분 적용 상태로 남을 수 있었다. 저장 이전에 괄아서 검증한다.
+        //   _rollbackImport 호출 없이 부분 적용 상태로 남을 수 있었다. 저장 이전에 한 번에 검증한다.
         let _validatedPromptList = null;
-        // v0.7.36 (#D10-P2): 페이로드 타입 검증을 prompts 검증과 같은 단계에서 같이 처리.
+        // 페이로드 타입 검증을 prompts 검증과 같은 단계에서 같이 처리.
         //   sessions/overrides/batchRuns는 plain object, prompts는 array여야 한다.
         //   잘못된 타입(문자열·배열 혼동·null)이 그대로 LS에 들어가면 이후 load 함수의
         //   defensive 가드 fallback에 의존하게 되어 백업 시점의 원본 데이터를 잃을 수 있다.
@@ -521,7 +521,7 @@
         let overridesCount = 0;
         let batchRunsCount = 0;
 
-        // v0.7.30 (#D4-P1-5): import 원자성 강화.
+        // import 원자성 강화.
         //   기존엔 saveSessions/savePrompts/saveReviewOverrides 반환값을 무시해
         //   sessions 저장은 실패했지만 overrides/runs는 그대로 쓰이는 일이 있을 수 있었다.
         //   import 시작 전 LS 스냅을 떨어 실패 시 rollback하고, 모든 save 반환값을 검사한다.
@@ -554,7 +554,7 @@
         }
 
         if (restorePrompts && hasPrompts) {
-            // v0.7.35 (#D9-P1-4): pre-validation으로 이미 redacted/형식 검증 완료.
+            // pre-validation으로 이미 redacted/형식 검증 완료.
             //   여기서는 저장 및 rollback만 담당.
             const safe = _validatedPromptList || [];
             const promptsOk = savePrompts(safe);
@@ -577,7 +577,7 @@
             } else {
                 payload = data.overrides;
             }
-            // v0.7.30 (#D4-P1-5): saveReviewOverrides 실패 전파.
+            // saveReviewOverrides 실패 전파.
             const ok = saveReviewOverrides(payload);
             if (!ok) {
                 _rollbackImport('saveReviewOverrides 실패');
@@ -587,9 +587,9 @@
         }
 
         if (restoreBatchRuns && hasBatchRuns) {
-            // v0.7.18 (#3): import 시에도 10건 자동 잘림 방지 (skipGc)
-            // v0.7.19 (#2): JSON export 기본값이 stripRawSegments=true라 import된 run도 segments 없음 → 백업 복원과 동일 표시.
-            // v0.7.19 (#3): 저장 실패 전파 (lsSet quota 수동 감지 → throw로 호출부에 알림)
+            // import 시에도 10건 자동 잘림 방지를 위해 skipGc 사용.
+            // JSON export 기본값이 stripRawSegments=true라 import된 run도 segments 없음 → 백업 복원과 동일 표시.
+            // 저장 실패를 throw로 호출부에 전파한다.
             const incoming = _markRunsAsRestored({ ...data.batchRuns });
             const ok = mergeBatchRuns
                 ? saveBatchRuns({ ...loadBatchRuns(), ...incoming }, { skipGc: true })
@@ -597,9 +597,9 @@
             if (!ok) {
                 try { logActivity('error', `import: batch run 저장 실패 (LS quota?)`, { count: Object.keys(incoming).length }); } catch (_) {}
                 _rollbackImport('saveBatchRuns 실패');
-                throw new Error('batch run 저장 실패 — LS 용량 초과 가능성. 워크스페이스 탭에서 워래된 run 정리 후 다시 시도하세요. 변경 사항은 롤백되었습니다.');
+                throw new Error('batch run 저장 실패 — LS 용량 초과 가능성. 워크스페이스 탭에서 오래된 run 정리 후 다시 시도하세요. 변경 사항은 롤백되었습니다.');
             }
-            // v0.7.37 (#D11-P3): overwrite import는 기존 runs 집합을 통째로 교체하므로
+            // overwrite import는 기존 runs 집합을 통째로 교체하므로
             //   사라진 runId를 가리키던 applied-from-batch 기록을 같이 정리.
             //   merge import는 기존 runs를 보존하므로 orphan이 생기지 않는다.
             if (!mergeBatchRuns) {
@@ -608,7 +608,7 @@
             batchRunsCount = Object.keys(data.batchRuns).length;
         }
 
-        // v0.7.41: 카테고리 가이드라인 복원 (항상 overwrite). enabled 스위치도 같이 적용.
+        // 카테고리 가이드라인 복원 (항상 overwrite). enabled 스위치도 같이 적용.
         if (restoreCategoryGuidelines && hasCategoryGuidelines) {
             const incoming = (data.categoryGuidelines && typeof data.categoryGuidelines === 'object' && !Array.isArray(data.categoryGuidelines))
                 ? data.categoryGuidelines : {};

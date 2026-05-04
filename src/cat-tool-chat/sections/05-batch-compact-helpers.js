@@ -77,10 +77,10 @@
     // 세 스크립트 중 하나라도 수정하면 나머지 두 곳도 함께 갱신한다.
     // 커버:
     //   - {value1}, {0}, {한글}, {value-1}, {user.name} 등 중괄호 플레이스홀더
-    //   - %1$s, %2$d, %1$@, %1$i, %1$f 등 위치적 printf (v0.7.25 #C4-P2-22: i/f 추가)
-    //   - %@, %s, %d, %i, %f, %05d, %3.2f 등 단순 printf + width spec (v0.7.25 #C4-P2-22)
-    //   - %u, %x, %X, %o, %c, %p, %g, %e 추가 (v0.7.31 #D5-P1-12)
-    //   - %ld, %lld, %lu, %llu 등 long/longlong 수식 (v0.7.31 #D5-P1-12)
+    //   - %1$s, %2$d, %1$@, %1$i, %1$f 등 위치적 printf
+    //   - %@, %s, %d, %i, %f, %05d, %3.2f 등 단순 printf + width spec
+    //   - %u, %x, %X, %o, %c, %p, %g, %e 등 추가 printf 타입
+    //   - %ld, %lld, %lu, %llu 등 long/longlong 수식
     //   - \n, \r, \t 이스케이프 시퀀스
     //   - <br>, <color=...>, <b>, <size=N>, <sprite=N> 등 임의 HTML/Unity rich text 태그
     //   - [color=#...], [b], [url=...], [sprite] 등 임의 BBCode 태그
@@ -101,13 +101,13 @@
 
     const TOKEN_PATTERN = buildTokenPattern();
 
-    // v0.7.31 (#D5-P1-13): 순서 있는 플레이스홀더 리스트 (중복 보존).
+    // 순서 있는 플레이스홀더 리스트 (중복 보존).
     //   extractPlaceholders는 Set 으로 중복을 떨구어 `%s %s` 순서 검사에는 쓰면 안 된다.
     function listPlaceholders(text) {
         return String(text || '').match(TOKEN_PATTERN) || [];
     }
 
-    // v0.7.31 (#D5-P1-16): hanja-like 검사 전 protected token을 제거.
+    // hanja-like 검사 전 protected token을 제거한다.
     //   <color=...>, [color=#...] 같은 BBCode/HTML 태그 속 속성명이
     //   한자로 오인되는 경우가 있어 false positive가 발생했다.
     function stripProtectedTokens(text) {
@@ -123,7 +123,7 @@
         return Array.from(new Set(String(text || '').match(TOKEN_PATTERN) || []));
     }
 
-    // v0.7.16 (#1): 중복 플레이스홀더(`%s %s`)도 정확히 비교하기 위한 카운트 맵.
+    // 중복 플레이스홀더(`%s %s`)도 정확히 비교하기 위한 카운트 맵.
     // src/dst 토큰 카운트 차이를 비교하여 누락/초과 토큰을 토큰별 갯수까지 잡아낸다.
     function countPlaceholders(text) {
         const counts = new Map();
@@ -133,7 +133,7 @@
         return counts;
     }
 
-    // v0.7.16 (#1): 토큰 카운트 기반 missing 검사. src 카운트 > dst 카운트인 토큰만 반환.
+    // 토큰 카운트 기반 missing 검사. src 카운트 > dst 카운트인 토큰만 반환.
     // 반환 형식: [{ token, expected, actual }] — Phase3/45 검증의 missingPlaceholders로 그대로 쓸 수 있음.
     function diffPlaceholderCounts(srcText, dstText) {
         const src = countPlaceholders(srcText);
@@ -146,7 +146,7 @@
         return out;
     }
 
-    // v0.7.17 (#1): 토큰 카운트 기반 extra 검사. dst 카운트 > src 카운트인 토큰만 반환.
+    // 토큰 카운트 기반 extra 검사. dst 카운트 > src 카운트인 토큰만 반환.
     // 원문에 없던 `{0}`가 번역에 끼어들거나, `%s`가 1→2로 늘어난 경우를 잡는다.
     // 반환 형식: [{ token, expected, actual }] (expected < actual)
     function diffPlaceholderExtras(srcText, dstText) {
@@ -173,18 +173,18 @@
     // 텍스트에서 첫 번째 균형 잡힌 JSON 객체/배열 substring을 추출.
     // 문자열 리터럴과 이스케이프를 인지하므로 본문 뒤에 자연어/추가 블록이
     // 붙어 있어도 첫 완전 객체만 반환한다. 못 찾으면 null.
-    // v0.7.18 (#5): 앞쪽 닫히지 않은 `{` (예: "예: {")이 있으면 다음 후보에서 계속 탐색.
+    // 앞쪽 닫히지 않은 `{` (예: "예: {")이 있으면 다음 후보에서 계속 탐색.
     //   이전에는 첫 시작점이 닫히지 않으면 바로 null 반환해서 뒤 정상 JSON을 놓쳐다.
-    // v0.7.19 (#1): extractAllJsonCandidates에 위임 — 첫 후보만 반환.
+    // extractAllJsonCandidates에 위임해 첫 후보만 반환한다.
     function extractFirstJsonValue(text) {
         const all = extractAllJsonCandidates(text);
         return all.length ? all[0] : null;
     }
 
-    // v0.7.19 (#1): 본문에서 모든 균형 잡힌 JSON 후보를 순서대로 추출.
+    // 본문에서 모든 균형 잡힌 JSON 후보를 순서대로 추출.
     //   앞쪽 "닫힌 엉뚱한 JSON"(예: `{"example":true}`)이 있어도 뒤의 진짜 JSON을
     //   parseWorkflowJson이 expectedPhase로 골라낼 수 있도록 다중 후보를 제공.
-    //   닫히지 않은 시작점은 v0.7.18 (#5)와 동일하게 건너뛴다.
+    //   닫히지 않은 시작점은 건너뛴다.
     function extractAllJsonCandidates(text) {
         const src = String(text || '');
         const out = [];
@@ -216,7 +216,7 @@
                 out.push(src.slice(i, closedAt + 1));
                 i = closedAt; // 닫힌 괄호 이후에서 다음 후보 탐색
             }
-            // 닫히지 않은 시작점은 버리고 i++로 다음 시작점 탐색 (v0.7.18 #5)
+            // 닫히지 않은 시작점은 버리고 i++로 다음 시작점 탐색
         }
         return out;
     }
@@ -235,7 +235,7 @@
         if (parsed !== null && (!expectedPhase || parsed.phase === expectedPhase)) {
             return parsed;
         }
-        // 3) v0.7.19 (#1): 모든 JSON 후보를 순회하며 expectedPhase 일치 후보 탐색
+        // 3) 모든 JSON 후보를 순회하며 expectedPhase 일치 후보 탐색
         const candidates = extractAllJsonCandidates(cleaned);
         let firstParsed = parsed; // 통째 파싱이 성공했다면 이미 가진 값
         for (const cand of candidates) {
@@ -355,7 +355,7 @@
         const placeholderOrderMismatch = [];
         const tbTermsMissed = [];
         const tb = tbTerms instanceof Map ? tbTerms : null;
-        // v0.7.25 (#C4-P2-23): TB 매칭 옥션. 기본값은 기존 동작 유지 (case-sensitive, minLen=1).
+        // TB 매칭 옵션. 기본값은 기존 동작 유지 (case-sensitive, minLen=1).
         const tbCaseSensitive = opts.tbCaseSensitive !== false;
         const tbMinLen = Number.isFinite(opts.tbMinLen) && opts.tbMinLen > 0 ? opts.tbMinLen : 1;
 
@@ -378,7 +378,7 @@
             }
 
             // placeholder order
-            // v0.7.36 (#D10-P2): extractPlaceholders는 Set이라 `%s %s` 같은 중복 토큰의 순서가 사라진다.
+            // extractPlaceholders는 Set이라 `%s %s` 같은 중복 토큰의 순서가 사라진다.
             //   순서 검사에는 listPlaceholders(중복 보존)을 써야 D5 검증과 일관된다.
             const srcPh = listPlaceholders(src);
             if (srcPh.length >= 2) {
@@ -393,7 +393,7 @@
                 if (mismatched) placeholderOrderMismatch.push({ id, expected: srcSeq, actual: finalSeq });
             }
 
-            // v0.7.16 (#1): 중복 토큰 카운트 부족도 warn-only로 잡기
+            // 중복 토큰 카운트 부족도 warn-only로 잡기
             const phCountDiff = diffPlaceholderCounts(src, finalText);
             if (phCountDiff.length) {
                 placeholderOrderMismatch.push({
@@ -405,8 +405,8 @@
             }
 
             // tb terms
-            // v0.7.25 (#C4-P2-23): caseSensitive/minLen 옥션 적용. 기본은 기존 동작.
-            // v0.7.31 (#D5-P1-15): tb는 이제 Map<src, target[]>. 다수 target 중 하나라도
+            // caseSensitive/minLen 옵션 적용. 기본은 기존 동작.
+            // tb는 Map<src, target[]>라 다수 target 중 하나라도
             //   dst에 들어있으면 통과.
             if (tb && tb.size && src) {
                 const haystackSrc = tbCaseSensitive ? src : src.toLowerCase();
@@ -462,7 +462,7 @@
             const id = normalizeId(item.id);
             const src = sourceById.get(id)?.origin_string || '';
             const translated = typeof item.t === 'string' ? item.t : '';
-            // v0.7.16 (#1): 토큰 카운트 비교로 중복 누락(`%s %s` → `%s`)도 잡는다.
+            // 토큰 카운트 비교로 중복 누락(`%s %s` → `%s`)도 잡는다.
             const diff = diffPlaceholderCounts(src, translated);
             if (diff.length) {
                 missingPlaceholders.push({
@@ -470,7 +470,7 @@
                     missing: diff.map(d => d.expected > 1 ? `${d.token}(×${d.actual}/${d.expected})` : d.token),
                 });
             }
-            // v0.7.17 (#1): src에 없거나 더 적은 토큰이 dst에 추가된 경우도 게이트로 잡는다.
+            // src에 없거나 더 적은 토큰이 dst에 추가된 경우도 게이트로 잡는다.
             const extras = diffPlaceholderExtras(src, translated);
             if (extras.length) {
                 extraPlaceholders.push({
@@ -480,9 +480,8 @@
             }
         }
 
-        // v0.7.25 (#C4-P2-24): \p{Script=Han}/u로 교체 — CJK Extensions A-G까지 커버.
-        //   기존 [\u4e00-\u9fff]는 BMP CJK 일부(Basic)만 감지 가능했다.
-        // v0.7.31 (#D5-P1-16): protected token (BBCode/HTML 태그 속성명)을 제거한 뒤 검사.
+        // \p{Script=Han}/u로 CJK Extensions A-G까지 감지한다.
+        // protected token (BBCode/HTML 태그 속성명)을 제거한 뒤 검사한다.
         const hanjaLike = translations
             .filter(item => typeof item.t === 'string' && containsCjkIdeograph(stripProtectedTokens(item.t)))
             .map(item => normalizeId(item.id));
@@ -506,7 +505,7 @@
             missingPlaceholders,
             extraPlaceholders,
             hanjaLike,
-            // v0.7.25 (#C4-P2-23): TB 누락 요약 (warn-only 공개) — ok에는 영향 없음.
+            // TB 누락 요약은 warn-only 공개이며 ok에는 영향 없음.
             tbMissing: warnings.tbTermsMissed || [],
             warnings,
         };
@@ -568,7 +567,7 @@
             const id = normalizeId(item.id);
             const src = sourceById.get(id)?.origin_string || '';
             const finalText = finalTextById.get(id) || '';
-            // v0.7.16 (#1): 토큰 카운트 비교로 중복 누락도 잡는다.
+            // 토큰 카운트 비교로 중복 누락도 잡는다.
             const diff = diffPlaceholderCounts(src, finalText);
             if (diff.length) {
                 missingPlaceholders.push({
@@ -576,7 +575,7 @@
                     missing: diff.map(d => d.expected > 1 ? `${d.token}(×${d.actual}/${d.expected})` : d.token),
                 });
             }
-            // v0.7.17 (#1): final 텍스트에 src보다 많은(또는 src에 없던) 토큰이 끼어든 경우도 게이트.
+            // final 텍스트에 src보다 많은(또는 src에 없던) 토큰이 끼어든 경우도 게이트.
             const extras = diffPlaceholderExtras(src, finalText);
             if (extras.length) {
                 extraPlaceholders.push({
@@ -586,8 +585,8 @@
             }
         }
 
-        // v0.7.25 (#C4-P2-24): \p{Script=Han}/u로 교체 (Phase 4+5).
-        // v0.7.31 (#D5-P1-16): protected token 제거 후 검사.
+        // \p{Script=Han}/u로 CJK Extensions A-G까지 감지한다.
+        // protected token 제거 후 검사한다.
         const hanjaLike = revisions
             .filter(item => containsCjkIdeograph(stripProtectedTokens(finalTextById.get(normalizeId(item.id)) || '')))
             .map(item => normalizeId(item.id));
@@ -619,7 +618,7 @@
             missingPlaceholders,
             extraPlaceholders,
             hanjaLike,
-            // v0.7.25 (#C4-P2-23): TB 누락 요약 (warn-only 공개).
+            // TB 누락 요약은 warn-only로 공개한다.
             tbMissing: warnings.tbTermsMissed || [],
             changedCount,
             warnings,
@@ -650,7 +649,7 @@
     }
 
     function buildBatchTbSummary(segments) {
-        // v0.7.36 (#D10-P2): D5 검증과 정합 — 같은 source의 다중 target을 모두 보존.
+        // D5 검증과 정합 — 같은 source의 다중 target을 모두 보존.
         //   기존 Map<src, target>는 last-write-wins라 두 번째 target만 살아남고, 이후
         //   validateParsedPhase의 _addTb가 단일 entry만 받아 alternate 표기가 누락됐다.
         //   Map<src, target[]>로 누적한 뒤, formatBatchTbSummary가 그대로 쓸 수 있게

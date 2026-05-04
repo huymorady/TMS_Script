@@ -12,6 +12,17 @@
 
 ---
 
+## 주석 정리 메모
+
+`§1~§8`은 2026-05-05 주석 분리 1차 범위다. 소스 안의 오래된 `v0.7.x` / `v0.8.x` 리뷰 대응 anchor는 줄이고, 아래 섹션별 **주의사항**에 동작 계약과 안전 이유를 남긴다.
+
+원칙:
+- 코드에는 schema migration, strict validation, backup/restore, fail-closed, placeholder/token edge case처럼 실수하면 데이터가 오염될 수 있는 이유만 짧게 둔다.
+- 버전별 변화 흐름은 `patch-history.md`, 함수 위치와 책임은 이 문서와 `source-navigation.md`에서 찾는다.
+- `§9~§21`은 별도 cleanup wave에서 같은 방식으로 정리한다.
+
+---
+
 ## §1 상수 & 설정 (L48–197)
 
 **목적.** 전 글로벌 상수의 단일 소스. `LS_KEYS`(스키마 키), `SCRIPT_VERSION`(banner/진단 단일 출처), IDB 백업 설정, `CATEGORY_CATALOG`(V3.1 0–21).

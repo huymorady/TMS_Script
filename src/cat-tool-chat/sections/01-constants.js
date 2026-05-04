@@ -16,36 +16,36 @@
         ACTIVE_BATCH_RUN: 'tms_workflow_active_batch_run_v1',
         APPLIED_FROM_BATCH: 'tms_workflow_applied_from_batch_v1', // textarea가 배치에서 자동 적용된 세그먼트 추적
         REVIEW_OVERRIDES: 'tms_workflow_review_overrides_v1', // 사용자가 리뷰 탭에서 직접 수정한 최종 후보 (run+id 키)
-        COMPACT_MODE: 'tms_workflow_compact_mode_v1', // v0.7.6 (#4): 배치 패널 컴팩트 모드 (stepper + 카드 접기)
-        SCHEMA_VERSION: 'tms_workflow_schema_version', // v0.7.7 (#10): LS 스키마 버전 가드 (정수). 향후 마이그레이션 분기점.
-        BACKUP_NEXT_SLOT: 'tms_workflow_backup_next_slot', // v0.7.7 (#12): IDB ring 안의 다음 쓸 slot 인덱스 (0..N-1)
-        OVERRIDE_WRITE_COUNTER: 'tms_workflow_override_write_counter', // v0.7.7 (#12): override 쓰기 누적 카운터 (threshold마다 backup trigger)
-        SESSION_WRITE_COUNTER: 'tms_workflow_session_write_counter', // v0.7.23 (#C2-P1-13): 세션 쓰기 누적 카운터
-        ACTIVITY_LOG: 'tms_workflow_activity_log_v1', // v0.7.11: Activity ring (감사 로그). 메모리 + LS 동기화.
-        // v0.7.38 (#D12): Phase 1+2 출력의 active_categories와 짝을 이루는 카테고리별 세부 가이드라인.
+        COMPACT_MODE: 'tms_workflow_compact_mode_v1', // 배치 패널 컴팩트 모드 (stepper + 카드 접기)
+        SCHEMA_VERSION: 'tms_workflow_schema_version', // LS 스키마 버전 가드 (정수). 향후 마이그레이션 분기점.
+        BACKUP_NEXT_SLOT: 'tms_workflow_backup_next_slot', // IDB ring 안의 다음 쓸 slot 인덱스 (0..N-1)
+        OVERRIDE_WRITE_COUNTER: 'tms_workflow_override_write_counter', // override 쓰기 누적 카운터 (threshold마다 백업 트리거)
+        SESSION_WRITE_COUNTER: 'tms_workflow_session_write_counter', // 세션 쓰기 누적 카운터
+        ACTIVITY_LOG: 'tms_workflow_activity_log_v1', // Activity ring (감사 로그). 메모리 + LS 동기화.
+        // Phase 1+2 출력의 active_categories와 짝을 이루는 카테고리별 세부 가이드라인.
         //   구조: { [id:number]: { name:string, content:string } }. id 0–21 (V3.1 프롬프트 명세).
         //   프로젝트 파일별로 동기화되지 않는 전역 설정.
         CATEGORY_GUIDELINES: 'tms_workflow_category_guidelines_v1',
-        // v0.7.40: 카테고리 가이드라인 주입 전역 활성화 스위치 (boolean, 기본 true).
+        // 카테고리 가이드라인 주입 전역 활성화 스위치 (boolean, 기본 true).
         //   중/한 게임 번역 외 프롬프트에서는 false로 두면 Phase 3/4+5 프롬프트에 카테고리 블록이 주입되지 않는다.
         CATEGORY_GUIDELINES_ENABLED: 'tms_workflow_category_guidelines_enabled_v1',
-        // v0.7.42: 테스트/디버깅 용. ON이면 phase 실행 시 LLM에 전달한 prompt 본문을
+        // 테스트/디버깅용. ON이면 phase 실행 시 LLM에 전달한 prompt 본문을
         //   run.promptLog에 누적 저장한다 (phase당 최근 3건 + 총 1MB cap).
         //   기본 false. 용량 압박이 있으면 즉시 OFF로 되돌리는 테스트/디버깅용 설정.
         VERBOSE_PROMPT_LOG_ENABLED: 'tms_workflow_verbose_prompt_log_enabled_v1',
-        // v0.7.43: Phase별 프롬프트 슬롯 (3개). 구조: { phase12?:string, phase3?:string, phase45?:string }
+        // Phase별 프롬프트 슬롯 (3개). 구조: { phase12?:string, phase3?:string, phase45?:string }
         //   각 슬롯 본문은 사용자 편집 가능하며 비어 있거나 미설정 시 기존
         //   getWorkflowBasePrompt() (chat 프롬프트 목록 기반)로 폴백한다.
         //   내부 키는 phase12 / phase3 / phase45 (run.phaseXX 데이터 호환), 표시명은
         //   설정 탭에서 Phase 1 / Phase 2 / Phase 3.
         BATCH_PHASE_PROMPTS: 'tms_workflow_batch_phase_prompts_v1',
-        // v0.8.19: Phase frame/default seed 설정. 코드 fallback을 LS 설정으로 감싸
+        // Phase frame/default seed 설정. 코드 fallback을 LS 설정으로 감싸
         //   이후 프롬프트 스펙 변경 시 런타임 config를 먼저 교체할 수 있게 한다.
         BATCH_PHASE_PROMPT_CONFIG: 'tms_workflow_batch_phase_prompt_config_v1',
         STORAGE_TUNING: 'tms_workflow_storage_tuning_v1',
     };
 
-    // v0.7.7 (#10): 현재 스키마 버전. 신규 LS key/필드를 추가하거나 기존 구조를 변경할 때 +1.
+    // 현재 스키마 버전. 신규 LS key/필드를 추가하거나 기존 구조를 변경할 때 +1.
     // 마이그레이션 step은 SCHEMA_MIGRATIONS에 등록한다.
     const CURRENT_SCHEMA_VERSION = 3;
     const SCHEMA_MIGRATIONS = {
@@ -58,7 +58,7 @@
         },
     };
 
-    // v0.7.7 (#12): IndexedDB ring 백업 설정. LS 손실(quota/수동 삭제/다른 유저스크립트 충돌) 시 복구용.
+    // IndexedDB ring 백업 설정. LS 손실(quota/수동 삭제/다른 유저스크립트 충돌) 시 복구용.
     // 대상: REVIEW_OVERRIDES 전체 + BATCH_RUNS (raw 제외) + SESSIONS 전체. raw segments/raw LLM 응답은 백업하지 않음 (크기 이유).
     // trigger: override 수정 누적 OVERRIDE_BACKUP_THRESHOLD회 또는 phase45 완료.
     const BACKUP_DB_NAME = 'tms-workflow-backup';
@@ -68,7 +68,7 @@
     const OVERRIDE_BACKUP_THRESHOLD = 10;
     const IDB_REQUEST_TIMEOUT_MS = 8000;
     const IDB_TRANSACTION_TIMEOUT_MS = 10000;
-    // v0.7.23 (#C2-P1-13): 세션 쓰기 누적 N회마다 자동 백업. override 보다 빈도가 높아서 threshold는 크게.
+    // 세션 쓰기 누적 N회마다 자동 백업. override보다 빈도가 높아서 threshold는 크게.
     const SESSION_BACKUP_THRESHOLD = 30;
 
     const DEFAULT_PROMPT = {
@@ -77,7 +77,7 @@
         content: '',
     };
 
-    // v0.7.38 (#D12): Phase 1+2 출력의 active_categories[].id와 일치하는 22개 카테고리 카탈로그.
+    // Phase 1+2 출력의 active_categories[].id와 일치하는 22개 카테고리 카탈로그.
     //   V3.1 워크플로우 프롬프트 명세 그대로. 0번은 항상 활성(공통 가이드라인).
     //   실제 가이드라인 텍스트는 LS_KEYS.CATEGORY_GUIDELINES에 사용자가 채워 넣음.
     const CATEGORY_CATALOG_VERSION = 1;

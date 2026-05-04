@@ -1,6 +1,6 @@
 
     // ========================================================================
-    // §8  IndexedDB ring 백업 — v0.7.7 (#12)
+    // §8  IndexedDB ring 백업
     // - 5 slot ring buffer. nextSlot은 LS에 보관(IDB 실패 시에도 진행).
     // - snapshot 내용: sessions(전체) + overrides(전체) + runs(메타+parsed only, raw 제외)
     // - trigger: override 누적 N회, 또는 phase45 완료, 또는 수동.
@@ -27,7 +27,7 @@
             req.onblocked = () => reject(new Error('IDB open blocked'));
         });
         _backupDbPromise = openPromise;
-        // v0.8.8: 실패한 open promise는 캐시에 남기지 않는다.
+        // 실패한 open promise는 캐시에 남기지 않는다.
         // 브라우저/사이트 상태가 회복된 뒤 다음 백업/복원 호출에서 다시 열 수 있게 한다.
         openPromise.catch(() => {
             if (_backupDbPromise === openPromise) _backupDbPromise = null;
@@ -115,7 +115,7 @@
         if (includeRaw) return out;
         // raw segments: 무겁고 서버에서 다시 받을 수 있음 — 백업 제외
         delete out.segments;
-        // v0.7.42: verbose prompt 로그는 디버깅 전용이므로 백업에서 제외.
+        // verbose prompt 로그는 디버깅 전용이므로 백업에서 제외.
         delete out.promptLog;
         // phase raw text도 제외 (parsed 만 보존)
         for (const k of ['phase12', 'phase3', 'phase45']) {
@@ -155,7 +155,7 @@
     }
 
     // fire-and-forget. 실패해도 운영에는 영향 없음 (LS가 source of truth).
-    // v0.7.21 (#B1): backup 완료 근거가 필요한 경로는 await 가능한
+    // backup 완료 근거가 필요한 경로는 await 가능한
     //   버전을 쓰도록 분리. 내부 IDB write Promise를 돌려준다.
     //   실패 시 호출부에서 reset/위험 액션을 중단할 수 있도록 throw.
     async function createBackupNow(trigger = 'manual') {
@@ -169,7 +169,7 @@
         try {
             const snap = buildBackupSnapshot(trigger);
             snap.slot = _nextBackupSlot();
-            // v0.7.21 (#B1): fire-and-forget 경로. await 가 필요하면 createBackupNow 사용.
+            // fire-and-forget 경로. await가 필요하면 createBackupNow 사용.
             return writeBackupSlot(snap)
                 .then(() => { dverbose(`backup slot ${snap.slot} 작성 (${trigger})`); return snap.slot; })
                 .catch((e) => { dwarn('IDB backup 실패', e); throw e; });
@@ -190,7 +190,7 @@
         }
     }
 
-    // v0.7.23 (#C2-P1-13): 세션 쓰기 N회마다 백업 trigger.
+    // 세션 쓰기 N회마다 백업 trigger.
     //   원래 override 변경만 카운트해서 chat-only 워크플로우에서는 백업이 안 돌았음.
     function _bumpSessionWriteCounter() {
         const cur = Number(lsGet(LS_KEYS.SESSION_WRITE_COUNTER, 0)) || 0;
@@ -204,7 +204,7 @@
         }
     }
 
-    // v0.7.18 (#2): 복원된 run은 segments가 빠져 있어 재실행 가드(L5258 phase12Btn disable)로 막힌다.
+    // 복원된 run은 segments가 빠져 있어 재실행 가드로 막힌다.
     //   사용자에게 "이 run은 복원본 — 결과 보관용"이라고 한 눈에 보이게 run에 플래그 주입.
     //   header 칩은 renderBatchRunHeader에서 렌더링.
     function _markRunsAsRestored(runs) {
@@ -221,9 +221,9 @@
         return runs;
     }
 
-    // v0.7.9: 특정 슬롯에서 강제 복원 (수동 트리거). 호출부에서 confirm 책임.
+    // 특정 슬롯에서 강제 복원 (수동 트리거). 호출부에서 confirm 책임.
     // mode: 'overwrite' (기본 — LS 통째 교체) | 'merge' (슬롯이 가진 키만 덮어씀)
-    // v0.7.24 (#C3-P1-14): scope 인자로 부분 복원 지원. 기본값은 전체 true (기존 동작 호환).
+    // scope 인자로 부분 복원 지원. 기본값은 전체 true (기존 동작 호환).
     async function restoreFromBackupSlot(slot, mode = 'overwrite', scope = { sessions: true, overrides: true, runs: true }) {
         const sc = {
             sessions: scope?.sessions !== false,
@@ -236,9 +236,9 @@
         const all = await readAllBackupSlots();
         const snap = all.find(s => s && s.slot === slot);
         if (!snap) throw new Error(`slot ${slot} 비어 있음`);
-        // v0.7.18 (#3): 복원 시 전체 보존. (#2): segments 누락 run에 플래그.
+        // 복원 시 전체 보존. segments 누락 run에는 플래그를 붙인다.
         const restoredRuns = _markRunsAsRestored({ ...(snap.runs || {}) });
-        // v0.7.35 (#D9-P1-5): _priorSnapshot pattern.
+        // _priorSnapshot pattern.
         //   기존엔 첫 save 실패 후 throw만 했고, 두 번째/세 번째 save 실패는 throw 시점에
         //   이미 LS가 부분 변경된 상태였다. 사전 스냅 후 어떤 단계 실패든 prior로 되돌린다.
         const _priorSnapshot = {
@@ -256,8 +256,8 @@
                 try { logActivity('error', `IDB restore rollback 자체 실패: ${e.message}`); } catch (_) {}
             }
         }
-        // v0.7.19 (#3): 저장 실패 감지 — skipGc로 11건+ 복원시 quota 가능성 ↑. 실패 시 throw로 호출부에 알림.
-        // v0.7.21 (#B3): 부분 복원/부분 손실 방지 — 가장 큰 batchRuns를 먼저 저장해
+        // 저장 실패 감지 — skipGc로 11건+ 복원 시 quota 가능성 ↑. 실패 시 throw로 호출부에 알림.
+        // 부분 복원/부분 손실 방지 — 가장 큰 batchRuns를 먼저 저장해
         //   quota 실패 시 sessions/overrides가 이미 덮이는 일 없이 롤백. 단,
         //   merge 모드에서 snap.runs가 없으면 batchRuns step을 건너뛴다.
         let runsOk = true;
@@ -269,7 +269,7 @@
                     _rollbackRestore('saveBatchRuns 실패 (overwrite)');
                     throw new Error('batch run 저장 실패 — 변경 사항은 롤백되었습니다. 오래된 run 정리 후 다시 시도하세요.');
                 }
-                // v0.7.37 (#D11-P3): overwrite는 기존 runs 집합을 통째로 교체하므로
+                // overwrite는 기존 runs 집합을 통째로 교체하므로
                 //   사라진 runId를 가리키던 applied-from-batch 기록을 같이 정리.
                 try { pruneAppliedFromBatchOrphans(new Set(Object.keys(restoredRuns))); } catch (e) { dwarn('IDB 복원(overwrite): applied orphan 정리 실패', e); }
             }
@@ -343,7 +343,7 @@
                 + '복원하시겠습니까? (취소하면 빈 상태로 진행)',
         });
         if (!ok) return false;
-        // v0.7.35 (#D9-P1-5): _priorSnapshot pattern.
+        // _priorSnapshot pattern.
         //   사전 조건상 LS는 비어 있지만, 호출 사이의 race로 다른 탭/스크립트가 채웠을 수 있다.
         //   안전하게 prior 캡처 후 어떤 단계 실패든 복원한다.
         const _priorSnapshot = {
@@ -362,7 +362,7 @@
             }
         }
         try {
-            // v0.7.30 (#D4-P1-5): 자동 복원도 sessions/overrides save 반환값 점검.
+            // 자동 복원도 sessions/overrides save 반환값 점검.
             if (snap.sessions) {
                 const sOk = saveSessions(snap.sessions);
                 if (!sOk) { _rollbackAutoRestore('saveSessions 실패'); throw new Error('sessions 저장 실패 — LS 용량 초과 가능성. 변경 사항은 롤백되었습니다.'); }
@@ -371,8 +371,8 @@
                 const oOk = saveReviewOverrides(snap.overrides);
                 if (!oOk) { _rollbackAutoRestore('saveReviewOverrides 실패'); throw new Error('overrides 저장 실패 — LS 용량 초과 가능성. 변경 사항은 롤백되었습니다.'); }
             }
-            // v0.7.18 (#2,#3): 복원본 run에 플래그 + 전체 보존 (최근 10개 잘림 방지)
-            // v0.7.19 (#3): 저장 실패 감지
+            // 복원본 run에 플래그 + 전체 보존 (최근 10개 잘림 방지).
+            // 저장 실패 감지.
             if (snap.runs) {
                 const runsOk = saveBatchRuns(_markRunsAsRestored({ ...snap.runs }), { skipGc: true });
                 if (!runsOk) {
@@ -380,7 +380,7 @@
                     _rollbackAutoRestore('saveBatchRuns 실패');
                     throw new Error('batch run 저장 실패 — LS 용량 초과 가능성. 변경 사항은 롤백되었습니다.');
                 }
-                // v0.7.37 (#D11-P3): auto-restore도 overwrite와 동일하게 orphan applied 정리.
+                // auto-restore도 overwrite와 동일하게 orphan applied 정리.
                 //   사전 LS empty 가드는 sessions/overrides/runs만 보고 applied-from-batch는 안 본다.
                 try { pruneAppliedFromBatchOrphans(new Set(Object.keys(snap.runs))); } catch (e) { dwarn('IDB auto-restore: applied orphan 정리 실패', e); }
             }

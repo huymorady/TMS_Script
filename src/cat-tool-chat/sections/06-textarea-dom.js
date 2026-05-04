@@ -4,7 +4,7 @@
     // ========================================================================
 
     // 현재 활성 세그먼트의 번역 입력 textarea 찾기
-    // TMS Naive UI 구조에 맞춤 (v0.3.0)
+    // TMS Naive UI 구조에 맞춘 string-item 탐색.
     function findStringItemByStringId(stringId) {
         const targetId = normalizeId(stringId);
         return $$('.string-item')
@@ -109,9 +109,9 @@
         return null;
     }
 
-    // v0.7.32 (#D6-P2-9): strict 버전 — stringId에 정확히 속한 textarea만 허용.
-    //   active item / focused fallback은 쓰지 않는다. 채팅 apply / adopt 같은 쓰기 경로에서
-    //   사용자가 세그먼트를 바꾨 뒤 다른 칸에 자캊 쓰는 사고를 차단한다.
+    // 엄격 탐색: stringId에 정확히 속한 textarea만 허용한다.
+    //   active item / focused fallback은 쓰지 않아 채팅 apply / adopt 같은 쓰기 경로에서
+    //   사용자가 세그먼트를 바꾼 뒤 다른 칸에 잘못 쓰는 사고를 차단한다.
     function findTranslationTextareaStrict(stringId) {
         if (!stringId) return null;
         return findTranslationTextareaForStringId(stringId);
