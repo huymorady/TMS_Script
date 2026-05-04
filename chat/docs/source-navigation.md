@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.9)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.10)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -91,6 +91,36 @@
 | §19 | `sections/19-chat-flow.js` | chat render/send/adopt/apply actions |
 | §20 | `sections/20-settings/*` | settings overlay, phase prompt UI, category UI, workspace UI, import/export |
 | §21 | `sections/21-hotkeys-debug.js` | Alt+Z, public debug surface, load banner |
+
+---
+
+## v0.8.10 chat stability / debug surface helper 지도
+
+위치:
+- `src/cat-tool-chat/sections/02-utils.js`
+- `src/cat-tool-chat/sections/19-chat-flow.js`
+- `src/cat-tool-chat/sections/21-hotkeys-debug.js`
+
+| 함수 | 현재 위치 | 역할 |
+|---|---:|---|
+| `getDebugSurfaceSetting` | `02-utils.js` | `tms_workflow_debug_surface` 값을 읽고 `on/off`만 허용한다. 오타 값은 `warn:true` 호출에서 한 번 경고한다 |
+| `isDebugSurfaceEnabled` | `02-utils.js` | debug surface 노출 여부를 boolean으로 반환한다 |
+| `isModalOwnedNode` | `19-chat-flow.js` | 노드가 현재 모달 DOM 안에 아직 연결되어 있는지 확인한다 |
+| `isChatProgressMessageConnected` | `19-chat-flow.js` | 채팅 진행 메시지가 안전하게 갱신 가능한 상태인지 확인한다 |
+| `updateProgressMessage` | `19-chat-flow.js` | 진행 메시지 본문을 갱신하되 detached DOM이면 조용히 생략한다 |
+
+현재 연결:
+
+```text
+window.tmsLog / window.tmsActivity / window.tmsWorkflow debug methods
+-> isDebugSurfaceEnabled({warn:true})
+   -> getDebugSurfaceSetting({warn:true})
+
+onSend
+-> updateProgressMessage
+   -> isChatProgressMessageConnected
+      -> isModalOwnedNode
+```
 
 ---
 

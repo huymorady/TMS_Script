@@ -26,7 +26,7 @@ git log --date=short --pretty=format:"%h`t%ad`t%s" --reverse -- cat-tool-chat.us
 | 2026-04-30 | `0.7.15` ~ `0.7.37` | 안전성 하드닝 | race, 저장 실패, import/restore, placeholder/TB 검증, debug surface를 집중 보강 |
 | 2026-04-30 ~ 2026-05-01 | `0.7.38` ~ `0.7.48` | 카테고리/Phase 프롬프트 개편 | V3.1 workflow 프롬프트, 카테고리 가이드라인, Phase 슬롯 UI를 본격 도입 |
 | 2026-05-04 | `0.7.49` ~ `0.7.51` | 빠른 known issue 해소와 빌드 기반 | 단일 파일이 커지기 전에 build/watch/최신성 검사 기반을 마련 |
-| 2026-05-04 ~ 2026-05-05 | `0.8.0` ~ `0.8.9` | 모듈 분리와 helper 분해, 백업 복구성/API 계약 보강 | `cat-tool-chat.user.js`를 빌드 산출물로 전환하고 소스를 섹션별로 관리 |
+| 2026-05-04 ~ 2026-05-05 | `0.8.0` ~ `0.8.10` | 모듈 분리와 helper 분해, 백업 복구성/API 계약/채팅 안정성 보강 | `cat-tool-chat.user.js`를 빌드 산출물로 전환하고 소스를 섹션별로 관리 |
 
 ---
 
@@ -137,7 +137,7 @@ git log --date=short --pretty=format:"%h`t%ad`t%s" --reverse -- cat-tool-chat.us
 
 여기서 중요한 변화는 기능보다 관리 방식이다. 단일 userscript가 너무 길어지기 시작했기 때문에, build/watch/최신성 검사 기반을 먼저 마련했다.
 
-### 8. v0.8.0 ~ v0.8.9: 소스 분리와 helper 분해
+### 8. v0.8.0 ~ v0.8.10: 소스 분리와 helper 분해
 
 | 버전/커밋 | 날짜 | 핵심 |
 |---|---|---|
@@ -152,7 +152,8 @@ git log --date=short --pretty=format:"%h`t%ad`t%s" --reverse -- cat-tool-chat.us
 | `0.8.6` / `30b08ab` | 2026-05-04 | category guideline card/editor/toolbar handler 분리, 빠른 카드 클릭 lock |
 | `0.8.7` / `8b10c8e` | 2026-05-04 | system prompt list/editor button handler 분리 |
 | `0.8.8` / `93b6202` | 2026-05-05 | IDB 백업 DB open 실패 promise가 영구 캐시되지 않도록 수정하고 재시도 회귀 테스트 추가 |
-| `0.8.9` / 이번 커밋 | 2026-05-05 | API 계약-코드 대조 후 단건 API 호출의 ID 엄격 검증 보강, 계약 문서의 실제 함수명/섹션 위치 정리 |
+| `0.8.9` / `da867fe` | 2026-05-05 | API 계약-코드 대조 후 단건 API 호출의 ID 엄격 검증 보강, 계약 문서의 실제 함수명/섹션 위치 정리 |
+| `0.8.10` / 이번 커밋 | 2026-05-05 | `onSend` detached DOM guard, debug surface setting helper, 완료 계획 문서 archive |
 
 이 시기의 핵심은 "배포 파일은 하나, 원본은 여러 파일" 전략이다. Tampermonkey 배포 요구는 유지하면서도, 실제 작업은 작은 파일과 named helper 중심으로 바꿨다.
 

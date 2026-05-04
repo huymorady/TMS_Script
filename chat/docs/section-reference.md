@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.9)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.10)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -46,6 +46,7 @@
 - `parseRequiredInt(raw, name)` — 엄격 파싱 `/^-?\d+$/`
 - `ensureSchemaVersion()` — 마이그 게이트 (현재 no-op)
 - `twConfirm({title, message, ...})`, `twChooseRestoreScope({slot, counts})`
+- `getDebugSurfaceSetting({warn})`, `isDebugSurfaceEnabled(options)` — debug surface on/off 판별
 - `escapeHtml`, `normalizeId`
 
 **데이터 구조.**
@@ -58,7 +59,8 @@
 - v0.7.21 #B4: `parseRequiredInt`로 느슨한 문자열 거부
 - v0.7.23 #C2-P1-15: 손상 JSON은 quarantine 키로 격리 + activity log + toast
 - v0.7.7 #13: `maskSensitive` djb2 (식별용, 보안용 아님). LOG_RANK≥4면 마스킹 우회
-- v0.7.26 #C5-P1-18 → v0.7.36 #D10-P2: 디버그 surface는 `tms_workflow_debug_surface === 'on'` opt-in 게이트
+- v0.7.26 #C5-P1-18 → v0.7.36 #D10-P2: 디버그 surface는 opt-in 게이트
+- v0.8.10: `tms_workflow_debug_surface`는 `on/off`만 인정하며, 그 외 값은 `warn:true` 호출에서 한 번 경고 후 `off` 처리
 
 ---
 
@@ -80,7 +82,7 @@
 **의존.** 호출자: §15 (배치 GC), §12 (override GC), §7 (세션 prune), §8 (백업 트리거), §20 (설정 패널), 위험 작업 전체.
 
 **주의사항.**
-- 디버그 surface opt-in (`window.tmsActivity`만 게이트 뒤). `getItem === 'on'` 정확 일치
+- 디버그 surface opt-in (`window.tmsActivity`만 게이트 뒤). 판별은 §2 `isDebugSurfaceEnabled({warn:true})`를 사용
 - 250ms debounce → 크래시 시 미flush 메모리 손실
 
 ---
@@ -465,15 +467,25 @@ run = {
 **주요 entry point.**
 - `renderChatHistory()` — batch_import source면 seed system 메시지 + runId 태그
 - `appendMessage(role, content)`, `updateProgressMessage()`, `updateAdoptButton()`
+- `isModalOwnedNode(node)`, `isChatProgressMessageConnected(msgEl)` — 모달 detach 후 DOM 갱신 방지 helper
 - `onSend()` — snapshot stringId/segment, API, result fetch, session save
 - `onResetSession()`, `onAdoptTranslation()`
 - `onChatMessageAction(e)` — 인라인 apply / override / copy
+
+**채팅 진행 DOM helper 역할 (v0.8.10).**
+
+| 함수 | 위치 | 역할 | 주요 상태/호출 | 실패 처리 |
+|---|---:|---|---|---|
+| `isModalOwnedNode` | `19-chat-flow.js` | 버튼/메시지 노드가 현재 모달에 아직 속하는지 확인 | `modalEl.contains(node)` | 모달 또는 노드가 없으면 `false` |
+| `isChatProgressMessageConnected` | `19-chat-flow.js` | 진행 메시지가 여전히 표시 가능한 DOM인지 확인 | `isModalOwnedNode(progressMsg)` | detached면 `false` |
+| `updateProgressMessage` | `19-chat-flow.js` | 진행 메시지 본문을 안전하게 교체 | `.tw-msg-content`, `isChatProgressMessageConnected` | detached/content 없음이면 갱신 생략 |
 
 **주의사항.**
 - v0.7.18 #1: requestStringId/Segment snapshot (watcher 변경에도 안전)
 - v0.7.22 #C1-P1-10: setSession 전 reload (수동 편집 보호)
 - v0.7.29 #D3-P1-7: `currentSegment` null 후 onSend에서 segId vs requestStringId 재확인
 - v0.7.32 #D6-P2-9: adopt/apply는 strict textarea 탐색
+- v0.8.10: `onSend` await 도중 모달이 닫히면 진행/성공/오류 메시지와 전송 버튼 복구 DOM 갱신을 생략
 
 ---
 
@@ -556,7 +568,7 @@ run = {
 **주요 entry point.**
 - 글로벌 keydown 리스너 — Alt+Z (`code === 'KeyZ'`)
 - `window.tmsWorkflow.open() / close() / version` — 항상 노출
-- 디버그 surface 게이트 (`tms_workflow_debug_surface === 'on'`)에서만 노출:
+- 디버그 surface 게이트 (§2 `isDebugSurfaceEnabled({warn:true})`)에서만 노출:
   - `window.tmsWorkflow.getCurrentStringId()` 등
   - `window.tmsActivity.get()`, `window.tmsActivity.clear()`
   - `window.tmsLog(level)`
@@ -564,5 +576,6 @@ run = {
 
 **주의사항.**
 - v0.7.26 #C5-P1-18 → v0.7.36 #D10-P2: opt-out → opt-in 전환
+- v0.8.10: `getDebugSurfaceSetting`/`isDebugSurfaceEnabled`를 테스트 export에 포함해 on/off/오타 분기를 고정
 - INPUT 포커스 시 차단, TEXTAREA는 허용
 - showModal 실패 시 `alert()` (toast 아닌 점 주의)

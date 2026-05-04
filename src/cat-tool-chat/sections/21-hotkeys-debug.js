@@ -58,12 +58,11 @@
     //   getSegment / getCurrentStringId / getParams 등 상세 디버그 surface를 노출한다.
     //   open / close / version은 관리용으로 항상 남겨 둔다.
     {
-        const _debugOn = (() => { try { return localStorage.getItem('tms_workflow_debug_surface') === 'on'; } catch { return false; } })();
         window.tmsWorkflow = {
             open: () => showModal(),
             close: () => hideModal(),
         };
-        if (_debugOn) {
+        if (isDebugSurfaceEnabled({ warn: true })) {
             window.tmsWorkflow.getCurrentStringId = () => getCurrentStringId(true);
             window.tmsWorkflow.getParams = () => getUrlParams();
             window.tmsWorkflow.getSegment = async (id) => {
@@ -96,6 +95,7 @@
             openBackupDb,
             // misc
             escapeHtml, LS_KEYS,
+            getDebugSurfaceSetting, isDebugSurfaceEnabled,
         };
     }
 

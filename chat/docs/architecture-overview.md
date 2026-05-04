@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.9 기준)
+# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.10 기준)
 
 대상 파일: `cat-tool-chat.user.js` (배포용 단일 IIFE), `src/cat-tool-chat/` (manifest 기반 원본).
 관련 문서:
@@ -27,7 +27,7 @@
 | § | 영역 | 라인 | 핵심 책임 |
 |---|---|---|---|
 | §1 | 상수 & 설정 | L48 | `LS_KEYS`, `SCRIPT_VERSION`, IDB 백업 설정, `CATEGORY_CATALOG`(0–21) |
-| §2 | 유틸리티 | L198 | DOM 헬퍼, `lsGet/Set` (손상 시 격리), 로깅, URL params, `twConfirm` |
+| §2 | 유틸리티 | L198 | DOM 헬퍼, `lsGet/Set` (손상 시 격리), 로깅, URL params, `twConfirm`, debug surface setting helper |
 | §3 | Activity ring | L361 | 200건 ring buffer 감사 로그 + LS 동기화 + 디버그 surface 게이트 |
 | §4 | API 래퍼 | L567 | `apiJson`, `callPrefixPromptTran`, `pollTask`, stale 응답 가드 |
 | §5 | Batch helpers | L736 | 응답 정규화, ID coverage, `TOKEN_PATTERN`, placeholder/한자 검증 |
@@ -44,7 +44,7 @@
 | §16 | 모달 UI | L4006 | HTML 템플릿 + CSS, 4개 메인 탭 |
 | §17 | 이벤트 핸들러 | L5394 | `attachHandlers` — 버튼/탭/입력 전부 |
 | §18 | Show/Hide + 자동 감지 | L8067 | `showModal`, `loadSegmentInfo`(token+epoch), 0.5s polling watcher |
-| §19 | 채팅 흐름 | L8260 | `onSend` (snapshot 가드), 인라인 액션, `onAdoptTranslation` |
+| §19 | 채팅 흐름 | L8260 | `onSend` (snapshot + detached DOM 가드), 인라인 액션, `onAdoptTranslation` |
 | §20 | 설정 패널 | L8647 | 3-tab overlay: 시스템 프롬프트 / 카테고리 / 워크스페이스. 시스템 프롬프트/카테고리/워크스페이스 handler는 v0.8.x helper 경유 |
 | §21 | 단축키 + 디버그 surface | L10139 | Alt+Z, `window.tmsWorkflow`, 디버그 게이트 |
 
@@ -146,7 +146,8 @@ happy path 한 번을 함수 체인으로 따라가면:
 | `attempt_id` echo | §15/§4 | v0.7.33 (#D7) |
 | Phase1 refetch/collect fail-closed | §15 | v0.7.37 (#D11) |
 | LS 손상 격리 (`__tms_corrupted_*`) | §2 | v0.7.23 (#C2-P1-15) |
-| Debug surface opt-in | §3/§21 | v0.7.26 → v0.7.36 |
+| Debug surface opt-in | §3/§21 | v0.7.26 → v0.7.36, helper 중앙화 v0.8.10 |
+| `onSend` detached DOM guard | §19 | v0.8.10 |
 
 ---
 

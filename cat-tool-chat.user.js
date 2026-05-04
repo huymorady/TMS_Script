@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.9
+// @version      0.8.10
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,7 +14,7 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.9)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.10)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~48
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............ ~151
@@ -48,7 +48,7 @@
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.9';
+    const SCRIPT_VERSION = '0.8.10';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -410,6 +410,26 @@
     function dwarn(...args) { if (LOG_RANK >= 2) console.warn(LOG_TAG, ...args); }
     function derror(...args) { if (LOG_RANK >= 1) console.error(LOG_TAG, ...args); }
 
+    const DEBUG_SURFACE_STORAGE_KEY = 'tms_workflow_debug_surface';
+    let _debugSurfaceInvalidWarned = false;
+    function getDebugSurfaceSetting({ warn = false } = {}) {
+        let raw = null;
+        try { raw = localStorage.getItem(DEBUG_SURFACE_STORAGE_KEY); } catch { raw = null; }
+        const value = String(raw == null ? '' : raw).trim().toLowerCase();
+        if (!value || value === 'off') return 'off';
+        if (value === 'on') return 'on';
+        if (warn && !_debugSurfaceInvalidWarned) {
+            _debugSurfaceInvalidWarned = true;
+            const shown = String(raw).slice(0, 40);
+            try { toast(`${DEBUG_SURFACE_STORAGE_KEY} 값이 "${shown}"라서 off로 처리합니다. on/off만 사용하세요.`, 'warn', 5000); } catch (_) {}
+            try { dwarn('debug surface 설정값 무시', { key: DEBUG_SURFACE_STORAGE_KEY, value: raw }); } catch (_) {}
+        }
+        return 'off';
+    }
+    function isDebugSurfaceEnabled(options) {
+        return getDebugSurfaceSetting(options) === 'on';
+    }
+
     // v0.7.7 (#13): 민감 데이터 마스킹.
     // 에러 메시지가 toast/배치 로그/스크린샷으로 새어나갈 때 응답 본문을 그대로 노출하지 않는다.
     // - 기본: { length, hash, head: 첫 N자 } 요약 문자열 반환
@@ -430,11 +450,10 @@
         return `len=${len} hash=${hex} head="${head}${ellipsis}"`;
     }
     // 사용자가 콘솔에서 즉시 토글 — window.tmsLog('verbose') / 'silent' 등
-    // v0.7.32 (#D6-P2-10): debug surface gate — localStorage.tms_workflow_debug_surface === 'on'일 때만
+    // v0.8.10: debug surface gate — getDebugSurfaceSetting()이 on/off만 인정한다.
     //   window에 노출. 일반 사용자에게는 숨겼다가 진단 필요할 때만 열어주는 패턴.
     try {
-        const _debugOn = (() => { try { return localStorage.getItem('tms_workflow_debug_surface') === 'on'; } catch { return false; } })();
-        if (_debugOn) {
+        if (isDebugSurfaceEnabled({ warn: true })) {
             window.tmsLog = function (level) {
                 if (level && LOG_LEVEL_RANK[level] != null) {
                     try { localStorage.setItem('tms_workflow_log_level', level); } catch {}
@@ -497,15 +516,14 @@
         _activityRing = [];
         try { localStorage.removeItem(LS_KEYS.ACTIVITY_LOG); } catch {}
     }
-    // v0.7.26 (#C5-P1-18): debug surface opt-out 게이트.
-    //   localStorage.tms_workflow_debug_surface === 'off' 인 경우 window.tmsActivity 노출 생략.
+    // v0.7.26 (#C5-P1-18): debug surface 게이트.
     //   tmsLog/tmsWorkflow.open 같은 stable surface는 영향 없음 (사용자 docs 호환).
     // v0.7.36 (#D10-P2): opt-out → opt-in 으로 전환. 기본값에서 디버그 surface를 노출하면
     //   page script와의 prototype pollution 가능성을 키운다. 명시적으로 'on'을 설정한
     //   세션에서만 window.tmsActivity가 붙는다.
+    // v0.8.10: getDebugSurfaceSetting()/isDebugSurfaceEnabled()로 on/off 판별과 오타 경고를 중앙화.
     try {
-        const debugSurface = (() => { try { return localStorage.getItem('tms_workflow_debug_surface'); } catch { return null; } })();
-        if (debugSurface === 'on') {
+        if (isDebugSurfaceEnabled({ warn: true })) {
             window.tmsActivity = { get: getActivityLog, clear: clearActivityLog, log: logActivity };
         }
     } catch {}
@@ -8568,8 +8586,20 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         return msg;
     }
 
+    function isModalOwnedNode(node) {
+        return !!(node && modalEl && typeof modalEl.contains === 'function' && modalEl.contains(node));
+    }
+
+    function isChatProgressMessageConnected(msgEl) {
+        return isModalOwnedNode(msgEl);
+    }
+
     function updateProgressMessage(msgEl, text) {
-        $('.tw-msg-content', msgEl).textContent = text;
+        if (!isChatProgressMessageConnected(msgEl)) return false;
+        const content = $('.tw-msg-content', msgEl);
+        if (!content) return false;
+        content.textContent = text;
+        return true;
     }
 
     function updateAdoptButton(session) {
@@ -8660,13 +8690,17 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
 
             if (!result) {
                 updateProgressMessage(progressMsg, '⚠️ 결과가 비어있습니다. 세그먼트 상태를 확인하세요.');
-                progressMsg.classList.remove('tw-msg-progress');
+                if (isChatProgressMessageConnected(progressMsg)) {
+                    progressMsg.classList.remove('tw-msg-progress');
+                }
                 return;
             }
 
             // 결과 메시지로 교체
-            progressMsg.classList.remove('tw-msg-progress');
-            $('.tw-msg-content', progressMsg).textContent = result;
+            if (isChatProgressMessageConnected(progressMsg)) {
+                progressMsg.classList.remove('tw-msg-progress');
+                $('.tw-msg-content', progressMsg).textContent = result;
+            }
 
             // v0.7.22 (#C1-P1-10): 세션을 재로딩해서 push — 그 사이에 사용자가
             //   같은 세그먼트에 새 메시지를 더 쌓았을 수 있으므로. (sendBtn은 한 번에 하나만
@@ -8686,11 +8720,13 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 dinfo('onSend: segment changed during await — store only', { requested: requestStringId, current: currentStringId });
             }
         } catch (e) {
-            progressMsg.classList.remove('tw-msg-progress');
-            $('.tw-msg-content', progressMsg).textContent = `❌ 오류: ${e.message}`;
+            if (isChatProgressMessageConnected(progressMsg)) {
+                progressMsg.classList.remove('tw-msg-progress');
+                $('.tw-msg-content', progressMsg).textContent = `❌ 오류: ${e.message}`;
+            }
             console.error('[TMS Workflow]', e);
         } finally {
-            sendBtn.disabled = false;
+            if (isModalOwnedNode(sendBtn)) sendBtn.disabled = false;
         }
     }
 
@@ -10576,12 +10612,11 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
     //   getSegment / getCurrentStringId / getParams 등 상세 디버그 surface를 노출한다.
     //   open / close / version은 관리용으로 항상 남겨 둔다.
     {
-        const _debugOn = (() => { try { return localStorage.getItem('tms_workflow_debug_surface') === 'on'; } catch { return false; } })();
         window.tmsWorkflow = {
             open: () => showModal(),
             close: () => hideModal(),
         };
-        if (_debugOn) {
+        if (isDebugSurfaceEnabled({ warn: true })) {
             window.tmsWorkflow.getCurrentStringId = () => getCurrentStringId(true);
             window.tmsWorkflow.getParams = () => getUrlParams();
             window.tmsWorkflow.getSegment = async (id) => {
@@ -10614,6 +10649,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             openBackupDb,
             // misc
             escapeHtml, LS_KEYS,
+            getDebugSurfaceSetting, isDebugSurfaceEnabled,
         };
     }
 

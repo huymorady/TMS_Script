@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.9 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.10 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -41,7 +41,6 @@
 |---|---|---|---|
 | §1 L104 | 매직 넘버 | `SESSION_BACKUP_THRESHOLD=30` 근거 미문서화 | 문서화 또는 settings 노출 |
 | §3 L401 | 성능 | `JSON.parse(JSON.stringify(meta))` 매번 호출 | type 분기 후 selective copy |
-| §3 L430 | 게이트 | `debugSurface === 'on'` 정확 일치 — 오타 무음 비활성 | 값 오타 시 toast 경고 |
 
 ### §4 / §5 (API · 검증)
 | 라인 | 분류 | 내용 | 권장 |
@@ -108,7 +107,6 @@
 | §18 L8135–8145 | 성능 | 모달 open마다 schema/IDB/prune 모두 실행 | 캐시 전략 (per-session/per-day) |
 | §18 L8160–8180 | XSS 위험 | inline 템플릿 — escapeHtml 누락 가능 | `renderSegmentContext` 함수로 집중 |
 | §19 L8310–8320 | race | runId 태그 삽입이 "시드됨" 텍스트 검색 의존 | DOM 노드 직접 append |
-| §19 L8380–8410 | 렌더 | onSend 도중 모달 닫히면 detached DOM 갱신 | `modalEl.contains(progressMsg)` 체크 |
 | §19 L8430–8440 | 로직 | `requestSegment.id` 누락 시 normalizeId undefined → 모호 에러 | explicit null check |
 | §19 L8450 | 상태 | `getSession(currentStringId)`가 다른 탭의 수동 편집을 가져올 수 있음 | requestStringId snapshot 사용 + 주석 |
 | §19 L8510–8540 | 에러 | `fetchOk` 미체크 시 raw='' silent 처리 | fetchOk 체크 후 throw |
@@ -119,7 +117,6 @@
 | §20 L9200–9250 | 성능 | 워크스페이스 stats 매 탭 전환마다 재계산 | 캐시 + 변경 시만 무효화 |
 | §20 L9300+ | 신뢰 | "사전 백업 자동" 문구 — 실제 코드 미확인 | reset 전 명시적 backup flush + 토스트 확인 |
 | §21 L10165–10175 | 문서 | "정책 C" 언급, 정책 A/B 미가시 | 모든 정책 문서화 |
-| §21 L10212–10220 | 캐싱 | `tms_workflow_debug_surface` 다중 try-catch 반복 조회 | top-level 캐시 |
 
 ---
 
@@ -149,6 +146,8 @@
 | §20 0.8.7 | 유지보수 | 시스템 프롬프트 목록/닫기/새로 만들기/저장/삭제 handler를 `attachSystemPromptHandlers` 계열 named helper로 분리하고 구조 테스트로 고정 |
 | §8 0.8.8 | 복구성 | `openBackupDb()`가 `indexedDB` 없음, `open()` throw, `onerror`, `onblocked` 실패 promise를 캐시하지 않도록 수정하고 실패 후 재시도 회귀 테스트를 추가 |
 | §4 0.8.9 | API 계약 | `fetchSegmentDetail`과 `callPrefixPromptTran`에서 URL/DOM 유래 `projectId/fileId/languageId/stringId`를 `parseRequiredInt`로 검증하도록 보강 |
+| §19 0.8.10 | 렌더 | `onSend` 진행/성공/오류 메시지 갱신과 버튼 복구를 모달에 연결된 DOM일 때만 수행하도록 guard 추가 |
+| §2/§3/§21 0.8.10 | 디버그 | `tms_workflow_debug_surface` 판별을 `getDebugSurfaceSetting`/`isDebugSurfaceEnabled`로 중앙화하고 on/off 외 값은 toast/warn으로 보고 |
 
 ---
 

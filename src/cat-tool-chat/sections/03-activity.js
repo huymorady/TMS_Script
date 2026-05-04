@@ -49,15 +49,14 @@
         _activityRing = [];
         try { localStorage.removeItem(LS_KEYS.ACTIVITY_LOG); } catch {}
     }
-    // v0.7.26 (#C5-P1-18): debug surface opt-out 게이트.
-    //   localStorage.tms_workflow_debug_surface === 'off' 인 경우 window.tmsActivity 노출 생략.
+    // v0.7.26 (#C5-P1-18): debug surface 게이트.
     //   tmsLog/tmsWorkflow.open 같은 stable surface는 영향 없음 (사용자 docs 호환).
     // v0.7.36 (#D10-P2): opt-out → opt-in 으로 전환. 기본값에서 디버그 surface를 노출하면
     //   page script와의 prototype pollution 가능성을 키운다. 명시적으로 'on'을 설정한
     //   세션에서만 window.tmsActivity가 붙는다.
+    // v0.8.10: getDebugSurfaceSetting()/isDebugSurfaceEnabled()로 on/off 판별과 오타 경고를 중앙화.
     try {
-        const debugSurface = (() => { try { return localStorage.getItem('tms_workflow_debug_surface'); } catch { return null; } })();
-        if (debugSurface === 'on') {
+        if (isDebugSurfaceEnabled({ warn: true })) {
             window.tmsActivity = { get: getActivityLog, clear: clearActivityLog, log: logActivity };
         }
     } catch {}

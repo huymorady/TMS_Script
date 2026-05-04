@@ -175,6 +175,26 @@
     function dwarn(...args) { if (LOG_RANK >= 2) console.warn(LOG_TAG, ...args); }
     function derror(...args) { if (LOG_RANK >= 1) console.error(LOG_TAG, ...args); }
 
+    const DEBUG_SURFACE_STORAGE_KEY = 'tms_workflow_debug_surface';
+    let _debugSurfaceInvalidWarned = false;
+    function getDebugSurfaceSetting({ warn = false } = {}) {
+        let raw = null;
+        try { raw = localStorage.getItem(DEBUG_SURFACE_STORAGE_KEY); } catch { raw = null; }
+        const value = String(raw == null ? '' : raw).trim().toLowerCase();
+        if (!value || value === 'off') return 'off';
+        if (value === 'on') return 'on';
+        if (warn && !_debugSurfaceInvalidWarned) {
+            _debugSurfaceInvalidWarned = true;
+            const shown = String(raw).slice(0, 40);
+            try { toast(`${DEBUG_SURFACE_STORAGE_KEY} 값이 "${shown}"라서 off로 처리합니다. on/off만 사용하세요.`, 'warn', 5000); } catch (_) {}
+            try { dwarn('debug surface 설정값 무시', { key: DEBUG_SURFACE_STORAGE_KEY, value: raw }); } catch (_) {}
+        }
+        return 'off';
+    }
+    function isDebugSurfaceEnabled(options) {
+        return getDebugSurfaceSetting(options) === 'on';
+    }
+
     // v0.7.7 (#13): 민감 데이터 마스킹.
     // 에러 메시지가 toast/배치 로그/스크린샷으로 새어나갈 때 응답 본문을 그대로 노출하지 않는다.
     // - 기본: { length, hash, head: 첫 N자 } 요약 문자열 반환
@@ -195,11 +215,10 @@
         return `len=${len} hash=${hex} head="${head}${ellipsis}"`;
     }
     // 사용자가 콘솔에서 즉시 토글 — window.tmsLog('verbose') / 'silent' 등
-    // v0.7.32 (#D6-P2-10): debug surface gate — localStorage.tms_workflow_debug_surface === 'on'일 때만
+    // v0.8.10: debug surface gate — getDebugSurfaceSetting()이 on/off만 인정한다.
     //   window에 노출. 일반 사용자에게는 숨겼다가 진단 필요할 때만 열어주는 패턴.
     try {
-        const _debugOn = (() => { try { return localStorage.getItem('tms_workflow_debug_surface') === 'on'; } catch { return false; } })();
-        if (_debugOn) {
+        if (isDebugSurfaceEnabled({ warn: true })) {
             window.tmsLog = function (level) {
                 if (level && LOG_LEVEL_RANK[level] != null) {
                     try { localStorage.setItem('tms_workflow_log_level', level); } catch {}

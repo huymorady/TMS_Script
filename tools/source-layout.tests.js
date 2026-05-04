@@ -69,6 +69,13 @@ const settingsWorkspacePath = path.join(
   "20-settings",
   "05-workspace.js",
 );
+const chatFlowPath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "19-chat-flow.js",
+);
 
 function readManifestFiles() {
   return JSON.parse(fs.readFileSync(manifestPath, "utf8")).files;
@@ -104,6 +111,10 @@ function readSettingsSystemPromptsSource() {
 
 function readSettingsWorkspaceSource() {
   return fs.readFileSync(settingsWorkspacePath, "utf8");
+}
+
+function readChatFlowSource() {
+  return fs.readFileSync(chatFlowPath, "utf8");
 }
 
 function extractOnRunBatchPhase(source) {
@@ -413,4 +424,21 @@ test("system prompt settings delegate list and editor events to named helpers", 
   ].forEach((inlinePattern) => {
     assert.ok(!source.includes(inlinePattern), `system prompt settings should not inline ${inlinePattern}`);
   });
+});
+
+test("chat send flow guards progress DOM updates after modal detach", () => {
+  const source = readChatFlowSource();
+
+  assert.ok(
+    source.includes("function isChatProgressMessageConnected("),
+    "chat flow should define a named progress-message connection guard",
+  );
+  assert.ok(
+    source.includes("if (isChatProgressMessageConnected(progressMsg))"),
+    "onSend should check the progress message is still connected before final DOM writes",
+  );
+  assert.ok(
+    source.includes("if (isModalOwnedNode(sendBtn)) sendBtn.disabled = false;"),
+    "onSend should only re-enable the send button while it belongs to the current modal",
+  );
 });

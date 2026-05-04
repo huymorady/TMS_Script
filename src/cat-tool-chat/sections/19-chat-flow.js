@@ -73,8 +73,20 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         return msg;
     }
 
+    function isModalOwnedNode(node) {
+        return !!(node && modalEl && typeof modalEl.contains === 'function' && modalEl.contains(node));
+    }
+
+    function isChatProgressMessageConnected(msgEl) {
+        return isModalOwnedNode(msgEl);
+    }
+
     function updateProgressMessage(msgEl, text) {
-        $('.tw-msg-content', msgEl).textContent = text;
+        if (!isChatProgressMessageConnected(msgEl)) return false;
+        const content = $('.tw-msg-content', msgEl);
+        if (!content) return false;
+        content.textContent = text;
+        return true;
     }
 
     function updateAdoptButton(session) {
@@ -165,13 +177,17 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
 
             if (!result) {
                 updateProgressMessage(progressMsg, '⚠️ 결과가 비어있습니다. 세그먼트 상태를 확인하세요.');
-                progressMsg.classList.remove('tw-msg-progress');
+                if (isChatProgressMessageConnected(progressMsg)) {
+                    progressMsg.classList.remove('tw-msg-progress');
+                }
                 return;
             }
 
             // 결과 메시지로 교체
-            progressMsg.classList.remove('tw-msg-progress');
-            $('.tw-msg-content', progressMsg).textContent = result;
+            if (isChatProgressMessageConnected(progressMsg)) {
+                progressMsg.classList.remove('tw-msg-progress');
+                $('.tw-msg-content', progressMsg).textContent = result;
+            }
 
             // v0.7.22 (#C1-P1-10): 세션을 재로딩해서 push — 그 사이에 사용자가
             //   같은 세그먼트에 새 메시지를 더 쌓았을 수 있으므로. (sendBtn은 한 번에 하나만
@@ -191,11 +207,13 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 dinfo('onSend: segment changed during await — store only', { requested: requestStringId, current: currentStringId });
             }
         } catch (e) {
-            progressMsg.classList.remove('tw-msg-progress');
-            $('.tw-msg-content', progressMsg).textContent = `❌ 오류: ${e.message}`;
+            if (isChatProgressMessageConnected(progressMsg)) {
+                progressMsg.classList.remove('tw-msg-progress');
+                $('.tw-msg-content', progressMsg).textContent = `❌ 오류: ${e.message}`;
+            }
             console.error('[TMS Workflow]', e);
         } finally {
-            sendBtn.disabled = false;
+            if (isModalOwnedNode(sendBtn)) sendBtn.disabled = false;
         }
     }
 
