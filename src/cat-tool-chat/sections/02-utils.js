@@ -70,6 +70,42 @@
         try { localStorage.setItem(key, JSON.stringify(val)); return true; }
         catch (e) { console.error('[TMS Workflow] localStorage write failed', key, e); return false; }
     }
+    const CORRUPTED_STORAGE_PREFIX = '__tms_corrupted_';
+    const CORRUPTED_STORAGE_RETENTION_DAYS = 30;
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    function parseCorruptedStorageTimestamp(key) {
+        if (!String(key || '').startsWith(CORRUPTED_STORAGE_PREFIX)) return null;
+        const suffix = String(key).slice(CORRUPTED_STORAGE_PREFIX.length).match(/_(\d{10,})$/);
+        if (!suffix) return null;
+        const ts = Number(suffix[1]);
+        return Number.isFinite(ts) ? ts : null;
+    }
+    function pruneCorruptedStorageQuarantine({ now = Date.now(), retentionDays = CORRUPTED_STORAGE_RETENTION_DAYS } = {}) {
+        let removed = 0;
+        let kept = 0;
+        const cutoff = now - (retentionDays * DAY_MS);
+        try {
+            for (let i = localStorage.length - 1; i >= 0; i--) {
+                const key = localStorage.key(i);
+                if (!key || !key.startsWith(CORRUPTED_STORAGE_PREFIX)) continue;
+                const ts = parseCorruptedStorageTimestamp(key);
+                if (ts != null && ts < cutoff) {
+                    localStorage.removeItem(key);
+                    removed++;
+                } else {
+                    kept++;
+                }
+            }
+        } catch (e) {
+            try { dwarn('LS 손상 격리 정리 실패', e); } catch (_) {}
+            return { removed, kept, error: e };
+        }
+        if (removed > 0) {
+            try { logActivity('cleanup', `오래된 LS 손상 격리 ${removed}개 정리`, { removed, kept, retentionDays }); } catch (_) {}
+            try { dinfo(`오래된 LS 손상 격리 ${removed}개 정리`, { kept, retentionDays }); } catch (_) {}
+        }
+        return { removed, kept };
+    }
     const _storageFallbackWarned = new Set();
     function warnStorageFallback(key, reason, meta = {}) {
         const tag = `${key}:${reason}`;

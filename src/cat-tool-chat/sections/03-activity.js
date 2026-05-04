@@ -25,6 +25,34 @@
             catch (e) { try { console.warn(LOG_TAG, 'activity persist 실패', e); } catch {} }
         }, 250);
     }
+    function _copyActivityMetaValue(value, seen, depth = 0) {
+        if (value == null) return value;
+        const type = typeof value;
+        if (type === 'string' || type === 'number' || type === 'boolean') return value;
+        if (type === 'bigint' || type === 'symbol' || type === 'function') return String(value);
+        if (type !== 'object') return String(value);
+        if (seen.has(value)) throw new Error('circular activity meta');
+        if (depth >= 3) return Array.isArray(value) ? `[Array(${value.length})]` : '[Object]';
+        seen.add(value);
+        try {
+            if (Array.isArray(value)) {
+                return value.slice(0, 20).map(item => _copyActivityMetaValue(item, seen, depth + 1));
+            }
+            const out = {};
+            for (const key of Object.keys(value).slice(0, 20)) {
+                const copied = _copyActivityMetaValue(value[key], seen, depth + 1);
+                if (copied !== undefined) out[key] = copied;
+            }
+            return out;
+        } finally {
+            seen.delete(value);
+        }
+    }
+    function copyActivityMeta(meta) {
+        if (meta == null) return undefined;
+        try { return _copyActivityMetaValue(meta, new WeakSet(), 0); }
+        catch { return String(meta); }
+    }
     function logActivity(category, message, meta) {
         const entry = {
             t: Date.now(),
@@ -32,7 +60,7 @@
             msg: String(message || ''),
         };
         if (meta != null) {
-            try { entry.meta = JSON.parse(JSON.stringify(meta)); } catch { entry.meta = String(meta); }
+            entry.meta = copyActivityMeta(meta);
         }
         _activityRing.unshift(entry);
         if (_activityRing.length > ACTIVITY_RING_CAP) _activityRing.length = ACTIVITY_RING_CAP;

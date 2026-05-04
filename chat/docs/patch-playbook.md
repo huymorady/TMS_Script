@@ -1,4 +1,4 @@
-# cat-tool-chat 패치 플레이북 (v0.8.10)
+# cat-tool-chat 패치 플레이북 (v0.8.11)
 
 이 문서는 `cat-tool-chat.user.js` 패치를 진행할 때의 기본 작업 순서다.
 

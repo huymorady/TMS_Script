@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.10
+// @version      0.8.11
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,7 +14,7 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.10)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.11)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~48
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............ ~151
@@ -48,7 +48,7 @@
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.10';
+    const SCRIPT_VERSION = '0.8.11';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -305,6 +305,42 @@
         try { localStorage.setItem(key, JSON.stringify(val)); return true; }
         catch (e) { console.error('[TMS Workflow] localStorage write failed', key, e); return false; }
     }
+    const CORRUPTED_STORAGE_PREFIX = '__tms_corrupted_';
+    const CORRUPTED_STORAGE_RETENTION_DAYS = 30;
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    function parseCorruptedStorageTimestamp(key) {
+        if (!String(key || '').startsWith(CORRUPTED_STORAGE_PREFIX)) return null;
+        const suffix = String(key).slice(CORRUPTED_STORAGE_PREFIX.length).match(/_(\d{10,})$/);
+        if (!suffix) return null;
+        const ts = Number(suffix[1]);
+        return Number.isFinite(ts) ? ts : null;
+    }
+    function pruneCorruptedStorageQuarantine({ now = Date.now(), retentionDays = CORRUPTED_STORAGE_RETENTION_DAYS } = {}) {
+        let removed = 0;
+        let kept = 0;
+        const cutoff = now - (retentionDays * DAY_MS);
+        try {
+            for (let i = localStorage.length - 1; i >= 0; i--) {
+                const key = localStorage.key(i);
+                if (!key || !key.startsWith(CORRUPTED_STORAGE_PREFIX)) continue;
+                const ts = parseCorruptedStorageTimestamp(key);
+                if (ts != null && ts < cutoff) {
+                    localStorage.removeItem(key);
+                    removed++;
+                } else {
+                    kept++;
+                }
+            }
+        } catch (e) {
+            try { dwarn('LS 손상 격리 정리 실패', e); } catch (_) {}
+            return { removed, kept, error: e };
+        }
+        if (removed > 0) {
+            try { logActivity('cleanup', `오래된 LS 손상 격리 ${removed}개 정리`, { removed, kept, retentionDays }); } catch (_) {}
+            try { dinfo(`오래된 LS 손상 격리 ${removed}개 정리`, { kept, retentionDays }); } catch (_) {}
+        }
+        return { removed, kept };
+    }
     const _storageFallbackWarned = new Set();
     function warnStorageFallback(key, reason, meta = {}) {
         const tag = `${key}:${reason}`;
@@ -492,6 +528,34 @@
             catch (e) { try { console.warn(LOG_TAG, 'activity persist 실패', e); } catch {} }
         }, 250);
     }
+    function _copyActivityMetaValue(value, seen, depth = 0) {
+        if (value == null) return value;
+        const type = typeof value;
+        if (type === 'string' || type === 'number' || type === 'boolean') return value;
+        if (type === 'bigint' || type === 'symbol' || type === 'function') return String(value);
+        if (type !== 'object') return String(value);
+        if (seen.has(value)) throw new Error('circular activity meta');
+        if (depth >= 3) return Array.isArray(value) ? `[Array(${value.length})]` : '[Object]';
+        seen.add(value);
+        try {
+            if (Array.isArray(value)) {
+                return value.slice(0, 20).map(item => _copyActivityMetaValue(item, seen, depth + 1));
+            }
+            const out = {};
+            for (const key of Object.keys(value).slice(0, 20)) {
+                const copied = _copyActivityMetaValue(value[key], seen, depth + 1);
+                if (copied !== undefined) out[key] = copied;
+            }
+            return out;
+        } finally {
+            seen.delete(value);
+        }
+    }
+    function copyActivityMeta(meta) {
+        if (meta == null) return undefined;
+        try { return _copyActivityMetaValue(meta, new WeakSet(), 0); }
+        catch { return String(meta); }
+    }
     function logActivity(category, message, meta) {
         const entry = {
             t: Date.now(),
@@ -499,7 +563,7 @@
             msg: String(message || ''),
         };
         if (meta != null) {
-            try { entry.meta = JSON.parse(JSON.stringify(meta)); } catch { entry.meta = String(meta); }
+            entry.meta = copyActivityMeta(meta);
         }
         _activityRing.unshift(entry);
         if (_activityRing.length > ACTIVITY_RING_CAP) _activityRing.length = ACTIVITY_RING_CAP;
@@ -8374,6 +8438,7 @@
 
         // v0.7.7 (#10): LS 스키마 버전 가드 — 마이그레이션 step 실행 (현재는 infra만)
         try { ensureSchemaVersion(); } catch (e) { console.warn('schema version 가드 실패', e); }
+        try { pruneCorruptedStorageQuarantine(); } catch (e) { dwarn('LS 손상 격리 정리 실패', e); }
 
         // v0.7.7 (#12): IDB 백업 자동 복원 — LS가 비어 있고 백업이 있을 때만 prompt
         try { await maybeRestoreFromBackup(); } catch (e) { dwarn('IDB 백업 복원 체크 실패', e); }
@@ -10650,6 +10715,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             // misc
             escapeHtml, LS_KEYS,
             getDebugSurfaceSetting, isDebugSurfaceEnabled,
+            pruneCorruptedStorageQuarantine, parseCorruptedStorageTimestamp, copyActivityMeta,
         };
     }
 

@@ -1,11 +1,11 @@
-# cat-tool-chat 상태 / 저장소 지도 (v0.8.10)
+# cat-tool-chat 상태 / 저장소 지도 (v0.8.11)
 
 이 문서는 `cat-tool-chat.user.js`가 쓰는 상태와 저장소를 한눈에 찾기 위한 지도다.
 
 대상:
 - 원본 소스: `src/cat-tool-chat/`
 - 배포 파일: `cat-tool-chat.user.js`
-- 기준 버전: `SCRIPT_VERSION = 0.8.10`
+- 기준 버전: `SCRIPT_VERSION = 0.8.11`
 
 중요 원칙:
 - `localStorage`가 주 저장소다.

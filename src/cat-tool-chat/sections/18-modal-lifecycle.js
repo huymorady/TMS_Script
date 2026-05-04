@@ -54,6 +54,7 @@
 
         // v0.7.7 (#10): LS 스키마 버전 가드 — 마이그레이션 step 실행 (현재는 infra만)
         try { ensureSchemaVersion(); } catch (e) { console.warn('schema version 가드 실패', e); }
+        try { pruneCorruptedStorageQuarantine(); } catch (e) { dwarn('LS 손상 격리 정리 실패', e); }
 
         // v0.7.7 (#12): IDB 백업 자동 복원 — LS가 비어 있고 백업이 있을 때만 prompt
         try { await maybeRestoreFromBackup(); } catch (e) { dwarn('IDB 백업 복원 체크 실패', e); }

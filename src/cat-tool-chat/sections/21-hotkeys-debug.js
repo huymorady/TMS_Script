@@ -96,6 +96,7 @@
             // misc
             escapeHtml, LS_KEYS,
             getDebugSurfaceSetting, isDebugSurfaceEnabled,
+            pruneCorruptedStorageQuarantine, parseCorruptedStorageTimestamp, copyActivityMeta,
         };
     }
 

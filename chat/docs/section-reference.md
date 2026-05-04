@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.10)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.11)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -35,11 +35,12 @@
 
 ## §2 유틸리티 (L198–360)
 
-**목적.** DOM 헬퍼, LS 접근(손상 격리 포함), 로그 레벨 게이팅, 마스킹, URL 파라미터, 스키마 가드, 모달 confirm.
+**목적.** DOM 헬퍼, LS 접근(손상 격리/정리 포함), 로그 레벨 게이팅, 마스킹, URL 파라미터, 스키마 가드, 모달 confirm.
 
 **주요 entry point.**
 - `$(sel, root?)`, `$$(sel, root?)`
 - `lsGet(key, def)`, `lsSet(key, val)` — boolean 반환 (v0.7.21 #B2~)
+- `parseCorruptedStorageTimestamp(key)`, `pruneCorruptedStorageQuarantine({now, retentionDays})` — 손상 LS 격리 키 정리
 - `dverbose / dinfo / dwarn / derror` — `LOG_RANK` 게이팅
 - `maskSensitive(value, {headChars, force})` — djb2 32-bit 해시 + 프리뷰
 - `getUrlParams()` — `projectId/fileId/languageId/page/pageSize` 등
@@ -52,6 +53,7 @@
 **데이터 구조.**
 - `LOG_RANK` (정수 0–4)
 - 손상 격리 키: `__tms_corrupted_${key}_${ts}`
+- 손상 격리 보존 기간: `CORRUPTED_STORAGE_RETENTION_DAYS = 30`
 
 **의존.** 모든 §의 fundamental utilities.
 
@@ -61,6 +63,7 @@
 - v0.7.7 #13: `maskSensitive` djb2 (식별용, 보안용 아님). LOG_RANK≥4면 마스킹 우회
 - v0.7.26 #C5-P1-18 → v0.7.36 #D10-P2: 디버그 surface는 opt-in 게이트
 - v0.8.10: `tms_workflow_debug_surface`는 `on/off`만 인정하며, 그 외 값은 `warn:true` 호출에서 한 번 경고 후 `off` 처리
+- v0.8.11: `__tms_corrupted_*` 키는 timestamp suffix가 있고 30일을 넘은 항목만 자동 삭제. malformed suffix는 보존
 
 ---
 
@@ -70,6 +73,7 @@
 
 **주요 entry point.**
 - `logActivity(category, message, meta)`
+- `copyActivityMeta(meta)` — bounded selective copy, circular fallback
 - `getActivityLog()` (얕은 복사)
 - `clearActivityLog()`
 - 내부: `_activityRing`, `_persistActivityDebounced()` (250ms)
@@ -83,6 +87,7 @@
 
 **주의사항.**
 - 디버그 surface opt-in (`window.tmsActivity`만 게이트 뒤). 판별은 §2 `isDebugSurfaceEnabled({warn:true})`를 사용
+- v0.8.11: Activity `meta`는 `copyActivityMeta`를 통해 복사한다. 순환 객체는 문자열 fallback, 깊은 객체는 3-depth에서 요약
 - 250ms debounce → 크래시 시 미flush 메모리 손실
 
 ---
@@ -456,6 +461,7 @@ run = {
 **주의사항.**
 - v0.7.22 #C1-P1-7: token+stringId stale 가드
 - v0.7.29 #D3-P1-7: `currentSegment = null` 진입 초기화
+- v0.8.11: `showModal()` 진입 maintenance에서 오래된 손상 LS 격리 키를 정리
 - watcher 폴링 500ms 하드코드
 
 ---

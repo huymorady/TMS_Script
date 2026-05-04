@@ -76,6 +76,27 @@ const chatFlowPath = path.join(
   "sections",
   "19-chat-flow.js",
 );
+const utilsPath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "02-utils.js",
+);
+const activityPath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "03-activity.js",
+);
+const lifecyclePath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "18-modal-lifecycle.js",
+);
 
 function readManifestFiles() {
   return JSON.parse(fs.readFileSync(manifestPath, "utf8")).files;
@@ -115,6 +136,18 @@ function readSettingsWorkspaceSource() {
 
 function readChatFlowSource() {
   return fs.readFileSync(chatFlowPath, "utf8");
+}
+
+function readUtilsSource() {
+  return fs.readFileSync(utilsPath, "utf8");
+}
+
+function readActivitySource() {
+  return fs.readFileSync(activityPath, "utf8");
+}
+
+function readLifecycleSource() {
+  return fs.readFileSync(lifecyclePath, "utf8");
 }
 
 function extractOnRunBatchPhase(source) {
@@ -440,5 +473,28 @@ test("chat send flow guards progress DOM updates after modal detach", () => {
   assert.ok(
     source.includes("if (isModalOwnedNode(sendBtn)) sendBtn.disabled = false;"),
     "onSend should only re-enable the send button while it belongs to the current modal",
+  );
+});
+
+test("storage and activity infra use focused maintenance helpers", () => {
+  const utils = readUtilsSource();
+  const activity = readActivitySource();
+  const lifecycle = readLifecycleSource();
+
+  assert.ok(
+    utils.includes("function pruneCorruptedStorageQuarantine("),
+    "utils should define corrupted-storage quarantine pruning",
+  );
+  assert.ok(
+    activity.includes("function copyActivityMeta("),
+    "activity logging should use a named meta copy helper",
+  );
+  assert.ok(
+    activity.includes("entry.meta = copyActivityMeta(meta);"),
+    "logActivity should delegate meta copying",
+  );
+  assert.ok(
+    lifecycle.includes("pruneCorruptedStorageQuarantine();"),
+    "modal-open maintenance should prune old corrupted localStorage keys",
   );
 });

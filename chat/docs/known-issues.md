@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.10 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.11 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -24,7 +24,6 @@
 | § | 라인 | 분류 | 내용 | 권장 조치 |
 |---|---|---|---|---|
 | §1 | 89 | 아키텍처 | `SCHEMA_MIGRATIONS`가 비어 있고 step 등록 강제 메커니즘 없음 | pre-commit 체크: `CURRENT_SCHEMA_VERSION` bump 시 step 추가 강제 |
-| §2 | 239–254 | 격리 | 손상 LS 항목이 `__tms_corrupted_*`로 영구 격리 → 손상 반복 시 quota 압박 | N일 경과 quarantine 키 자동 정리 |
 | §15 | fetchBatchNotes | 취약성 | `fetchBatchNotes` 100건 chunk가 매직 넘버. adaptive batching 없음 | 502 응답 모니터 + 이진 탐색으로 chunk 사이즈 결정 |
 | §5 | 749–790 | 디자인 | `TOKEN_PATTERN` 단일 모놀리식 정규식. 신규 토큰 추가 시 전체 회귀 위험 | 서브 패턴 배열로 컴포저블 리팩터 |
 | §5 | 1203–1211 | hanja 검증 | `\p{Script=Han}/u`가 의도와 달리 Hiragana/Katakana/Hangul 포함 가능 — 테스트 부족 | Han Extensions A-G 경계 explicit test, Hiragana/Katakana/Hangul 제외 의도 확인 |
@@ -40,7 +39,6 @@
 | 라인 | 분류 | 내용 | 권장 |
 |---|---|---|---|
 | §1 L104 | 매직 넘버 | `SESSION_BACKUP_THRESHOLD=30` 근거 미문서화 | 문서화 또는 settings 노출 |
-| §3 L401 | 성능 | `JSON.parse(JSON.stringify(meta))` 매번 호출 | type 분기 후 selective copy |
 
 ### §4 / §5 (API · 검증)
 | 라인 | 분류 | 내용 | 권장 |
@@ -148,6 +146,8 @@
 | §4 0.8.9 | API 계약 | `fetchSegmentDetail`과 `callPrefixPromptTran`에서 URL/DOM 유래 `projectId/fileId/languageId/stringId`를 `parseRequiredInt`로 검증하도록 보강 |
 | §19 0.8.10 | 렌더 | `onSend` 진행/성공/오류 메시지 갱신과 버튼 복구를 모달에 연결된 DOM일 때만 수행하도록 guard 추가 |
 | §2/§3/§21 0.8.10 | 디버그 | `tms_workflow_debug_surface` 판별을 `getDebugSurfaceSetting`/`isDebugSurfaceEnabled`로 중앙화하고 on/off 외 값은 toast/warn으로 보고 |
+| §2 0.8.11 | 격리 | `__tms_corrupted_*` 손상 LS 격리 키 중 30일 초과 항목을 모달 open maintenance에서 자동 정리 |
+| §3 0.8.11 | 성능 | Activity meta 복사를 `copyActivityMeta` helper로 분리해 일반 객체는 bounded selective copy, 순환 객체는 문자열 fallback 처리 |
 
 ---
 

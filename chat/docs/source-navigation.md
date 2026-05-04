@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.10)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.11)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -71,8 +71,8 @@
 |---|---|---|
 | header / IIFE | `00-userscript-header.js`, `01-iife-open.js`, `99-iife-close.js` | Tampermonkey 메타, IIFE 시작/종료 |
 | §1 | `sections/01-constants.js` | `SCRIPT_VERSION`, `LS_KEYS`, schema, backup 상수, category catalog |
-| §2 | `sections/02-utils.js` | DOM helper, localStorage helper, logging, masking, confirm modal |
-| §3 | `sections/03-activity.js` | activity ring, debug activity surface |
+| §2 | `sections/02-utils.js` | DOM helper, localStorage helper, 손상 LS 격리/정리, logging, masking, confirm modal |
+| §3 | `sections/03-activity.js` | activity ring, activity meta copy, debug activity surface |
 | §4 | `sections/04-api.js` | TMS API wrapper, task poll, saved result readback |
 | §5 | `sections/05-batch-compact-helpers.js` | batch JSON parsing, placeholder/TB/hanja validation |
 | §6 | `sections/06-textarea-dom.js` | TMS textarea 탐색, strict 탐색, 값 주입 |
@@ -91,6 +91,33 @@
 | §19 | `sections/19-chat-flow.js` | chat render/send/adopt/apply actions |
 | §20 | `sections/20-settings/*` | settings overlay, phase prompt UI, category UI, workspace UI, import/export |
 | §21 | `sections/21-hotkeys-debug.js` | Alt+Z, public debug surface, load banner |
+
+---
+
+## v0.8.11 storage/activity infra helper 지도
+
+위치:
+- `src/cat-tool-chat/sections/02-utils.js`
+- `src/cat-tool-chat/sections/03-activity.js`
+- `src/cat-tool-chat/sections/18-modal-lifecycle.js`
+
+| 함수 | 현재 위치 | 역할 |
+|---|---:|---|
+| `parseCorruptedStorageTimestamp` | `02-utils.js` | `__tms_corrupted_*_<timestamp>` 키의 timestamp suffix를 읽는다 |
+| `pruneCorruptedStorageQuarantine` | `02-utils.js` | 30일을 넘은 손상 LS 격리 키만 삭제하고, 최근/형식 불명 키는 보존한다 |
+| `copyActivityMeta` | `03-activity.js` | Activity log meta를 bounded selective copy로 복사하고 순환 객체는 문자열로 접는다 |
+| `_copyActivityMetaValue` | `03-activity.js` | `copyActivityMeta`의 내부 재귀 복사 helper. 3-depth 이후에는 요약 문자열을 쓴다 |
+
+현재 연결:
+
+```text
+showModal
+-> pruneCorruptedStorageQuarantine
+
+logActivity
+-> copyActivityMeta
+   -> _copyActivityMetaValue
+```
 
 ---
 
