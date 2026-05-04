@@ -20,6 +20,7 @@
 
 ## 참고 자료
 - API와 프롬프트 원문은 [../reference/](../reference/)에 둔다.
+- API 레퍼런스에 통합하기 전의 추출 원본은 [../reference/source-notes/](../reference/source-notes/)에 보관한다.
 
 ## 소스와 배포 파일
 - 원본 소스: `../../src/cat-tool-chat/`
