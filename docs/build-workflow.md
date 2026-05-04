@@ -6,9 +6,9 @@
 
 - `src/cat-tool-chat/manifest.json`
   - 빌드에 포함할 소스 조각과 순서를 정의한다.
-- `src/cat-tool-chat/sections/*.js`
+- `src/cat-tool-chat/sections/*.js`, `src/cat-tool-chat/sections/*/*.js`
   - 사람이 수정하는 원본 섹션 파일이다.
-  - 현재는 `§1~§21` ToC 기준의 1차 무손실 분리 상태다.
+  - 현재는 `§1~§21` ToC 기준 1차 분리와 `§16`, `§17`, `§20` 큰 섹션의 2차 물리 분리 상태다.
 - `cat-tool-chat.user.js`
   - Tampermonkey가 설치/업데이트하는 배포 파일이다.
   - `npm run build`로 manifest 순서의 소스 조각을 합쳐 생성한다.
@@ -50,4 +50,4 @@ npm run verify
 
 ## 다음 단계
 
-다음 리팩터링에서는 큰 ToC 섹션을 기능 단위 파일로 더 나누면 된다. 그 전까지는 기존 Tampermonkey 업데이트 경로를 그대로 유지한다.
+다음 리팩터링에서는 큰 함수 내부를 실제 기능 함수로 추출하면 된다. 그 전까지는 기존 Tampermonkey 업데이트 경로를 그대로 유지한다.

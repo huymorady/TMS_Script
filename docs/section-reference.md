@@ -1,6 +1,6 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.0)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.1)
 
-대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
+대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 이슈는 [known-issues.md](known-issues.md).
 
 각 섹션 항목 형식:
@@ -362,6 +362,11 @@ run = {
 
 **목적.** 모달 HTML 템플릿 + CSS. 4 메인 탭(채팅/배치/검토/로그). 탭 전환 인프라.
 
+**원본 파일.**
+- `sections/16-modal/01-template.js`
+- `sections/16-modal/02-styles.js`
+- `sections/16-modal/03-selects.js`
+
 **주요 entry point.**
 - `createModal()` (factory)
 - `modalEl` (cached)
@@ -377,6 +382,15 @@ run = {
 ## §17 이벤트 핸들러 (L5394–8066)
 
 **목적.** `attachHandlers(el)`로 모달 모든 버튼/입력/탭 리스너 등록.
+
+**원본 파일.**
+- `sections/17-handlers/01-attach-handlers.js`
+- `sections/17-handlers/02-review-controls.js`
+- `sections/17-handlers/03-modal-interaction.js`
+- `sections/17-handlers/04-batch-render.js`
+- `sections/17-handlers/05-review-history.js`
+- `sections/17-handlers/06-final-edit-and-review-apply.js`
+- `sections/17-handlers/07-batch-actions.js`
 
 **주요 entry point (대표).**
 - 채팅: `onSend`, `onResetSession`, `onAdoptTranslation`, `onChatMessageAction`
@@ -430,6 +444,14 @@ run = {
 
 **목적.** 3-탭 overlay: 시스템 프롬프트 / 카테고리 가이드라인 / 워크스페이스(세션·run·override·IDB·activity·danger zone).
 
+**원본 파일.**
+- `sections/20-settings/01-shell-and-tabs.js`
+- `sections/20-settings/02-phase-prompts.js`
+- `sections/20-settings/03-category-guidelines.js`
+- `sections/20-settings/04-system-prompts.js`
+- `sections/20-settings/05-workspace.js`
+- `sections/20-settings/06-export-import.js`
+
 **주요 entry point.**
 - `showSettingsPanel()` (overlay 생성 + handler attach)
 - `refreshSystemPrompts()`, `refreshPhasePromptSlots()`, `refreshCategoryGuidelines()`, `refreshWorkspaceUi()`
@@ -451,7 +473,7 @@ run = {
 **목적.** Alt+Z 토글, `window.tmsWorkflow` 안정 API, `window.tmsActivity`/`tmsLog` 디버그 surface (opt-in).
 
 **주요 entry point.**
-- 글로벌 keydown 리스너 — Alt+Z (`key === 'z'|'Z'|'Ω'`)
+- 글로벌 keydown 리스너 — Alt+Z (`code === 'KeyZ'`)
 - `window.tmsWorkflow.open() / close() / version` — 항상 노출
 - 디버그 surface 게이트 (`tms_workflow_debug_surface === 'on'`)에서만 노출:
   - `window.tmsWorkflow.getCurrentStringId()` 등

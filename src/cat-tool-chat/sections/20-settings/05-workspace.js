@@ -1,0 +1,563 @@
+        function refreshSessionStats() {
+            const ws = getWorkspaceStats();
+            const sStats = getSessionStats(); // 가장 오래된 세션 정보용
+            const statBody = $('.tw-stat-body', overlay);
+            // LS quota 추정 (브라우저별 5~10MB. 5MB 기준 게이지 표시)
+            const lsQuotaBytes = 5 * 1024 * 1024;
+            const pct = Math.min(100, Math.round((ws.lsBytes / lsQuotaBytes) * 100));
+            const overrideCell = ws.orphanOverrideEntryCount > 0
+                ? `${ws.overrideCount}개 <span class="tw-ws-warn-badge" title="${ws.orphanOverrideRunCount}개 run의 ${ws.orphanOverrideEntryCount}개 override가 고아">⚠ orphan ${ws.orphanOverrideEntryCount}</span>`
+                : `${ws.overrideCount}개`;
+            statBody.innerHTML = `
+                <div class="tw-stat-row"><span class="tw-stat-label">💬 채팅 세션</span><span class="tw-stat-value">${ws.sessionCount}개</span></div>
+                <div class="tw-stat-row"><span class="tw-stat-label">📝 시스템 프롬프트</span><span class="tw-stat-value">${ws.promptCount}개</span></div>
+                <div class="tw-stat-row"><span class="tw-stat-label">🧪 Batch Run</span><span class="tw-stat-value">${ws.runCount}개</span></div>
+                <div class="tw-stat-row"><span class="tw-stat-label">✂ Override</span><span class="tw-stat-value">${overrideCell}</span></div>
+                <div class="tw-stat-row"><span class="tw-stat-label">가장 오래된 세션</span><span class="tw-stat-value">${sStats.oldestDays}일 전</span></div>
+                <div class="tw-stat-row"><span class="tw-stat-label">로컬스토리지 사용량</span><span class="tw-stat-value">${ws.lsKb} KB <span style="color:#666">(~${pct}% / 5MB)</span></span></div>
+                <div class="tw-ws-quota-bar"><div class="tw-ws-quota-bar-fill" style="width:${pct}%"></div></div>
+            `;
+        }
+
+        // v0.7.9: Batch Run 표 렌더
+        function refreshRunsTable() {
+            const body = $('.tw-ws-runs-body', overlay);
+            if (!body) return;
+            const runs = (() => { try { return loadBatchRuns(); } catch { return {}; } })();
+            const overrides = (() => { try { return loadReviewOverrides(); } catch { return {}; } })();
+            const activeId = getActiveBatchRunId();
+            const ids = Object.keys(runs).sort((a, b) => {
+                const ta = String(runs[a]?.updatedAt || runs[a]?.createdAt || '');
+                const tb = String(runs[b]?.updatedAt || runs[b]?.createdAt || '');
+                return tb.localeCompare(ta);
+            });
+            if (!ids.length) {
+                body.innerHTML = `<div class="tw-ws-empty">배치 run이 없습니다.</div>`;
+                return;
+            }
+            const rows = ids.map(id => {
+                const r = runs[id] || {};
+                const isActive = id === activeId;
+                const created = String(r.createdAt || '').slice(0, 19).replace('T', ' ');
+                const status = escapeHtml(String(r.status || '?'));
+                const segCount = Array.isArray(r.segments) ? r.segments.length : (r.phase45?.parsed?.length || r.phase3?.parsed?.length || 0);
+                const ovCount = overrides[id] ? Object.keys(overrides[id]).length : 0;
+                const sessCount = (() => { try { return findSessionsForRun(id).length; } catch { return 0; } })();
+                const sizeKb = (() => {
+                    try { return (new Blob([JSON.stringify(r)]).size / 1024).toFixed(1); } catch { return '?'; }
+                })();
+                const labelHtml = r.label ? `<div style="color:#aaa;font-size:11px">${escapeHtml(String(r.label))}</div>` : '';
+                return `
+                <tr class="${isActive ? 'tw-ws-row-active' : ''}" data-run-id="${escapeHtml(id)}">
+                    <td><div style="font-family:monospace;font-size:11px">${escapeHtml(id)}</div>${labelHtml}</td>
+                    <td>${escapeHtml(created)}</td>
+                    <td>${status}</td>
+                    <td style="text-align:right">${segCount}</td>
+                    <td style="text-align:right">${ovCount}</td>
+                    <td style="text-align:right">${sizeKb} KB</td>
+                    <td>
+                        <div class="tw-ws-actions">
+                            ${isActive ? '<button type="button" class="tw-btn tw-btn-ghost tw-btn-ws-run-activate is-active" data-run-id="' + escapeHtml(id) + '" disabled title="이미 활성 run">✓ 활성</button>' : '<button type="button" class="tw-btn tw-btn-ghost tw-btn-ws-run-activate" data-run-id="' + escapeHtml(id) + '">🔁 활성</button>'}
+                            <button type="button" class="tw-btn tw-btn-ghost tw-btn-ws-run-sessions" data-run-id="${escapeHtml(id)}" data-session-count="${sessCount}" title="이 run으로 만든 채팅 세션 보기" ${sessCount === 0 ? 'disabled' : ''}>💬 ${sessCount}</button>
+                            <button type="button" class="tw-btn tw-btn-ghost tw-btn-ws-run-export" data-run-id="${escapeHtml(id)}" title="이 run 1개만 export">📤</button>
+                            <button type="button" class="tw-btn tw-btn-danger tw-btn-ws-run-delete" data-run-id="${escapeHtml(id)}">🗑</button>
+                        </div>
+                    </td>
+                </tr>`;
+            }).join('');
+            body.innerHTML = `
+            <table class="tw-ws-table">
+                <thead><tr>
+                    <th>Run ID</th><th>생성</th><th>상태</th><th style="text-align:right">행</th>
+                    <th style="text-align:right">override</th><th style="text-align:right">크기</th><th>액션</th>
+                </tr></thead>
+                <tbody>${rows}</tbody>
+            </table>`;
+        }
+
+        // v0.7.9: Override 표 렌더 (run별)
+        function refreshOverridesTable() {
+            const body = $('.tw-ws-overrides-body', overlay);
+            if (!body) return;
+            const overrides = (() => { try { return loadReviewOverrides(); } catch { return {}; } })();
+            const runs = (() => { try { return loadBatchRuns(); } catch { return {}; } })();
+            const ids = Object.keys(overrides);
+            if (!ids.length) {
+                body.innerHTML = `<div class="tw-ws-empty">override가 없습니다.</div>`;
+                return;
+            }
+            const rows = ids.sort().map(id => {
+                const bucket = overrides[id] || {};
+                const n = Object.keys(bucket).length;
+                const orphan = !runs[id];
+                return `
+                <tr class="${orphan ? 'tw-ws-row-orphan' : ''}" data-run-id="${escapeHtml(id)}">
+                    <td><div style="font-family:monospace;font-size:11px">${escapeHtml(id)}</div></td>
+                    <td style="text-align:right">${n}개</td>
+                    <td>${orphan ? '<span class="tw-ws-warn-badge">고아 (run 없음)</span>' : '<span style="color:#4ade80;font-size:11px">✓ run 존재</span>'}</td>
+                    <td>
+                        <div class="tw-ws-actions">
+                            <button type="button" class="tw-btn tw-btn-danger tw-btn-ws-override-clear" data-run-id="${escapeHtml(id)}" title="이 run의 override 전부 삭제">🗑 비우기</button>
+                        </div>
+                    </td>
+                </tr>`;
+            }).join('');
+            body.innerHTML = `
+            <table class="tw-ws-table">
+                <thead><tr><th>Run ID</th><th style="text-align:right">개수</th><th>상태</th><th>액션</th></tr></thead>
+                <tbody>${rows}</tbody>
+            </table>`;
+        }
+
+        // v0.7.9: IDB 자동 백업 슬롯 표 렌더
+        async function refreshSlotsTable() {
+            const body = $('.tw-ws-slots-body', overlay);
+            if (!body) return;
+            body.innerHTML = `<div class="tw-ws-empty">로딩 중…</div>`;
+            let all = [];
+            try { all = await readAllBackupSlots(); } catch (e) {
+                body.innerHTML = `<div class="tw-ws-empty">IDB 접근 실패: ${escapeHtml(String(e?.message || e))}</div>`;
+                return;
+            }
+            if (!all.length) {
+                body.innerHTML = `<div class="tw-ws-empty">자동 백업 슬롯이 비어 있습니다.</div>`;
+                return;
+            }
+            all.sort((a, b) => (a.slot ?? 0) - (b.slot ?? 0));
+            const rows = all.map(snap => {
+                const slot = snap.slot ?? '?';
+                const savedAt = String(snap.savedAt || '').slice(0, 19).replace('T', ' ');
+                const trigger = escapeHtml(String(snap.trigger || '?'));
+                const sCount = snap.sessions ? Object.keys(snap.sessions).length : 0;
+                const oCount = snap.overrides ? Object.values(snap.overrides).reduce((s, b) => s + Object.keys(b || {}).length, 0) : 0;
+                const rCount = snap.runs ? Object.keys(snap.runs).length : 0;
+                const sizeKb = (() => {
+                    try { return (new Blob([JSON.stringify(snap)]).size / 1024).toFixed(1); } catch { return '?'; }
+                })();
+                return `
+                <tr data-slot="${slot}">
+                    <td>#${slot}</td>
+                    <td>${escapeHtml(savedAt) || '-'}</td>
+                    <td>${trigger}</td>
+                    <td style="text-align:right">${sCount} / ${rCount} / ${oCount}</td>
+                    <td style="text-align:right">${sizeKb} KB</td>
+                    <td>
+                        <div class="tw-ws-actions">
+                            <button type="button" class="tw-btn tw-btn-ghost tw-btn-ws-slot-download" data-slot="${slot}" title="JSON 다운로드">📤</button>
+                            <button type="button" class="tw-btn tw-btn-danger tw-btn-ws-slot-restore" data-slot="${slot}" title="이 슬롯으로 LS 통째 덮어쓰기">♻ 복원</button>
+                            <button type="button" class="tw-btn tw-btn-danger tw-btn-ws-slot-restore-partial" data-slot="${slot}" title="복원 항목 선택 후 부분 복원">♻ 선택</button>
+                        </div>
+                    </td>
+                </tr>`;
+            }).join('');
+            body.innerHTML = `
+            <table class="tw-ws-table">
+                <thead><tr>
+                    <th>Slot</th><th>저장 시각</th><th>Trigger</th>
+                    <th style="text-align:right">세션 / run / override</th>
+                    <th style="text-align:right">크기</th><th>액션</th>
+                </tr></thead>
+                <tbody>${rows}</tbody>
+            </table>`;
+        }
+
+        // v0.7.9: 워크스페이스 모든 패널 일괄 갱신
+        function refreshWorkspaceUi() {
+            try { refreshSessionStats(); } catch (e) { dwarn('stats refresh 실패', e); }
+            try { refreshRunsTable(); } catch (e) { dwarn('runs refresh 실패', e); }
+            try { refreshOverridesTable(); } catch (e) { dwarn('overrides refresh 실패', e); }
+            refreshSlotsTable().catch(e => dwarn('slots refresh 실패', e));
+        }
+
+        // v0.7.9: Batch Run 섹션 이벤트 위임
+        const runsSection = $('.tw-ws-runs-section', overlay);
+        if (runsSection) {
+            runsSection.addEventListener('click', async (e) => {
+                const refresh = e.target.closest('.tw-btn-ws-runs-refresh');
+                if (refresh) { refreshRunsTable(); refreshSessionStats(); return; }
+                const prune = e.target.closest('.tw-btn-ws-runs-prune');
+                if (prune) {
+                    const dry = pruneOldRuns({ keepRecent: 10, maxAgeDays: 30, dryRun: true });
+                    if (!dry.candidates.length) {
+                        toast('정리 대상 run이 없습니다 (정책: 최근 10개 유지 / 30일 초과 / 활성·실행중 보호).', 'info');
+                        return;
+                    }
+                    const sample = dry.candidates.slice(0, 5).map(c => `• ${c.id} (${c.status}, ${c.ageDays}일)`).join('\n');
+                    const more = dry.candidates.length > 5 ? `\n…외 ${dry.candidates.length - 5}개` : '';
+                    const ok = await twConfirm({
+                        title: '오래된 run 정리',
+                        message: `정책: 최근 10개 유지 / 30일 초과 / 활성·실행중 run 보호\n\n` +
+                            `정리 대상 ${dry.candidates.length}개:\n${sample}${more}\n\n` +
+                            `짝 override + 세션의 importedFromRunId도 함께 정리됩니다.\n계속하시겠습니까?`,
+                        danger: true,
+                    });
+                    if (!ok) return;
+                    const r = pruneOldRuns({ keepRecent: 10, maxAgeDays: 30, dryRun: false });
+                    logActivity('prune', `오래된 run 정리`, { runs: r.removed, overrideRuns: r.removedOverrideRuns, nullifiedSessions: r.nullifiedSessions });
+                    toast(`정리 완료: run ${r.removed} / override run ${r.removedOverrideRuns} / 세션 nullify ${r.nullifiedSessions}`, 'success');
+                    refreshWorkspaceUi();
+                    return;
+                }
+                const act = e.target.closest('.tw-btn-ws-run-activate');
+                if (act) {
+                    const rid = act.getAttribute('data-run-id');
+                    setActiveBatchRunId(rid);
+                    syncBatchRunFromLs();
+                    logActivity('config', `활성 run 변경`, { runId: rid });
+                    toast(`run ${rid} 활성화`, 'success');
+                    refreshRunsTable();
+                    return;
+                }
+                const exp = e.target.closest('.tw-btn-ws-run-export');
+                if (exp) {
+                    const rid = exp.getAttribute('data-run-id');
+                    const runs = loadBatchRuns();
+                    const overrides = loadReviewOverrides();
+                    const single = {
+                        version: 3,
+                        exported: new Date().toISOString(),
+                        schemaVersion: CURRENT_SCHEMA_VERSION,
+                        batchRuns: { [rid]: _stripRunForBackup(runs[rid] || {}) },
+                        overrides: overrides[rid] ? { [rid]: overrides[rid] } : {},
+                    };
+                    downloadJson(JSON.stringify(single, null, 2), `tms_run_${rid}_${new Date().toISOString().slice(0,10)}.json`);
+                    toast(`run ${rid} export 완료`, 'success');
+                    return;
+                }
+                const del = e.target.closest('.tw-btn-ws-run-delete');
+                if (del) {
+                    const rid = del.getAttribute('data-run-id');
+                    await onDeleteRun(rid);
+                    logActivity('prune', `run 삭제`, { runId: rid });
+                    refreshWorkspaceUi();
+                    return;
+                }
+            });
+        }
+
+        // v0.7.9: Override 섹션 이벤트 위임
+        const overridesSection = $('.tw-ws-overrides-section', overlay);
+        if (overridesSection) {
+            overridesSection.addEventListener('click', async (e) => {
+                const prune = e.target.closest('.tw-btn-ws-overrides-prune');
+                if (prune) {
+                    const ws = getWorkspaceStats();
+                    if (ws.orphanOverrideRunCount === 0) {
+                        toast('고아 override가 없습니다.', 'info');
+                        return;
+                    }
+                    const ok = await twConfirm({
+                        title: '고아 override 정리',
+                        message: `run이 없는 override를 정리합니다.\n\nrun ${ws.orphanOverrideRunCount}개 / override ${ws.orphanOverrideEntryCount}개\n\n계속하시겠습니까?`,
+                        danger: true,
+                    });
+                    if (!ok) return;
+                    const r = pruneOrphanOverrides();
+                    logActivity('prune', `고아 override 정리`, { runs: r.removedRuns, entries: r.removedEntries });
+                    toast(`정리 완료: run ${r.removedRuns}개 / override ${r.removedEntries}개`, 'success');
+                    refreshOverridesTable();
+                    refreshSessionStats();
+                    return;
+                }
+                const clr = e.target.closest('.tw-btn-ws-override-clear');
+                if (clr) {
+                    const rid = clr.getAttribute('data-run-id');
+                    const ok = await twConfirm({
+                        title: 'override 비우기',
+                        message: `run ${rid} 의 override를 모두 삭제합니다.\n\n계속하시겠습니까?`,
+                        danger: true,
+                    });
+                    if (!ok) return;
+                    const n = clearOverridesForRun(rid);
+                    logActivity('prune', `override 비우기`, { runId: rid, count: n });
+                    toast(`override ${n}개 삭제됨`, 'success');
+                    refreshOverridesTable();
+                    refreshSessionStats();
+                    // review 패널 열려 있으면 갱신
+                    if (typeof renderReviewTable === 'function' && currentMainTab === 'review') {
+                        try { renderReviewTable(); } catch {}
+                    }
+                    return;
+                }
+            });
+        }
+
+        // v0.7.9: IDB 슬롯 섹션 이벤트 위임
+        const slotsSection = $('.tw-ws-slots-section', overlay);
+        if (slotsSection) {
+            slotsSection.addEventListener('click', async (e) => {
+                const refresh = e.target.closest('.tw-btn-ws-slots-refresh');
+                if (refresh) { refreshSlotsTable(); return; }
+                const snap = e.target.closest('.tw-btn-ws-slots-snapshot');
+                if (snap) {
+                    triggerBackupAsync('manual');
+                    toast('IDB 백업을 시작했습니다 (백그라운드).', 'info');
+                    setTimeout(() => refreshSlotsTable(), 400);
+                    return;
+                }
+                const dl = e.target.closest('.tw-btn-ws-slot-download');
+                if (dl) {
+                    const slot = Number(dl.getAttribute('data-slot'));
+                    try {
+                        const all = await readAllBackupSlots();
+                        const s = all.find(x => x && x.slot === slot);
+                        if (!s) { toast(`slot ${slot} 비어 있음`, 'warn'); return; }
+                        downloadJson(JSON.stringify(s, null, 2), `tms_idb_slot${slot}_${(s.savedAt || '').slice(0,10)}.json`);
+                        toast(`slot ${slot} 다운로드`, 'success');
+                    } catch (err) { toast(`다운로드 실패: ${err.message}`, 'error'); }
+                    return;
+                }
+                const rs = e.target.closest('.tw-btn-ws-slot-restore');
+                if (rs && !e.target.closest('.tw-btn-ws-slot-restore-partial')) {
+                    const slot = Number(rs.getAttribute('data-slot'));
+                    const ok = await twConfirm({
+                        title: 'IDB 슬롯 복원',
+                        message: `slot ${slot} 의 스냅샷으로 LS의 sessions / overrides / batchRuns 를 통째 덮어씁니다.\n\n현재 데이터는 사라집니다 (복원 직전 IDB에 자동 1회 백업 후 진행).\n\n계속하시겠습니까?`,
+                        danger: true,
+                    });
+                    if (!ok) return;
+                    try {
+                        // v0.7.30 (#D4-P1-5): triggerBackupAsync + 200ms sleep 대신 createBackupNow await —
+                        //   실제로 모듄 backup이 끝난 뒤에만 복원을 진행해서 safety net이 실제로 동작하게 만든다.
+                        // v0.7.35 (#D9-P1-7): pre-restore backup 실패는 조용히 삼키지 않고 사용자 confirm으로 승격.
+                        try {
+                            await createBackupNow('pre-restore');
+                        } catch (be) {
+                            dwarn('pre-restore backup 실패', be);
+                            const proceed = await twConfirm({
+                                title: 'pre-restore 백업 실패',
+                                message: `복원 직전 자동 백업을 만들지 못했습니다 (${be.message || be}).\n\nsafety net 없이 그대로 복원을 진행하면 현재 데이터는 되돌릴 수 없습니다.\n\n그래도 계속하시겠습니까?`,
+                                danger: true,
+                            });
+                            if (!proceed) { toast('복원 취소됨 (pre-restore 백업 실패)', 'warn'); return; }
+                        }
+                        const r = await restoreFromBackupSlot(slot, 'overwrite');
+                        logActivity('restore', `IDB 슬롯 복원`, { slot, sessions: r.sessions, runs: r.runs, overrides: r.overrides });
+                        toast(`복원 완료: 세션 ${r.sessions} / run ${r.runs} / override ${r.overrides}`, 'success');
+                        refreshWorkspaceUi();
+                        // 활성 run 메모리 동기화
+                        try { syncBatchRunFromLs(); renderBatchRun(); } catch {}
+                    } catch (err) { toast(`복원 실패: ${err.message}`, 'error'); }
+                    return;
+                }
+                // v0.7.24 (#C3-P1-14): 부분 복원 — 범위 선택 다이얼로그 후 제한된 scope만 덮어씀.
+                const rsp = e.target.closest('.tw-btn-ws-slot-restore-partial');
+                if (rsp) {
+                    const slot = Number(rsp.getAttribute('data-slot'));
+                    let counts = null;
+                    try {
+                        const all = await readAllBackupSlots();
+                        const s = all.find(x => x && x.slot === slot);
+                        if (!s) { toast(`slot ${slot} 비어 있음`, 'warn'); return; }
+                        counts = {
+                            sessions: Object.keys(s.sessions || {}).length,
+                            runs: Object.keys(s.runs || {}).length,
+                            overrides: Object.values(s.overrides || {}).reduce((acc, b) => acc + Object.keys(b || {}).length, 0),
+                        };
+                    } catch (_) { /* counts 없이도 다이얼로그는 열 수 있음 */ }
+                    const scope = await twChooseRestoreScope({ slot, counts });
+                    if (!scope) return;
+                    try {
+                        // v0.7.30 (#D4-P1-5): 부분 복원도 동일하게 사전 백업 await.
+                        // v0.7.35 (#D9-P1-7): 부분 복원도 pre-restore backup 실패를 사용자 confirm으로 승격.
+                        try {
+                            await createBackupNow('pre-restore');
+                        } catch (be) {
+                            dwarn('pre-restore backup 실패', be);
+                            const proceed = await twConfirm({
+                                title: 'pre-restore 백업 실패',
+                                message: `부분 복원 직전 자동 백업을 만들지 못했습니다 (${be.message || be}).\n\nsafety net 없이 계속하시겠습니다?`,
+                                danger: true,
+                            });
+                            if (!proceed) { toast('부분 복원 취소됨 (pre-restore 백업 실패)', 'warn'); return; }
+                        }
+                        const r = await restoreFromBackupSlot(slot, 'overwrite', scope);
+                        const picked = [scope.sessions && '세션', scope.runs && 'run', scope.overrides && 'override'].filter(Boolean).join(' / ');
+                        logActivity('restore', `IDB 슬롯 부분 복원`, { slot, picked, sessions: r.sessions, runs: r.runs, overrides: r.overrides });
+                        toast(`부분 복원 완료(${picked}): 세션 ${r.sessions} / run ${r.runs} / override ${r.overrides}`, 'success');
+                        refreshWorkspaceUi();
+                        try { syncBatchRunFromLs(); renderBatchRun(); } catch {}
+                    } catch (err) { toast(`부분 복원 실패: ${err.message}`, 'error'); }
+                    return;
+                }
+            });
+        }
+
+        // v0.7.11: Activity / 감사 로그 섹션 + 콘솔 로그 레벨 토글
+        const activitySection = $('.tw-ws-activity-section', overlay);
+        function refreshLogLevelButtons() {
+            if (!activitySection) return;
+            const cur = (() => {
+                try {
+                    const stored = localStorage.getItem('tms_workflow_log_level');
+                    return (stored && LOG_LEVEL_RANK[stored] != null) ? stored : 'warn';
+                } catch { return 'warn'; }
+            })();
+            activitySection.querySelectorAll('.tw-btn-ws-log-level').forEach(b => {
+                b.classList.toggle('is-active', b.getAttribute('data-level') === cur);
+            });
+        }
+        function refreshActivityTable() {
+            const body = activitySection && $('.tw-ws-activity-body', activitySection);
+            if (!body) return;
+            const log = getActivityLog();
+            if (!log.length) {
+                body.innerHTML = `<div class="tw-ws-empty">감사 로그가 비어 있습니다.</div>`;
+                return;
+            }
+            body.innerHTML = log.map(e => {
+                const ts = new Date(e.t || 0);
+                const tstr = isFinite(ts.getTime()) ? `${String(ts.getMonth()+1).padStart(2,'0')}-${String(ts.getDate()).padStart(2,'0')} ${String(ts.getHours()).padStart(2,'0')}:${String(ts.getMinutes()).padStart(2,'0')}:${String(ts.getSeconds()).padStart(2,'0')}` : '?';
+                const cat = String(e.cat || 'misc');
+                const meta = e.meta != null ? (typeof e.meta === 'string' ? e.meta : (() => { try { return JSON.stringify(e.meta); } catch { return ''; } })()) : '';
+                return `<div class="tw-ws-activity-row">
+                    <span class="ts">${escapeHtml(tstr)}</span>
+                    <span class="cat cat-${escapeHtml(cat)}">${escapeHtml(cat)}</span>
+                    <span class="msg">${escapeHtml(String(e.msg || ''))}${meta ? `<span class="meta">${escapeHtml(meta)}</span>` : ''}</span>
+                </div>`;
+            }).join('');
+        }
+        if (activitySection) {
+            activitySection.addEventListener('click', async (e) => {
+                const lv = e.target.closest('.tw-btn-ws-log-level');
+                if (lv) {
+                    const level = lv.getAttribute('data-level');
+                    if (level && LOG_LEVEL_RANK[level] != null) {
+                        try { localStorage.setItem('tms_workflow_log_level', level); } catch {}
+                        LOG_RANK = LOG_LEVEL_RANK[level];
+                        refreshLogLevelButtons();
+                        toast(`콘솔 로그 레벨 → ${level}`, 'info');
+                        logActivity('config', `로그 레벨 변경 → ${level}`);
+                        refreshActivityTable();
+                    }
+                    return;
+                }
+                if (e.target.closest('.tw-btn-ws-activity-refresh')) { refreshActivityTable(); return; }
+                if (e.target.closest('.tw-btn-ws-activity-clear')) {
+                    const ok = await twConfirm({
+                        title: '감사 로그 비우기',
+                        message: `메모리·LS 의 activity 로그를 모두 지웁니다.\n\n계속하시겠습니까?`,
+                        danger: true,
+                    });
+                    if (!ok) return;
+                    clearActivityLog();
+                    refreshActivityTable();
+                    toast('감사 로그를 비웠습니다.', 'success');
+                    return;
+                }
+            });
+        }
+
+        // v0.7.11: Run 행 → 채팅 세션 역방향 점프 popover
+        function closeRunSessionsPopover() {
+            const ex = document.querySelector('.tw-ws-run-sessions-popover');
+            if (ex) ex.remove();
+        }
+        function openRunSessionsPopover(anchor, runId) {
+            closeRunSessionsPopover();
+            const sessions = findSessionsForRun(runId);
+            const pop = document.createElement('div');
+            pop.className = 'tw-ws-run-sessions-popover';
+            const headHtml = `<div class="head"><span>💬 run ${escapeHtml(runId)} → 세션 (${sessions.length})</span><button type="button" class="tw-btn tw-btn-ghost tw-ws-run-sessions-close" style="font-size:11px;padding:2px 8px">닫기</button></div>`;
+            const rowsHtml = sessions.length
+                ? sessions.map(s => {
+                    const ts = s.updated ? new Date(s.updated).toISOString().slice(0,16).replace('T',' ') : '';
+                    return `<a href="#" class="session-row" data-session-id="${escapeHtml(s.stringId)}">
+                        <div><span class="sid">${escapeHtml(s.stringId)}</span> <span style="color:#888;font-size:11px">· ${s.msgCount}msg · ${escapeHtml(ts)}</span></div>
+                        ${s.lastMsgPreview ? `<div class="preview">${escapeHtml(s.lastMsgPreview)}</div>` : ''}
+                    </a>`;
+                }).join('')
+                : `<div class="tw-ws-empty">관련 세션이 없습니다.</div>`;
+            pop.innerHTML = headHtml + rowsHtml;
+            const rect = anchor.getBoundingClientRect();
+            pop.style.top = `${Math.round(rect.bottom + window.scrollY + 4)}px`;
+            pop.style.left = `${Math.round(rect.left + window.scrollX)}px`;
+            document.body.appendChild(pop);
+            pop.addEventListener('click', (ev) => {
+                if (ev.target.closest('.tw-ws-run-sessions-close')) { closeRunSessionsPopover(); return; }
+                const row = ev.target.closest('.session-row');
+                if (row) {
+                    ev.preventDefault();
+                    const sid = row.getAttribute('data-session-id');
+                    closeRunSessionsPopover();
+                    try {
+                        // 모달 닫기 (워크스페이스 탭 → 채팅 패널 보이게)
+                        // v0.7.20 (#A3): selector 오류 fix — 실제 클래스는 .tw-btn-settings-close.
+                        //   v0.7.11에서 popover 점프 도입 시 typo로 모달이 안 닫혀서
+                        //   채팅 탭 점프가 처음부터 시각적으로 작동 안 했음.
+                        const closeBtn = $('.tw-btn-settings-close', overlay);
+                        if (closeBtn) closeBtn.click();
+                        if (typeof setMainTab === 'function') setMainTab('chat');
+                        try { currentStringId = sid; } catch {}
+                        try { if (typeof loadSegmentInfo === 'function') loadSegmentInfo(sid); } catch (e) { dwarn('loadSegmentInfo 실패', e); }
+                        try { if (typeof renderChatHistory === 'function') renderChatHistory(); } catch (e) { dwarn('renderChatHistory 실패', e); }
+                        logActivity('config', `\uc138\uc158 \uc810\ud504`, { runId, sessionId: sid });
+                    } catch (err) { dwarn('\uc138\uc158 \uc810\ud504 \uc2e4\ud328', err); }
+                }
+            });
+            // 외부 클릭으로 닫기
+            setTimeout(() => {
+                document.addEventListener('click', function offClick(ev) {
+                    if (!pop.contains(ev.target) && !ev.target.closest('.tw-btn-ws-run-sessions')) {
+                        closeRunSessionsPopover();
+                        document.removeEventListener('click', offClick, true);
+                    }
+                }, true);
+            }, 0);
+        }
+        // runs 섹션에 sessions 버튼 클릭 위임 (capture)
+        const _runsForSessions = $('.tw-ws-runs-section', overlay);
+        if (_runsForSessions) {
+            _runsForSessions.addEventListener('click', (e) => {
+                const btn = e.target.closest('.tw-btn-ws-run-sessions');
+                if (!btn || btn.disabled) return;
+                e.stopPropagation();
+                const rid = btn.getAttribute('data-run-id');
+                openRunSessionsPopover(btn, rid);
+            });
+        }
+
+        // v0.7.11: 위험 영역 (Factory Reset)
+        const dangerSection = $('.tw-ws-danger-section', overlay);
+        if (dangerSection) {
+            dangerSection.addEventListener('click', async (e) => {
+                const isFull = !!e.target.closest('.tw-btn-ws-danger-reset-full');
+                const isWs = !isFull && !!e.target.closest('.tw-btn-ws-danger-reset');
+                if (!isFull && !isWs) return;
+                const label = isFull ? '전체 초기화 (프롬프트 포함)' : '워크스페이스 초기화';
+                const ok = await twConfirm({
+                    title: `🚨 ${label}`,
+                    message: `워크스페이스 LS 키${isFull ? ' + 시스템 프롬프트' : ''} 를 모두 삭제합니다.\n\n` +
+                        `직전에 IDB 슬롯에 자동 1회 백업되며, 이후 IDB 슬롯의 [♻ 복원] 으로 되돌릴 수 있습니다.\n\n` +
+                        `정말 진행하시겠습니까?`,
+                    danger: true,
+                });
+                if (!ok) return;
+                try {
+                    await preActionBackup(label);
+                    const r = factoryResetWorkspace({ includePrompts: isFull });
+                    logActivity('reset', `${label} 완료`, { keys: r.clearedKeys.length, includePrompts: r.promptsCleared });
+                    toast(`초기화 완료: ${r.clearedKeys.length} 개 LS 키 삭제`, 'success');
+                    refreshWorkspaceUi();
+                    // 메모리 동기화
+                    try { syncBatchRunFromLs(); } catch {}
+                    try { if (typeof renderBatchRun === 'function') renderBatchRun(); } catch {}
+                } catch (err) {
+                    logActivity('error', `${label} 실패`, { msg: String(err && err.message || err) });
+                    toast(`초기화 실패: ${err.message || err}`, 'error');
+                }
+            });
+        }
+
+        $('.tw-btn-session-prune', overlay).addEventListener('click', () => {
+            const removed = pruneExpiredSessions();
+            if (removed > 0) {
+                toast(`오래된 세션 ${removed}개 삭제됨`, 'success');
+            } else {
+                toast(`${SESSION_TTL_DAYS}일 이상 된 세션이 없습니다.`, 'info');
+            }
+            refreshSessionStats();
+        });
+
+        // v0.7.10: export 체크박스 매트릭스 + 프리셋
+        const exportMatrix = $('.tw-ws-export-matrix', overlay);

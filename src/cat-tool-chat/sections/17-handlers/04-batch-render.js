@@ -1,0 +1,572 @@
+    function summarizeValidationIssues(validation) {
+        if (!validation) return [];
+        const tokens = [];
+        const c = validation.coverage;
+        if (c && !c.ok) {
+            if (c.missing?.length) tokens.push(`누락 ${c.missing.length}`);
+            if (c.extra?.length) tokens.push(`추가 ${c.extra.length}`);
+            if (c.duplicates?.length) tokens.push(`중복 ${c.duplicates.length}`);
+        }
+        // Phase 1+2 전용
+        if (validation.invalidGroups?.length) {
+            tokens.push(`그룹 스키마 ${validation.invalidGroups.length}`);
+        }
+        if (validation.groupsCount === 0) tokens.push('그룹 0');
+        // Phase 3 / 4+5 공용
+        if (validation.wrongGroups?.length) tokens.push(`그룹ID 불일치 ${validation.wrongGroups.length}`);
+        if (validation.invalidTranslationType?.length) tokens.push(`번역타입 ${validation.invalidTranslationType.length}`);
+        if (validation.emptyTranslations?.length) tokens.push(`빈 번역 ${validation.emptyTranslations.length}`);
+        if (validation.missingPlaceholders?.length) tokens.push(`플레이스홀더 누락 ${validation.missingPlaceholders.length}`);
+        // v0.7.19 (#4): extra placeholder 게이트 사유도 요약에 노출
+        if (validation.extraPlaceholders?.length) tokens.push(`플레이스홀더 추가 ${validation.extraPlaceholders.length}`);
+        if (validation.hanjaLike?.length) tokens.push(`한자 잔존 ${validation.hanjaLike.length}`);
+        // v0.7.25 (#C4-P2-23): TB 누락도 요약 칩으로 노출 (warn-only — ok 제약 없음).
+        if (validation.tbMissing?.length) tokens.push(`TB 누락 ${validation.tbMissing.length}`);
+        // Phase 4+5 전용
+        if (validation.missingTField?.length) tokens.push(`t 필드 ${validation.missingTField.length}`);
+        if (validation.invalidTType?.length) tokens.push(`t 타입 ${validation.invalidTType.length}`);
+        if (validation.invalidReasons?.length) tokens.push(`reason ${validation.invalidReasons.length}`);
+        if (validation.emptyFinals?.length) tokens.push(`빈 최종 ${validation.emptyFinals.length}`);
+        return tokens;
+    }
+
+    function formatPhaseValidation(validation) {
+        if (!validation) return '대기';
+        const c = validation.coverage;
+        if (validation.ok) {
+            return c ? `OK (${c.actualCount}/${c.expectedCount})` : 'OK';
+        }
+        const issues = summarizeValidationIssues(validation);
+        const issueStr = issues.length ? ` — ${issues.join(', ')}` : '';
+        const counts = c ? ` (${c.actualCount}/${c.expectedCount})` : '';
+        return `주의 필요${counts}${issueStr}`;
+    }
+
+    // 배치 패널 카드용 요약 통계 — 순수 함수, run만 보고 집계
+    // 반환 구조:
+    //   { segments, phase3:{state,actual,expected}, phase45:{state,changed,kept,total},
+    //     warns:{charLimit,order,tb,total}, applied:{count,drifted,unknown}, lastError }
+    function buildBatchSummaryStats(run) {
+        if (!run) return null;
+        const segments = (run.segments || []).length;
+        // phase3
+        const p3v = run.phase3?.validation;
+        const p3 = { state: 'pending', actual: 0, expected: 0 };
+        if (p3v) {
+            const cov = p3v.coverage || {};
+            p3.actual = cov.actualCount || 0;
+            p3.expected = cov.expectedCount || 0;
+            p3.state = p3v.ok ? 'ok' : 'fail';
+        }
+        // phase45
+        const p45v = run.phase45?.validation;
+        const revisions = run.phase45?.parsed?.revisions || [];
+        const changed = revisions.filter(r => r.t !== null && r.t !== undefined).length;
+        const kept = revisions.length - changed;
+        const p45 = {
+            state: p45v ? (p45v.ok ? 'ok' : 'fail') : 'pending',
+            changed, kept, total: revisions.length,
+        };
+        // warn-only (phase45 우선, 없으면 phase3 폴백)
+        const warnSrc = (p45v?.warnings ? p45v : (run.phase3?.validation || {})).warnings || {};
+        const warns = {
+            charLimit: (warnSrc.charLimitOver || []).length,
+            order: (warnSrc.placeholderOrderMismatch || []).length,
+            tb: (warnSrc.tbTermsMissed || []).length,
+        };
+        warns.total = warns.charLimit + warns.order + warns.tb;
+        return { segments, phase3: p3, phase45: p45, warns, lastError: run.lastError || null };
+    }
+
+    function renderBatchRun() {
+        if (!modalEl) return;
+        const run = batchRun || restoreActiveBatchRun();
+        if (run && !batchRun) batchRun = run;
+
+        const statusEl = $('.tw-batch-status', modalEl);
+        const warningEl = $('.tw-batch-warning', modalEl);
+        const segmentsEl = $('.tw-batch-segments', modalEl); // overlay body
+        const segmentsBtn = $('.tw-btn-show-segments', modalEl);
+        if (!statusEl || !warningEl || !segmentsEl) return;
+
+        if (!run) {
+            statusEl.textContent = '대기 중';
+            warningEl.textContent = '';
+            segmentsEl.innerHTML = '<span class="tw-muted">현재 페이지 수집을 먼저 실행하세요.</span>';
+            if (segmentsBtn) {
+                segmentsBtn.disabled = true;
+                segmentsBtn.textContent = '📋 수집 세그먼트 보기';
+            }
+            renderBatchRunHeader(null);
+            renderBatchPhaseStepper(null);
+            renderBatchSummaryCards(null);
+            renderBatchConfigRow(null);
+            updateBatchButtons(null);
+            renderBatchTimeline(null);
+            renderLogOutput();
+            renderReviewTable();
+            return;
+        }
+
+        statusEl.textContent = BATCH_STATUS_LABELS[run.status] || run.status || '대기 중';
+
+        renderBatchRunHeader(run);
+        renderBatchPhaseStepper(run);
+        renderBatchSummaryCards(run);
+        renderBatchConfigRow(run);
+
+        warningEl.textContent = run.storageStringId
+            ? `주의: Phase 실행 결과는 storageStringId ${run.storageStringId}의 번역 칸에 저장됩니다. 테스트 후 수동 정리가 필요해요.`
+            : '';
+
+        const segCount = run.segments?.length || 0;
+        if (segmentsBtn) {
+            segmentsBtn.disabled = segCount === 0;
+            segmentsBtn.textContent = segCount > 0
+                ? `📋 수집 세그먼트 보기 (${segCount}개)`
+                : '📋 수집 세그먼트 보기';
+        }
+        if (segCount) {
+            const preview = run.segments.map(seg => {
+                const text = String(seg.origin_string || '').replace(/\s+/g, ' ').slice(0, 200);
+                return `<div><b>#${escapeHtml(seg.id)}</b> ${escapeHtml(text)}</div>`;
+            }).join('');
+            segmentsEl.innerHTML = preview;
+        } else {
+            segmentsEl.innerHTML = '<span class="tw-muted">현재 페이지 수집을 먼저 실행하세요.</span>';
+        }
+
+        updateBatchButtons(run);
+        renderBatchTimeline(run);
+        renderLogOutput();
+        renderReviewTable();
+    }
+
+    // 사용 모델 미니 표시 (v0.7.48: 배치 활성 프롬프트 표시 제거 — Phase 슬롯 사용)
+    function renderBatchConfigRow(run) {
+        const el = $('.tw-batch-config-row', modalEl);
+        if (!el) return;
+        const model = (run && run.model) || (typeof getSelectedModel === 'function' ? getSelectedModel() : '');
+        const items = [];
+        if (model) items.push({ k: '모델', v: String(model) });
+        if (run) {
+            items.push({ k: '파일', v: `proj ${run.projectId || '?'} / file ${run.fileId || '?'} / lang ${run.languageId || '?'}` });
+            if (run.page || run.pageSize) items.push({ k: '페이지', v: `${run.page || '?'} / ${run.pageSize || '?'}` });
+        }
+        if (!items.length) { el.innerHTML = ''; return; }
+        el.innerHTML = items.map(it => `
+            <span class="tw-batch-config-item" title="${escapeHtml(it.k)}: ${escapeHtml(it.v)}">
+                <span class="tw-batch-config-key">${escapeHtml(it.k)}</span>
+                <span class="tw-batch-config-val">${escapeHtml(it.v)}</span>
+            </span>
+        `).join('');
+    }
+
+    function openSegmentsOverlay() {
+        if (!modalEl) return;
+        const overlay = $('.tw-batch-segments-overlay', modalEl);
+        if (overlay) overlay.classList.remove('tw-hidden');
+    }
+    function closeSegmentsOverlay() {
+        if (!modalEl) return;
+        const overlay = $('.tw-batch-segments-overlay', modalEl);
+        if (overlay) overlay.classList.add('tw-hidden');
+    }
+
+    // 활성 run 헤더 카드
+    function renderBatchRunHeader(run) {
+        const el = $('.tw-batch-run-header', modalEl);
+        const subtitleEl = $('.tw-batch-meta', modalEl);
+        if (!el) return;
+        if (!run) {
+            el.classList.add('tw-hidden');
+            el.innerHTML = '';
+            if (subtitleEl) subtitleEl.classList.remove('tw-hidden');
+            return;
+        }
+        el.classList.remove('tw-hidden');
+        if (subtitleEl) subtitleEl.classList.add('tw-hidden'); // run 있으면 안내 문구 숨김
+        const runIdShort = String(run.runId || '').slice(-12) || '?';
+        const stamp = run.updatedAt ? String(run.updatedAt).slice(0, 19).replace('T', ' ') : '';
+        const overrides = (function () {
+            try {
+                const all = loadReviewOverrides();
+                return Object.keys(all[run.runId] || {}).length;
+            } catch (_) { return 0; }
+        })();
+        // v0.7.16 (#4): 현재 URL의 page와 run.page가 다르면 경고 배지.
+        // batchRunMatchesCurrentUrl이 page를 의도적으로 무시하므로 사용자에게 명시.
+        let pageBadge = '';
+        try {
+            const cur = getUrlParams();
+            const curPage = String(cur.page || '');
+            const runPage = String(run.page || '');
+            if (runPage && curPage && runPage !== curPage) {
+                pageBadge = `<span class="tw-run-page-mismatch" title="이 run은 page=${escapeHtml(runPage)}에서 수집됨. 현재 URL은 page=${escapeHtml(curPage)}. 같은 file/lang이라 활성 run으로 유지되지만, 적용 대상 세그먼트가 다를 수 있습니다.">⚠ run page=${escapeHtml(runPage)} · 현재 page=${escapeHtml(curPage)}</span>`;
+            }
+        } catch (_) { /* URL parse 실패 — 배지 생략 */ }
+        // v0.7.18 (#2): 백업에서 복원된 run은 segments가 없어 Phase 재실행 불가.
+        //   사용자에게 "결과 보관용" 임을 시각적으로 명시.
+        let restoredBadge = '';
+        if (run.restoredFromBackup) {
+            const ra = run.restoredAt ? String(run.restoredAt).slice(0, 19).replace('T', ' ') : '';
+            restoredBadge = `<span class="tw-run-restored-badge" title="이 run은 IDB 백업에서 복원되었습니다 (${escapeHtml(ra)}). segments raw가 없어 Phase 재실행은 불가하며, 결과 검토/적용만 가능합니다.\n재실행이 필요하면 같은 file/lang에서 새로 수집을 시작하세요.">📦 백업 복원 · 재실행 불가</span>`;
+        }
+        // v0.7.24 (#C3-P0-4): currentStringId가 run.storageStringId와 다르면 경고 칩.
+        //   Phase 결과가 항상 storageStringId 세그먼트의 번역 칸에 써지므로
+        //   사용자가 "현재 세그먼트 = 쓰기 대상"으로 오해하는 걸 막는다.
+        let storageBadge = '';
+        try {
+            const ssid = run.storageStringId ? String(run.storageStringId) : '';
+            const csid = currentStringId ? String(currentStringId) : '';
+            if (ssid && csid && normalizeId(ssid) !== normalizeId(csid)) {
+                storageBadge = `<span class="tw-run-storage-mismatch" title="Phase 재실행 결과는 storageStringId=${escapeHtml(ssid)} 세그먼트의 번역 칸에 써집니다. 현재 보고 있는 세그먼트(${escapeHtml(csid)})가 아닙니다.">📝 쓰기 대상: ${escapeHtml(ssid)}</span>`;
+            }
+        } catch (_) { /* normalizeId 실패 — 배지 생략 */ }
+        // v0.7.38 (#D12): Phase 1+2가 결정한 활성 카테고리 칩 (read-only).
+        //   activeCategoryIds가 비어있으면 칩 자체를 숨김.
+        let categoriesBadge = '';
+        try {
+            const ids = Array.isArray(run.activeCategoryIds) ? run.activeCategoryIds : [];
+            if (ids.length) {
+                const tooltip = ids.map(id => `[${id}] ${getCategoryName(id)}`).join('\n');
+                const chips = ids.map(id => `#${id}`).join(' ');
+                categoriesBadge = `<span class="tw-run-categories-badge" title="${escapeHtml(tooltip)}">활성 카테고리: ${escapeHtml(chips)}</span>`;
+            }
+        } catch (_) { /* 배지 생략 */ }
+        el.innerHTML = `
+            <div class="tw-batch-run-main">
+                <span class="tw-batch-run-id" title="runId: ${escapeHtml(String(run.runId || ''))}${run.label ? `\n라벨: ${escapeHtml(String(run.label))}` : ''}">${escapeHtml(run.label || runIdShort)}</span>
+                <span class="tw-batch-run-stamp">${escapeHtml(stamp)}</span>
+            </div>
+            <div class="tw-batch-run-meta-row">
+                <span class="tw-batch-run-meta">project <b>${escapeHtml(String(run.projectId || '?'))}</b></span>
+                <span class="tw-batch-run-meta">file <b>${escapeHtml(String(run.fileId || '?'))}</b></span>
+                <span class="tw-batch-run-meta">lang <b>${escapeHtml(String(run.languageId || '?'))}</b></span>
+                <span class="tw-batch-run-meta">override <b>${overrides}</b></span>
+            </div>
+            <div class="tw-batch-run-badges">
+                ${pageBadge}
+                ${restoredBadge}
+                ${storageBadge}
+                ${categoriesBadge}
+            </div>
+        `;
+    }
+
+    // Phase stepper — 단계별 상태 시각화
+    function renderBatchPhaseStepper(run) {
+        const el = $('.tw-batch-stepper', modalEl);
+        if (!el) return;
+        if (!run) { el.innerHTML = ''; return; }
+        const busyStatus = run.status === 'collecting';
+        const steps = [
+            {
+                key: 'collect', name: '수집',
+                state: (run.segments && run.segments.length) ? 'done' : (busyStatus ? 'busy' : 'idle'),
+                detail: run.segments?.length ? `${run.segments.length}개` : '',
+            },
+            {
+                key: 'phase12', name: phaseKeyDisplayLabel('phase12'),
+                state: phaseStateFor(run.phase12),
+                detail: phaseStateDetail(run.phase12),
+            },
+            {
+                key: 'phase3', name: phaseKeyDisplayLabel('phase3'),
+                state: phaseStateFor(run.phase3),
+                detail: phaseStateDetail(run.phase3),
+            },
+            {
+                key: 'phase45', name: phaseKeyDisplayLabel('phase45'),
+                state: phaseStateFor(run.phase45),
+                detail: phaseStateDetail(run.phase45),
+            },
+        ];
+        const ICON = { idle: '⭕', busy: '◐', done: '✅', warn: '⚠', fail: '❌' };
+        // v0.7.0 G1-b 보강: fail/warn step 클릭 → 로그 탭 + phase 이름으로 필터
+        const PHASE_LOG_QUERY = { collect: '수집', phase12: phaseKeyDisplayLabel('phase12'), phase3: phaseKeyDisplayLabel('phase3'), phase45: phaseKeyDisplayLabel('phase45') };
+        // v0.7.1: 현재 실행 중인 phase는 busy 상태로 표시 (icon이 회전)
+        const RUNNING_KEY_FOR_STATUS = {
+            collecting: 'collect',
+            phase12_running: 'phase12',
+            phase3_running: 'phase3',
+            phase45_running: 'phase45',
+        };
+        const runningKey = RUNNING_KEY_FOR_STATUS[run.status];
+        el.innerHTML = steps.map(s => {
+            // 현재 실행 중인 phase면 busy로 덮어쓰기 (단, 이미 done인 경우는 유지)
+            if (runningKey === s.key && s.state !== 'done') {
+                s.state = 'busy';
+            }
+            const cls = s.state === 'done' ? 'tw-step-done'
+                : s.state === 'fail' ? 'tw-step-fail'
+                : s.state === 'warn' ? 'tw-step-warn'
+                : s.state === 'busy' ? 'tw-step-busy'
+                : '';
+            const actionable = (s.state === 'fail' || s.state === 'warn') && PHASE_LOG_QUERY[s.key];
+            const dataAttr = actionable ? ` data-phase-key="${escapeHtml(s.key)}"` : '';
+            const actionableCls = actionable ? ' tw-step-actionable' : '';
+            const titleSuffix = actionable ? ' · 클릭 시 로그 탭에서 해당 phase 항목 필터' : '';
+            const iconCls = s.state === 'busy' ? ' tw-batch-step-icon-spin' : '';
+            return `<div class="tw-batch-step ${cls}${actionableCls}"${dataAttr} title="${escapeHtml(s.name)}: ${escapeHtml(s.state)}${titleSuffix}">
+                <span class="tw-batch-step-icon${iconCls}">${ICON[s.state] || '⭕'}</span>
+                <span class="tw-batch-step-name">${escapeHtml(s.name)}</span>
+                ${s.detail ? `<span class="tw-batch-step-detail">${escapeHtml(s.detail)}</span>` : ''}
+            </div>`;
+        }).join('');
+    }
+
+    function phaseStateFor(phase) {
+        if (!phase) return 'idle';
+        if (phase.validation) return phase.validation.ok ? 'done' : 'fail';
+        if (phase.parsed || phase.raw) return 'warn'; // 결과는 있는데 검증 미완
+        return 'idle';
+    }
+    function phaseStateDetail(phase) {
+        const c = phase?.validation?.coverage;
+        if (!c) return '';
+        const a = c.actualCount, e = c.expectedCount;
+        if ((a == null) && (e == null)) return '';
+        if (!a && !e) return ''; // 0/0은 숨김
+        return `${a || 0}/${e || 0}`;
+    }
+
+    // 수집/검증 결과 카드 — 클릭 시 review 탭 필터 자동 적용
+    function renderBatchSummaryCards(run) {
+        const el = $('.tw-batch-summary-cards', modalEl);
+        if (!el) return;
+        if (!run) { el.innerHTML = ''; return; }
+        const stats = buildBatchSummaryStats(run);
+        if (!stats) { el.innerHTML = ''; return; }
+
+        const cards = [];
+        // 세그먼트 카드 (정보용, 클릭 비활성)
+        cards.push({
+            cls: 'tw-summary-info',
+            label: '세그먼트',
+            value: `${stats.segments}개`,
+            sub: stats.segments ? '수집 OK' : '미수집',
+        });
+        // Phase 2
+        if (stats.phase3.state !== 'pending') {
+            const okCls = stats.phase3.state === 'ok' ? 'tw-summary-ok' : 'tw-summary-fail';
+            cards.push({
+                cls: okCls,
+                label: phaseKeyDisplayLabel('phase3'),
+                value: `${stats.phase3.actual}/${stats.phase3.expected}`,
+                sub: stats.phase3.state === 'ok' ? '검증 통과' : '검증 실패',
+            });
+        }
+        // Phase 3 — changed/kept 클릭 가능
+        if (stats.phase45.state !== 'pending') {
+            cards.push({
+                cls: stats.phase45.state === 'ok' ? 'tw-summary-ok' : 'tw-summary-warn',
+                label: `${phaseKeyDisplayLabel('phase45')} 변경`,
+                value: `${stats.phase45.changed}`,
+                sub: `유지 ${stats.phase45.kept} · 합 ${stats.phase45.total}`,
+                clickFilter: 'edited',
+            });
+        }
+        // Warn (있을 때만)
+        if (stats.warns.total > 0) {
+            const warnDetails = [];
+            if (stats.warns.charLimit) warnDetails.push({ value: stats.warns.charLimit, label: '길이', filter: 'warn-charlimit' });
+            if (stats.warns.order) warnDetails.push({ value: stats.warns.order, label: '순서', filter: 'warn-order' });
+            if (stats.warns.tb) warnDetails.push({ value: stats.warns.tb, label: '용어', filter: 'warn-tb' });
+            // 각 warn 종류별 카드
+            for (const w of warnDetails) {
+                cards.push({
+                    cls: 'tw-summary-warn',
+                    label: `Warn ${w.label}`,
+                    value: `${w.value}`,
+                    sub: '클릭 → 검토 필터',
+                    clickFilter: w.filter,
+                });
+            }
+        }
+        // Applied / Drift
+        const driftStats = computeAppliedStats(run);
+        if (driftStats.count > 0) {
+            cards.push({
+                cls: driftStats.drifted > 0 ? 'tw-summary-warn' : 'tw-summary-ok',
+                label: 'Applied',
+                value: `${driftStats.count}`,
+                sub: driftStats.drifted > 0
+                    ? `drift ${driftStats.drifted} · 확인불가 ${driftStats.unknown}`
+                    : `drift 0`,
+                clickFilter: driftStats.drifted > 0 ? 'drifted' : 'applied',
+            });
+        }
+        // 마지막 오류
+        if (stats.lastError) {
+            cards.push({
+                cls: 'tw-summary-fail',
+                label: '마지막 오류',
+                value: '❌',
+                sub: String(stats.lastError).slice(0, 80),
+            });
+        }
+        el.innerHTML = cards.map(c => `
+            <div class="tw-summary-card ${c.cls} ${c.clickFilter ? 'tw-summary-clickable' : ''}"
+                 ${c.clickFilter ? `data-jump-filter="${escapeHtml(c.clickFilter)}"` : ''}
+                 ${c.clickFilter ? `title="검토 탭으로 이동하고 필터 '${escapeHtml(c.clickFilter)}' 적용"` : ''}>
+                <div class="tw-summary-label">${escapeHtml(c.label)}</div>
+                <div class="tw-summary-value">${escapeHtml(c.value)}</div>
+                ${c.sub ? `<div class="tw-summary-sub">${escapeHtml(c.sub)}</div>` : ''}
+            </div>
+        `).join('');
+    }
+
+    // 헬퍼: applied/drift 집계 (renderReviewTable의 로직 발췌, 카드용 경량 버전)
+    function computeAppliedStats(run) {
+        const out = { count: 0, drifted: 0, unknown: 0 };
+        if (!run?.phase3?.parsed?.translations) return out;
+        const segmentById = new Map((run.segments || []).map(seg => [normalizeId(seg.id), seg]));
+        for (const tr of run.phase3.parsed.translations) {
+            const id = normalizeId(tr.id);
+            const a = getAppliedFromBatch(id);
+            if (!a || (run.runId && a.runId && a.runId !== run.runId)) continue;
+            out.count += 1;
+            const ta = findTranslationTextareaForStringId(id);
+            if (ta) {
+                if (ta.value !== a.text) out.drifted += 1;
+            } else {
+                const seg = segmentById.get(id);
+                const cur = seg?.active_result?.result;
+                if (typeof cur === 'string') {
+                    if (cur !== a.text) out.drifted += 1;
+                } else {
+                    out.unknown += 1;
+                }
+            }
+        }
+        return out;
+    }
+
+    // 카드 클릭 → review 탭으로 이동 + 필터 적용
+    function onBatchSummaryCardClick(e) {
+        const card = e.target.closest('.tw-summary-card.tw-summary-clickable');
+        if (!card) return;
+        const filter = card.getAttribute('data-jump-filter');
+        if (!filter) return;
+        // 비교 모드는 끄고 필터만 적용
+        reviewView.compareMode = false;
+        reviewView.compareRunId = null;
+        reviewView.filter = filter;
+        setMainTab('review');
+        renderReviewTable();
+    }
+
+    function renderBatchTimeline(run) {
+        if (!modalEl) return;
+        const timelineEl = $('.tw-batch-timeline', modalEl);
+        if (!timelineEl) return;
+
+        if (!run) {
+            timelineEl.innerHTML = `
+<div class="tw-msg tw-msg-system tw-batch-event">
+    <div class="tw-msg-content">현재 페이지 수집을 누르면 배치 작업 이벤트가 여기에 대화처럼 쌓입니다.</div>
+</div>`;
+            return;
+        }
+
+        const logs = run.logs || [];
+        if (!logs.length) {
+            timelineEl.innerHTML = `
+<div class="tw-msg tw-msg-ai tw-batch-event tw-batch-event-info">
+    <div class="tw-msg-role">배치 워크플로우</div>
+    <div class="tw-msg-content">배치 세션이 준비되었습니다. 아래 프롬프트와 모델을 확인한 뒤 현재 페이지를 수집하세요.</div>
+</div>`;
+            return;
+        }
+
+        timelineEl.innerHTML = logs.map(log => {
+            const type = ['success', 'warn', 'error'].includes(log.type) ? log.type : 'info';
+            const time = log.at ? new Date(log.at).toLocaleTimeString('ko-KR', { hour12: false }) : '';
+            const message = phaseDisplayText(log.message || '');
+            return `
+<div class="tw-msg tw-msg-ai tw-batch-event tw-batch-event-${type}">
+    <div class="tw-msg-role">배치 이벤트${time ? ` · ${escapeHtml(time)}` : ''}</div>
+    <div class="tw-msg-content">${escapeHtml(message)}</div>
+</div>`;
+        }).join('');
+        timelineEl.scrollTop = timelineEl.scrollHeight;
+    }
+
+    function updateBatchButtons(run) {
+        if (!modalEl) return;
+        const busy = run ? isBatchBusy(run.status) : false;
+        const collectBtn = $('.tw-btn-batch-collect', modalEl);
+        const phase12Btn = $('.tw-btn-phase12', modalEl);
+        const phase3Btn = $('.tw-btn-phase3', modalEl);
+        const phase45Btn = $('.tw-btn-phase45', modalEl);
+        const refetchBtn = $('.tw-btn-batch-refetch', modalEl);
+
+        if (collectBtn) collectBtn.disabled = busy;
+        if (phase12Btn) phase12Btn.disabled = busy || !run?.segments?.length;
+        if (phase3Btn) phase3Btn.disabled = busy || !run?.phase12?.validation?.ok;
+        if (phase45Btn) phase45Btn.disabled = busy || !run?.phase3?.validation?.ok;
+        if (refetchBtn) refetchBtn.disabled = busy || !run?.storageStringId || !run?.lastExpectedPhase;
+    }
+
+    async function onBatchReset() {
+        return withBatchLock('reset', async () => {
+        const run = batchRun || restoreActiveBatchRun();
+        if (run && isBatchBusy(run.status)) {
+            toast(`실행 중인 batch run (${run.status})은 완료 후 초기화해주세요.`, 'error');
+            return;
+        }
+        if (run) {
+            const ok = await twConfirm({
+                title: '배치 실행 기록 초기화',
+                message: '현재 배치 실행 기록(JSON/로그/검증 상태)을 초기화할까요?\n\n이미 TMS 번역 칸에 저장된 storageStringId 결과는 삭제되지 않습니다.',
+                danger: true,
+            });
+            if (!ok) return;
+        }
+        clearActiveBatchRun();
+        toast('배치 실행 기록을 초기화했습니다.', 'success');
+        }); // withBatchLock
+    }
+
+    function renderLogOutput() {
+        if (!modalEl) return;
+        const output = $('.tw-log-output', modalEl);
+        if (!output) return;
+        const run = batchRun || restoreActiveBatchRun();
+        if (!run) {
+            output.textContent = '아직 로그가 없습니다.';
+            return;
+        }
+
+        // 레벨 필터/검색 적용
+        const logLines = buildFilteredLogLines(run.logs, logView.level, logView.query);
+        const jsonBlocks = [];
+        if (run.lastError) jsonBlocks.push(`\n\n=== Last error ===\n${run.lastError}`);
+        if (run.validations && Object.keys(run.validations).length) {
+            jsonBlocks.push(`\n\n=== Validation object ===\n${JSON.stringify(run.validations, null, 2)}`);
+        }
+        if (run.phase12?.raw) jsonBlocks.push(`\n\n=== ${phaseKeyDisplayLabel('phase12')} raw ===\n${run.phase12.raw}`);
+        if (run.phase3?.raw) jsonBlocks.push(`\n\n=== ${phaseKeyDisplayLabel('phase3')} raw ===\n${run.phase3.raw}`);
+        if (run.phase45?.raw) jsonBlocks.push(`\n\n=== ${phaseKeyDisplayLabel('phase45')} raw ===\n${run.phase45.raw}`);
+        // v0.7.42: verbose prompt log — 시간순으로 LLM에 전달한 prompt 본문(또는 redact 안내)을 dump.
+        const promptLog = Array.isArray(run.promptLog) ? run.promptLog : [];
+        if (promptLog.length) {
+            const totalBytes = promptLog.reduce((s, e) => s + (typeof e.prompt === 'string' ? e.prompt.length : 0), 0);
+            jsonBlocks.push(`\n\n=== Prompt log (${promptLog.length}건, 본문 합 ${totalBytes}자) ===`);
+            for (const e of promptLog) {
+                const t = e.at ? new Date(e.at).toLocaleTimeString('ko-KR', { hour12: false }) : '';
+                const head = `--- ${phaseDisplayLabel(e.phase)} · ${t} · model=${e.model || '-'} · attemptId=${e.attemptId || '-'} · len=${e.promptLength ?? (e.prompt || '').length}`
+                    + (Array.isArray(e.activeCategoryIds) && e.activeCategoryIds.length ? ` · cats=[${e.activeCategoryIds.join(',')}]` : '')
+                    + (e.promptRedacted ? ' · [redacted]' : '')
+                    + ' ---';
+                jsonBlocks.push(`\n\n${head}\n${e.prompt || ''}`);
+            }
+        }
+        const totalLogs = (run.logs || []).length;
+        const filterTag = (logView.level !== 'all' || logView.query)
+            ? `[필터: 레벨=${logView.level}${logView.query ? `, q="${logView.query}"` : ''} → ${logLines.length}/${totalLogs}건]\n\n`
+            : '';
+        const body = logLines.length ? logLines.join('\n') : (totalLogs ? '(필터 결과 없음)' : '아직 로그가 없습니다.');
+        output.textContent = filterTag + body + jsonBlocks.join('');
+    }

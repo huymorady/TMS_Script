@@ -6,7 +6,7 @@
     "watch": "node tools/build-userscript.js --watch",
     "check:syntax": "node --check cat-tool-chat.user.js",
     "verify": "npm run build:check && npm run check:syntax && npm test",
-    "test": "node --test tools/build-userscript.tests.js",
+    "test": "node --test tools/*.tests.js",
     "test:local": "node --test tests/*.test.js"
   }
 }
