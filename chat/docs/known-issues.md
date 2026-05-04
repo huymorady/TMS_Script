@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.14 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.15 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -24,12 +24,10 @@
 | § | 라인 | 분류 | 내용 | 권장 조치 |
 |---|---|---|---|---|
 | §1 | 89 | 아키텍처 | `SCHEMA_MIGRATIONS`가 비어 있고 step 등록 강제 메커니즘 없음 | pre-commit 체크: `CURRENT_SCHEMA_VERSION` bump 시 step 추가 강제 |
-| §15 | fetchBatchNotes | 취약성 | `fetchBatchNotes` 100건 chunk가 매직 넘버. adaptive batching 없음 | 502 응답 모니터 + 이진 탐색으로 chunk 사이즈 결정 |
 | §5 | 749–790 | 디자인 | `TOKEN_PATTERN` 단일 모놀리식 정규식. 신규 토큰 추가 시 전체 회귀 위험 | 서브 패턴 배열로 컴포저블 리팩터 |
 | §5 | 1203–1211 | hanja 검증 | `\p{Script=Han}/u`가 의도와 달리 Hiragana/Katakana/Hangul 포함 가능 — 테스트 부족 | Han Extensions A-G 경계 explicit test, Hiragana/Katakana/Hangul 제외 의도 확인 |
 | §6 | 1428 | i18n | placeholder `请输入译文` 하드코드. TMS 다국어 UI 시 깨짐 | data attribute 기반 탐색 (예: `data-tms-lang-input`) |
 | §9 | 2490–2510 | 마이그 | 카테고리 ID 검증: 미래 ID(예: 99) silently drop. 버전 패스 없음 | snapshot에 `CATEGORY_ID_SET` 버전 저장, load 시 검증, 업그레이드 절차 문서화 |
-| §15 | 3560–3590 | race | API 호출 후 phase 상태 재확인. 네트워크 지연 시 stale 결과 가능 | explicit 재시도 루프; timeout/retry 한도 문서화 |
 
 ---
 
@@ -43,7 +41,7 @@
 ### §4 / §5 (API · 검증)
 | 라인 | 분류 | 내용 | 권장 |
 |---|---|---|---|
-| §4 L656–677 | 에러 처리 | `fetchOk` 플래그 — 상위 호출자 미체크 가능 | lint 또는 assert |
+| - | - | 현재 활성 이슈 없음 | - |
 
 ### §6 / §7 (DOM · 세션)
 | 라인 | 분류 | 내용 | 권장 |
@@ -135,6 +133,7 @@
 | §5/§14/§15 0.8.12 | 회귀 보호 | duplicate placeholder order, `[Context ID]` 라벨, `activeCategoryIds`의 `CATEGORY_ID_SET` 정규화는 현 코드 기준 해결 상태로 확인하고 회귀 테스트/구조 테스트로 고정 |
 | §7/§8/§18 0.8.13 | 저장소 안정성 | `getWorkspaceStats`가 부분 실패를 `hasErrors/errors`로 노출하고, IDB request/transaction에 timeout+단일 settle 가드를 추가. 백업 최신순은 parsed timestamp 기준으로 정렬하며 `buildBackupSnapshot(..., {includeRaw:true})` 옵션과 모달 open maintenance 캐시를 추가 |
 | §1/§7/§15/§18 0.8.14 | 보관/성능 설정 | `LS_KEYS.STORAGE_TUNING` 기반으로 세션 TTL, 세션 백업 주기, batch run 보관 수, 오래된 run 기준일, 세그먼트 감지 간격을 워크스페이스 탭에서 조정 가능하게 하고 `saveBatchRuns`의 `skipGc === true` 계약을 명시적으로 정규화 |
+| §4/§15 0.8.15 | API/재시도 계약 | `fetchBatchNotes`가 100개 기본 청크에서 retryable 414/431/502/503/504 실패 시 청크를 절반으로 줄여 재시도하고, phase 결과 readback은 매 snapshot의 `fetchOk`를 검사한다. stale 결과는 짧은 확인 루프를 한 번 더 돈 뒤 최종 실패 처리 |
 
 ---
 

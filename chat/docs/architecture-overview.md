@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.14 기준)
+# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.15 기준)
 
 대상 파일: `cat-tool-chat.user.js` (배포용 단일 IIFE), `src/cat-tool-chat/` (manifest 기반 원본).
 관련 문서:
@@ -58,7 +58,7 @@ happy path 한 번을 함수 체인으로 따라가면:
 1. `onBatchCollect()` (§17/§15)
 2. → `createBatchRunBase()` → `persistBatchRun()`  (§15, status=`idle`)
 3. → `fetchCurrentPageSegments(run)` (§15) → `normalizeSegmentListResponse` (§5)
-4. → `fetchBatchNotes(expectedIds)` (§15, 100개 단위 chunking)
+4. → `fetchBatchNotes(expectedIds)` (§15, 기본 100개 adaptive chunking)
 
 ### 3.2 Phase 1 / 2 / 3 실행
 모든 phase는 같은 `onRunBatchPhase(phase)` (§17) 골격을 쓰고, 실제 단계는 헬퍼로 분리되어 있다:
@@ -66,7 +66,7 @@ happy path 한 번을 함수 체인으로 따라가면:
 2. `confirmBatchStorageOverwrite()` — storage cell overwrite 보호
 3. `confirmBatchOverridePreservation()` — 직접 수정 override 보존 확인
 4. `prepareBatchPhaseRun()` — status/model/lastError 갱신 후 persist
-5. `executeBatchPhaseTask()` — prompt 생성, attempt_id 주입, API 호출, poll, 결과 readback, 검증
+5. `executeBatchPhaseTask()` — prompt 생성, attempt_id 주입, API 호출, poll, `fetchOk` 기반 결과 readback, stale 확인, 검증
 6. `handleBatchPhaseSuccess()` — `run.phaseXX = {raw, parsed, validation}` 저장
 7. `handleBatchPhaseFailure()` — workflowCode별 상태 매핑과 사용자 알림
 
@@ -147,6 +147,7 @@ happy path 한 번을 함수 체인으로 따라가면:
 | Cross-tab batch lease | §15 | v0.7.34 (#D8) |
 | `attempt_id` echo | §15/§4 | v0.7.33 (#D7) |
 | Phase1 refetch/collect fail-closed | §15 | v0.7.37 (#D11) |
+| Batch notes adaptive chunk / stale-confirm readback | §15/§17 | v0.8.15 |
 | LS 손상 격리 (`__tms_corrupted_*`) | §2 | v0.7.23 (#C2-P1-15), 30일 초과 정리 v0.8.11 |
 | Debug surface opt-in | §3/§21 | v0.7.26 → v0.7.36, helper 중앙화 v0.8.10 |
 | `onSend` detached DOM guard | §19 | v0.8.10 |

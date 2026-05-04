@@ -611,7 +611,7 @@
             },
         });
 
-        const { raw, parsed } = await waitForExpectedBatchResult(run, phaseTag, previousRaw, attemptId);
+        const { raw, parsed } = await waitForExpectedBatchResultWithStaleConfirm(run, phaseTag, previousRaw, attemptId);
         const validation = validateParsedPhase(run, phaseTag, parsed);
         return { raw, parsed, validation };
     }

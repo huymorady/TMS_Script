@@ -3,7 +3,7 @@
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.14';
+    const SCRIPT_VERSION = '0.8.15';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -156,6 +156,10 @@
     const BATCH_MAX_POLL_ATTEMPTS = 90;
     const BATCH_RESULT_RETRY_INTERVAL_MS = 2000;
     const BATCH_RESULT_RETRY_ATTEMPTS = 30;
+    const BATCH_NOTES_CHUNK_SIZE = 100;
+    const BATCH_NOTES_CHUNK_MIN = 10;
+    const BATCH_STALE_CONFIRM_ATTEMPTS = 3;
+    const BATCH_STALE_CONFIRM_INTERVAL_MS = 1000;
     const STORAGE_TUNING_DEFAULTS = Object.freeze({
         sessionTtlDays: SESSION_TTL_DAYS,
         batchRunsLimit: BATCH_RUNS_LIMIT,

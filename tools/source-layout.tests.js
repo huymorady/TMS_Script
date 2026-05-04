@@ -748,3 +748,49 @@ test("storage tuning controls drive retention and polling constants", () => {
     "workspace settings should wire save/reset tuning handlers",
   );
 });
+
+test("batch API retry contracts are explicit", () => {
+  const constants = readConstantsSource();
+  const batchState = readBatchStateSource();
+  const batchActions = readBatchActionsSource();
+
+  [
+    "const BATCH_NOTES_CHUNK_SIZE = 100",
+    "const BATCH_NOTES_CHUNK_MIN = 10",
+    "const BATCH_STALE_CONFIRM_ATTEMPTS = 3",
+    "const BATCH_STALE_CONFIRM_INTERVAL_MS = 1000",
+  ].forEach((snippet) => {
+    assert.ok(constants.includes(snippet), `constants should include ${snippet}`);
+  });
+
+  [
+    "function normalizeBatchNotesChunkSize(",
+    "function isRetryableBatchNotesError(",
+    "async function fetchBatchNotesChunk(",
+    "function mergeBatchNotes(",
+  ].forEach((signature) => {
+    assert.ok(batchState.includes(signature), `${signature} should be defined`);
+  });
+
+  assert.ok(
+    batchState.includes("chunkSize = Math.max(BATCH_NOTES_CHUNK_MIN, Math.floor(chunkSize / 2))"),
+    "fetchBatchNotes should shrink retryable chunks before retrying",
+  );
+  assert.ok(
+    batchState.includes("const snapshot = await fetchSavedResultSnapshot(run.storageStringId)"),
+    "result polling should keep the full snapshot object",
+  );
+  assert.match(
+    batchState,
+    /if \(!snapshot\.fetchOk\)[\s\S]{0,500}SNAPSHOT_FAIL/,
+    "result polling should fail closed when snapshot fetch never succeeds",
+  );
+  assert.ok(
+    batchState.includes("async function waitForExpectedBatchResultWithStaleConfirm("),
+    "stale confirmation helper should be defined",
+  );
+  assert.ok(
+    batchActions.includes("waitForExpectedBatchResultWithStaleConfirm(run, phaseTag, previousRaw, attemptId)"),
+    "phase execution should use the stale confirmation helper",
+  );
+});

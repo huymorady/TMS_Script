@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.14)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.15)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -84,7 +84,7 @@
 | §12 | `sections/12-review-overrides.js` | review override 저장, GC, imported run 연결 정리 |
 | §13 | `sections/13-batch-to-chat.js` | batch 결과를 chat session seed로 변환 |
 | §14 | `sections/14-context-and-prompts.js` | segment context, final prefix prompt assembly |
-| §15 | `sections/15-batch-state.js` | batch run state, run id, attempt id, persist, lock |
+| §15 | `sections/15-batch-state.js` | batch run state, run id, attempt id, persist, lock, API retry/readback helpers |
 | §16 | `sections/16-modal/*` | modal template, styles, shared selectors |
 | §17 | `sections/17-handlers/*` | modal event handlers, review controls, batch actions |
 | §18 | `sections/18-modal-lifecycle.js` | modal show/hide, active segment watcher |
@@ -233,6 +233,42 @@ saveBatchRuns
 
 startSegmentWatcher
 -> getStorageTuningValue('segmentPollIntervalMs')
+```
+
+---
+
+## v0.8.15 API retry/readback helper 지도
+
+위치:
+- `src/cat-tool-chat/sections/01-constants.js`
+- `src/cat-tool-chat/sections/15-batch-state.js`
+- `src/cat-tool-chat/sections/17-handlers/07-batch-actions.js`
+
+| 함수/상수 | 현재 위치 | 역할 |
+|---|---:|---|
+| `BATCH_NOTES_CHUNK_SIZE` / `BATCH_NOTES_CHUNK_MIN` | `01-constants.js` | `string_notes` 조회의 기본/최소 청크 크기 |
+| `normalizeBatchNotesChunkSize` | `15-batch-state.js` | note 조회 청크 값을 10~100 사이 정수로 정규화 |
+| `isRetryableBatchNotesError` | `15-batch-state.js` | 414/431/502/503/504 및 URL/게이트웨이 계열 메시지를 재시도 대상으로 분류 |
+| `fetchBatchNotesChunk` | `15-batch-state.js` | 반복 `strings=` query로 `string_notes` 한 청크를 조회 |
+| `mergeBatchNotes` | `15-batch-state.js` | note 결과를 stringId bucket으로 합치고 `note.id` 중복을 제거 |
+| `waitForExpectedBatchResult` | `15-batch-state.js` | phase 결과를 polling하면서 매 snapshot의 `fetchOk`를 확인 |
+| `waitForExpectedBatchResultWithStaleConfirm` | `15-batch-state.js` | stale 판정 시 짧은 확인 루프를 한 번 더 실행 |
+
+현재 연결:
+
+```text
+onBatchCollect
+-> fetchBatchNotes
+   -> fetchBatchNotesChunk
+   -> retryable 실패면 chunkSize 절반으로 축소 후 같은 offset 재시도
+   -> mergeBatchNotes
+
+executeBatchPhaseTask
+-> waitForExpectedBatchResultWithStaleConfirm
+   -> waitForExpectedBatchResult
+      -> fetchSavedResultSnapshot
+      -> fetchOk=false면 SNAPSHOT_FAIL
+   -> STALE_RESULT만 짧은 확인 루프 재시도
 ```
 
 ---
@@ -421,7 +457,7 @@ review apply selected/all/edited
 | `confirmBatchStorageOverwrite` | L496 | storage cell 덮어쓰기 위험 확인 | `fetchSavedResultSnapshot`, `parseWorkflowJson`, `twConfirm` | 조회 실패/거부 시 `false` 반환 |
 | `confirmBatchOverridePreservation` | L539 | 직접 수정 override가 있는 phase 재실행 확인 | `countReviewOverridesForRun`, `twConfirm` | 거부 시 `false` 반환 |
 | `prepareBatchPhaseRun` | L560 | 실행 직전 상태를 running으로 전환 | `getSelectedModel`, `persistBatchRun`, `renderBatchRun` | 별도 catch 없음 |
-| `executeBatchPhaseTask` | L570 | prompt 생성부터 결과 검증까지 실행 | `makeAttemptId`, `buildPromptForPhase`, `callPrefixPromptTran`, `pollTask`, `waitForExpectedBatchResult`, `validateParsedPhase` | workflow error를 throw |
+| `executeBatchPhaseTask` | L570 | prompt 생성부터 결과 검증까지 실행 | `makeAttemptId`, `buildPromptForPhase`, `callPrefixPromptTran`, `pollTask`, `waitForExpectedBatchResultWithStaleConfirm`, `validateParsedPhase` | workflow error를 throw |
 | `handleBatchPhaseSuccess` | L619 | 성공 결과 저장과 화면 갱신 | `storePhaseResult`, `persistBatchRun`, `renderBatchRun` | validation warn은 로그로 표시 |
 | `handleBatchPhaseFailure` | L631 | 실패 상태 매핑과 사용자 알림 | `workflowCode`, `persistBatchRun`, `renderBatchRun`, `toast` | 상태를 `stale`/`bedrock_timeout`/`failed` 등으로 저장 |
 | `onRunBatchPhase` | L645 | 위 helper들을 순서대로 호출하는 orchestration | `withBatchLock`, `ensureBatchRun` | catch에서 `handleBatchPhaseFailure` 호출 |

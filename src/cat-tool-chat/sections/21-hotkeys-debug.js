@@ -94,6 +94,7 @@
             buildFilteredLogLines,
             // API helpers
             fetchActiveResultSnapshot,
+            normalizeBatchNotesChunkSize, isRetryableBatchNotesError,
             // 배치 패널 카드 통계
             buildBatchSummaryStats,
             // IDB backup helpers

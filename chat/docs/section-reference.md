@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.14)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.15)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -21,6 +21,8 @@
 - `CURRENT_SCHEMA_VERSION = 1`, `SCHEMA_MIGRATIONS = {}` (infra만)
 - `BACKUP_DB_NAME`, `BACKUP_SLOT_COUNT = 5`, `OVERRIDE_BACKUP_THRESHOLD = 10`, `SESSION_BACKUP_THRESHOLD = 30`
 - `STORAGE_TUNING_DEFAULTS`, `STORAGE_TUNING_LIMITS` — 워크스페이스 보관/성능 설정의 기본값과 허용 범위
+- `BATCH_NOTES_CHUNK_SIZE`, `BATCH_NOTES_CHUNK_MIN` — `string_notes` adaptive 조회의 기본/최소 청크
+- `BATCH_STALE_CONFIRM_ATTEMPTS`, `BATCH_STALE_CONFIRM_INTERVAL_MS` — stale 결과 최종 확인 루프 한도
 - `CATEGORY_CATALOG` (frozen `[{id, name}]`, 22개)
 - `DEFAULT_PROMPT`, `BATCH_PHASE_FRAME`(§9 참조)
 
@@ -32,6 +34,7 @@
 - v0.7.38 #D12: 카테고리 0–21 V3.1 spec 고정. 변경 시 LS 마이그 필요
 - v0.7.43: phase 슬롯 키 하드코드 `phase12 / phase3 / phase45`
 - v0.8.14: `SESSION_TTL_DAYS`, `BATCH_RUNS_LIMIT`, `SESSION_CHECK_INTERVAL`, `SESSION_BACKUP_THRESHOLD`는 기본값이며 실제 런타임 값은 `LS_KEYS.STORAGE_TUNING`으로 조정 가능
+- v0.8.15: batch note 조회와 stale 결과 확인 한도는 상수로 분리했다. `string_notes` 기본 청크는 100, retryable 실패 시 최소 10까지 줄인다
 
 ---
 
@@ -344,8 +347,10 @@
 - `createBatchRunBase()`, `ensureBatchRun()`
 - `setBatchStatus(status)`, `appendBatchLog(message, type)`
 - `fetchCurrentPageSegments(run)`
-- `fetchBatchNotes(expectedIds)` — `string_notes/` 100개 chunk + `note.id` dedupe
+- `fetchBatchNotes(expectedIds)` — `string_notes/` adaptive chunk + `note.id` dedupe
+- `normalizeBatchNotesChunkSize`, `isRetryableBatchNotesError`, `fetchBatchNotesChunk`, `mergeBatchNotes` — note 조회 청크/재시도 helper
 - `fetchSavedResultSnapshot(storageStringId)` — `fetchOk` 플래그로 빈 칸과 조회 실패 구분
+- `waitForExpectedBatchResult`, `waitForExpectedBatchResultWithStaleConfirm` — phase 결과 readback, `fetchOk` fail-closed, stale 확인 루프
 - `onBatchCollect()`, `onRunBatchPhase(phase)`, `onBatchRefetchResult()`, `onBatchReset()`
 - `getWorkflowBasePrompt(phaseTag)` — slot → chat 폴백
 - `getActiveCategories()` — Phase1+2 결과 파싱
@@ -380,6 +385,7 @@ run = {
 - v0.7.42: verbose prompt log
 - v0.7.43/44: phase 슬롯 + Frame
 - v0.7.46: Phase 4+5는 체크리스트만 주입 (`checklistOnly:true`)
+- v0.8.15: `fetchBatchNotes`는 414/431/502/503/504 계열 실패에서 청크를 절반으로 줄여 같은 offset을 재시도한다. phase 결과 polling은 매 snapshot의 `fetchOk`를 검사하고, stale 판정은 짧은 확인 루프를 한 번 더 실행한다
 
 ---
 
@@ -432,7 +438,7 @@ run = {
 | `confirmBatchStorageOverwrite` | `sections/17-handlers/07-batch-actions.js` | `storageStringId` 기존 내용 조회와 덮어쓰기 확인 |
 | `confirmBatchOverridePreservation` | `sections/17-handlers/07-batch-actions.js` | 직접 수정 override가 있는 phase 재실행 확인 |
 | `prepareBatchPhaseRun` | `sections/17-handlers/07-batch-actions.js` | 모델/상태/lastError를 실행 상태로 정리하고 persist |
-| `executeBatchPhaseTask` | `sections/17-handlers/07-batch-actions.js` | prompt 생성, attempt_id, API 호출, polling, 결과 readback, validation |
+| `executeBatchPhaseTask` | `sections/17-handlers/07-batch-actions.js` | prompt 생성, attempt_id, API 호출, polling, stale-confirm 결과 readback, validation |
 | `handleBatchPhaseSuccess` | `sections/17-handlers/07-batch-actions.js` | 검증 결과 저장, 로그, 화면 갱신, 성공 toast |
 | `handleBatchPhaseFailure` | `sections/17-handlers/07-batch-actions.js` | workflowCode를 상태로 매핑하고 실패 로그/화면/toast 처리 |
 

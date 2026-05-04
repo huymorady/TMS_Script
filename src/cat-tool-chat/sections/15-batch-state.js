@@ -281,26 +281,58 @@
         return normalizeSegmentListResponse(data);
     }
 
-    async function fetchBatchNotes(expectedIds) {
+    function normalizeBatchNotesChunkSize(value = BATCH_NOTES_CHUNK_SIZE) {
+        const n = Number(value);
+        if (!Number.isFinite(n)) return BATCH_NOTES_CHUNK_SIZE;
+        return Math.min(BATCH_NOTES_CHUNK_SIZE, Math.max(BATCH_NOTES_CHUNK_MIN, Math.round(n)));
+    }
+
+    function isRetryableBatchNotesError(error) {
+        const status = Number(error?.status ?? error?.response?.status ?? error?.data?.status);
+        if ([414, 431, 502, 503, 504].includes(status)) return true;
+        const msg = String(error?.message || '');
+        return /\b(414|431|502|503|504)\b|URI Too Long|Request Header Fields Too Large|Bad Gateway|Gateway Timeout|Service Unavailable/i.test(msg);
+    }
+
+    async function fetchBatchNotesChunk(chunk) {
+        const query = chunk.map(id => `strings=${encodeURIComponent(id)}`).join('&');
+        return apiJson(`/api/translate/string_notes/?${query}`);
+    }
+
+    function mergeBatchNotes(notesByStringId, noteData) {
+        for (const note of (noteData?.data || [])) {
+            for (const sid of (note.strings || [])) {
+                const id = normalizeId(sid);
+                const bucket = (notesByStringId[id] ||= []);
+                // 청크가 나뉘어도 동일 note.id가 여러 청크에 속한 세그먼트를 공유할 수 있으므로
+                // (note.strings 배열이 청크 경계를 걸칠 때) note.id 기준 dedupe.
+                if (note.id != null && bucket.some(n => n._id === note.id)) continue;
+                bucket.push({ col: note.col, content: note.content, _id: note.id });
+            }
+        }
+    }
+
+    async function fetchBatchNotes(expectedIds, opts = {}) {
         if (!expectedIds.length) return {};
-        // 레퍼런스 주의: string_notes 는 반복 파라미터 형식만 지원하며, URL 길이가 ~8KB를 넘으면 서버가 502/무응답이 될 수 있다.
-        // 100개 청크 (약 1.6KB)로 분할해 순차 조회 후 머지. dedupe 동일 id 중복 제거.
-        const CHUNK_SIZE = 100;
+        // 레퍼런스 주의: string_notes 는 반복 파라미터 형식만 지원하며, URL 길이가 길면 서버가 502/무응답이 될 수 있다.
+        // 기본 100개 청크로 시작하되 retryable 서버/URL 실패는 청크를 절반으로 줄여 같은 offset을 재시도한다.
         const uniqueIds = Array.from(new Set(expectedIds.map(id => String(id))));
         const notesByStringId = {};
-        for (let i = 0; i < uniqueIds.length; i += CHUNK_SIZE) {
-            const chunk = uniqueIds.slice(i, i + CHUNK_SIZE);
-            const query = chunk.map(id => `strings=${encodeURIComponent(id)}`).join('&');
-            const noteData = await apiJson(`/api/translate/string_notes/?${query}`);
-            for (const note of (noteData.data || [])) {
-                for (const sid of (note.strings || [])) {
-                    const id = normalizeId(sid);
-                    const bucket = (notesByStringId[id] ||= []);
-                    // 청크가 나뉘어도 동일 note.id가 여러 청크에 속한 세그먼트를 공유할 수 있으므로
-                    // (note.strings 배열이 청크 경계를 걸칠 때) note.id 기준 dedupe.
-                    if (note.id != null && bucket.some(n => n._id === note.id)) continue;
-                    bucket.push({ col: note.col, content: note.content, _id: note.id });
+        let chunkSize = normalizeBatchNotesChunkSize(opts.chunkSize);
+        for (let i = 0; i < uniqueIds.length;) {
+            const chunk = uniqueIds.slice(i, i + chunkSize);
+            try {
+                const noteData = await fetchBatchNotesChunk(chunk);
+                mergeBatchNotes(notesByStringId, noteData);
+                i += chunk.length;
+            } catch (error) {
+                if (isRetryableBatchNotesError(error) && chunkSize > BATCH_NOTES_CHUNK_MIN) {
+                    const previousSize = chunkSize;
+                    chunkSize = Math.max(BATCH_NOTES_CHUNK_MIN, Math.floor(chunkSize / 2));
+                    appendBatchLog(`备注 조회 청크 ${previousSize}개 실패 — ${chunkSize}개로 줄여 재시도`, 'warn');
+                    continue;
                 }
+                throw error;
             }
         }
         // 내부 _id 키는 소비측에 노출할 필요 없으므로 제거.
@@ -549,7 +581,10 @@
         );
     }
 
-    async function waitForExpectedBatchResult(run, expectedPhase, previousRaw, expectedAttemptId) {
+    async function waitForExpectedBatchResult(run, expectedPhase, previousRaw, expectedAttemptId, opts = {}) {
+        const maxAttempts = Math.max(1, Number(opts.maxAttempts) || BATCH_RESULT_RETRY_ATTEMPTS);
+        const intervalMs = Math.max(0, Number(opts.intervalMs) || BATCH_RESULT_RETRY_INTERVAL_MS);
+        const logLabel = opts.logLabel || '결과 조회';
         let lastRaw = '';
         let lastParsed = null;
         let lastInspection = null;
@@ -557,8 +592,17 @@
         //   "phase는 맞지만 attempt_id가 다른" 케이스를 STALE로 분류한다.
         let lastAttemptMismatch = null;
 
-        for (let attempt = 1; attempt <= BATCH_RESULT_RETRY_ATTEMPTS; attempt++) {
-            const { raw } = await fetchSavedResultSnapshot(run.storageStringId);
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+            const snapshot = await fetchSavedResultSnapshot(run.storageStringId);
+            if (!snapshot.fetchOk) {
+                appendBatchLog(`${logLabel} ${attempt}차: storage cell snapshot 조회 실패 — 대기`, 'warn');
+                if (attempt < maxAttempts) {
+                    await sleep(intervalMs);
+                    continue;
+                }
+                throw makeWorkflowError(`${expectedPhase} 결과 조회 중 storage cell snapshot 조회가 끝까지 실패했습니다. 페이지 새로고침 후 재시도하세요.`, 'SNAPSHOT_FAIL');
+            }
+            const raw = snapshot.raw;
             lastRaw = raw;
             let parsed = null;
             try {
@@ -574,7 +618,7 @@
 
             const changed = raw !== previousRaw;
             const savedIssue = parsed ? null : classifySavedResult(raw);
-            appendBatchLog(`결과 조회 ${attempt}차: changed=${changed}, phase=${parsed?.phase ? phaseDisplayLabel(parsed.phase) : '미확인'}, length=${raw.length}, issue=${savedIssue?.type || '-'}`);
+            appendBatchLog(`${logLabel} ${attempt}차: changed=${changed}, phase=${parsed?.phase ? phaseDisplayLabel(parsed.phase) : '미확인'}, length=${raw.length}, issue=${savedIssue?.type || '-'}`);
 
             if (savedIssue) {
                 throw makeWorkflowError(`${expectedPhase} 저장 결과가 ${savedIssue.type}입니다. ${savedIssue.message}`, savedIssue.type);
@@ -589,14 +633,14 @@
                     if (got !== expectedAttemptId) {
                         lastAttemptMismatch = got;
                         appendBatchLog(`결과 ${attempt}차: phase 일치하나 attempt_id mismatch (expected=${expectedAttemptId}, got=${got || '없음'}) — 대기`, 'warn');
-                        await sleep(BATCH_RESULT_RETRY_INTERVAL_MS);
+                        await sleep(intervalMs);
                         continue;
                     }
                 }
                 return { raw, parsed };
             }
 
-            await sleep(BATCH_RESULT_RETRY_INTERVAL_MS);
+            await sleep(intervalMs);
         }
 
         // v0.7.33 (#D7-P1-2): phase는 맞지만 attempt_id가 끝까지 mismatch면 stale로 명시.
@@ -624,4 +668,18 @@
         }
 
         throw new Error(`${expectedPhase} 결과가 저장본에서 확인되지 않았습니다.`);
+    }
+
+    async function waitForExpectedBatchResultWithStaleConfirm(run, expectedPhase, previousRaw, expectedAttemptId) {
+        try {
+            return await waitForExpectedBatchResult(run, expectedPhase, previousRaw, expectedAttemptId);
+        } catch (error) {
+            if (error?.workflowCode !== 'STALE_RESULT') throw error;
+            appendBatchLog(`${phaseDisplayLabel(expectedPhase)} 결과가 stale로 분류되어 짧게 재확인합니다.`, 'warn');
+            return waitForExpectedBatchResult(run, expectedPhase, previousRaw, expectedAttemptId, {
+                maxAttempts: BATCH_STALE_CONFIRM_ATTEMPTS,
+                intervalMs: BATCH_STALE_CONFIRM_INTERVAL_MS,
+                logLabel: 'stale 확인 조회',
+            });
+        }
     }
