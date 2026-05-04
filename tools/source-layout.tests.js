@@ -6,6 +6,10 @@ const test = require("node:test");
 const repoRoot = path.resolve(__dirname, "..");
 const userscriptPath = path.join(repoRoot, "cat-tool-chat.user.js");
 const manifestPath = path.join(repoRoot, "src", "cat-tool-chat", "manifest.json");
+const docsReadmePath = path.join(repoRoot, "chat", "docs", "README.md");
+const patchPlaybookPath = path.join(repoRoot, "chat", "docs", "patch-playbook.md");
+const sourceNavigationPath = path.join(repoRoot, "chat", "docs", "source-navigation.md");
+const commentPolicyPath = path.join(repoRoot, "chat", "docs", "comment-policy.md");
 const batchActionsPath = path.join(
   repoRoot,
   "src",
@@ -237,6 +241,22 @@ function readUserscriptSource() {
   return fs.readFileSync(userscriptPath, "utf8");
 }
 
+function readDocsReadmeSource() {
+  return fs.readFileSync(docsReadmePath, "utf8");
+}
+
+function readPatchPlaybookSource() {
+  return fs.readFileSync(patchPlaybookPath, "utf8");
+}
+
+function readSourceNavigationSource() {
+  return fs.readFileSync(sourceNavigationPath, "utf8");
+}
+
+function readCommentPolicySource() {
+  return fs.readFileSync(commentPolicyPath, "utf8");
+}
+
 function lineNumberAt(source, index) {
   return source.slice(0, index).split(/\r?\n/).length;
 }
@@ -424,6 +444,50 @@ test("module ToC line anchors match built section markers", () => {
       `ToC ${label} says ~${expectedLine}, but built marker is at ${actualLine}`,
     );
   }
+});
+
+test("comment policy is documented and linked", () => {
+  const policy = readCommentPolicySource();
+  const readme = readDocsReadmeSource();
+  const playbook = readPatchPlaybookSource();
+  const navigation = readSourceNavigationSource();
+
+  [
+    "스크립트 안에 남기는 주석",
+    "문서로 옮기는 내용",
+    "한국어 표현 점검",
+    "버전 이력 주석",
+  ].forEach((snippet) => {
+    assert.ok(policy.includes(snippet), `comment policy should describe ${snippet}`);
+  });
+
+  [
+    "[comment-policy.md](comment-policy.md)",
+    "comment-policy.md",
+  ].forEach((snippet) => {
+    assert.ok(
+      readme.includes(snippet) || playbook.includes(snippet) || navigation.includes(snippet),
+      `docs should link comment policy with ${snippet}`,
+    );
+  });
+});
+
+test("userscript comments avoid known Korean typo regressions", () => {
+  const haystack = [
+    readUserscriptSource(),
+    readConstantsSource(),
+    readBatchActionsSource(),
+  ].join("\n");
+
+  [
+    "프로프트",
+    "접고는",
+    "챕으로",
+    "덼어쓰기",
+    "부패당",
+  ].forEach((badPhrase) => {
+    assert.ok(!haystack.includes(badPhrase), `unexpected Korean typo remains: ${badPhrase}`);
+  });
 });
 
 test("batch phase runner delegates workflow steps to focused helpers", () => {

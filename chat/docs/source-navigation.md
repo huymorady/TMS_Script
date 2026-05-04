@@ -27,12 +27,15 @@
 8. 최근 패치 흐름은 `chat/docs/patch-history.md`를 본다.
 9. 아직 남은 개선 후보는 `chat/docs/known-issues.md`를 본다.
 10. 빌드/watch/최신성 검사는 `chat/docs/build-workflow.md`를 본다.
+11. 주석을 추가하거나 정리할 때는 `chat/docs/comment-policy.md`를 본다.
 
 ---
 
 ## 전역 문서화 규칙
 
 새 함수, 헬퍼, 파일 분리를 추가할 때는 아래 규칙을 따른다.
+
+주석 정책은 [comment-policy.md](comment-policy.md)를 우선한다. 코드에는 섹션 탐색, race/stale 방어, backup/restore, schema migration, TMS API/DOM 계약처럼 실수하면 위험한 이유만 짧게 남긴다. 패치 배경과 긴 설계 설명은 문서로 옮긴다.
 
 1. 함수가 외부 이벤트의 진입점이면 `entry point`로 문서화한다.
    - 예: 버튼 클릭, 단축키, API 호출 시작, modal open.

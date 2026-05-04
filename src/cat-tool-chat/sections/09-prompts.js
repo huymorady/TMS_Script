@@ -4,7 +4,7 @@
     // ========================================================================
     function loadPrompts() {
         const prompts = lsGet(LS_KEYS.SYSTEM_PROMPTS, null);
-        // v0.7.23 (#C2-P1-28): 대상 타입은 배열. 객체/부패당 경우 기본값으로.
+        // v0.7.23 (#C2-P1-28): 대상 타입은 배열. 객체/손상된 값이면 기본값으로.
         if (!Array.isArray(prompts) || prompts.length === 0) {
             if (prompts != null) {
                 warnStorageFallback(LS_KEYS.SYSTEM_PROMPTS, 'prompt 목록이 비어 있거나 배열이 아님', {

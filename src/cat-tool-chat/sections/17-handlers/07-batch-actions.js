@@ -154,7 +154,7 @@
 
         const totalCount = descriptors.length;
         const shownCount = filtered.length;
-        // v0.7.3: 요약을 챕으로 시각화 (색상별 등급: ok/edit/warn/info/fail/muted)
+        // v0.7.3: 요약을 칩으로 시각화 (색상별 등급: ok/edit/warn/info/fail/muted)
         const chips = [];
         chips.push(`<span class="tw-summary-chip tw-summary-chip-info" title="Phase 2 번역 총 개수"><span class="tw-summary-chip-label">번역</span> <b>${translations.length}</b></span>`);
         if (usePhase45) {
@@ -504,9 +504,9 @@
     }
 
     async function confirmBatchStorageOverwrite(run, phaseLabel) {
-        // v0.7.28 (#D2-P1-4): storage cell 하드 덼어쓰기 보호.
+        // v0.7.28 (#D2-P1-4): storage cell 하드 덮어쓰기 보호.
         //   workflow JSON이 아닌 일반 번역이 들어있으면 (사람이 넣었을 가능성) 명시 수락 요구.
-        //   v0.7.18 이하의 'warn' 로그만으로는 실수로 덼어쓰는 걸 완전 차단 못함.
+        //   v0.7.18 이하의 'warn' 로그만으로는 실수로 덮어쓰는 걸 완전 차단 못함.
         // v0.7.33 (#D7-P1-3): snapshot 조회 실패는 fail-closed.
         //   기존 catch는 dwarn만 하고 confirm을 생략한 채 진행해 사용자가
         //   storage cell 상태를 모르고 덮어쓸 수 있었다. fetchOk=false도
@@ -527,15 +527,15 @@
             })();
             if (cellSnapshot.raw && !looksWorkflowJson) {
                 const ok = await twConfirm({
-                    title: 'storageStringId 기존 번역 덼어쓰기',
-                    message: `#${run.storageStringId} 칸에 워크플로우 JSON이 아닌 기존 번역(${cellSnapshot.raw.length}자)이 있습니다.\n${phaseLabel} 실행 결과가 이 칸을 덼어씁니다.\n\n계속할까요?`,
+                    title: 'storageStringId 기존 번역 덮어쓰기',
+                    message: `#${run.storageStringId} 칸에 워크플로우 JSON이 아닌 기존 번역(${cellSnapshot.raw.length}자)이 있습니다.\n${phaseLabel} 실행 결과가 이 칸을 덮어씁니다.\n\n계속할까요?`,
                     danger: true,
                 });
                 if (!ok) {
-                    appendBatchLog(`${phaseLabel} 실행 취소됨 — storage cell 덼어쓰기 거부`, 'info');
+                    appendBatchLog(`${phaseLabel} 실행 취소됨 — storage cell 덮어쓰기 거부`, 'info');
                     return false;
                 }
-                appendBatchLog(`${phaseLabel}: storage cell 덼어쓰기 수락 (기존 내용 ${cellSnapshot.raw.length}자)`, 'warn');
+                appendBatchLog(`${phaseLabel}: storage cell 덮어쓰기 수락 (기존 내용 ${cellSnapshot.raw.length}자)`, 'warn');
             }
             return true;
         } catch (e) {

@@ -72,11 +72,11 @@
         //   프로젝트 파일별로 동기화되지 않는 전역 설정.
         CATEGORY_GUIDELINES: 'tms_workflow_category_guidelines_v1',
         // v0.7.40: 카테고리 가이드라인 주입 전역 활성화 스위치 (boolean, 기본 true).
-        //   중/한 게임 번역 외 프로프트에서는 false로 두면 Phase 3/4+5 프롬프트에 카테고리 블록이 주입되지 않는다.
+        //   중/한 게임 번역 외 프롬프트에서는 false로 두면 Phase 3/4+5 프롬프트에 카테고리 블록이 주입되지 않는다.
         CATEGORY_GUIDELINES_ENABLED: 'tms_workflow_category_guidelines_enabled_v1',
         // v0.7.42: 테스트/디버깅 용. ON이면 phase 실행 시 LLM에 전달한 prompt 본문을
         //   run.promptLog에 누적 저장한다 (phase당 최근 3건 + 총 1MB cap).
-        //   기본 false. 용량 압박 시 즉시 OFF 해서 접고는 테스트 주기 용도.
+        //   기본 false. 용량 압박이 있으면 즉시 OFF로 되돌리는 테스트/디버깅용 설정.
         VERBOSE_PROMPT_LOG_ENABLED: 'tms_workflow_verbose_prompt_log_enabled_v1',
         // v0.7.43: Phase별 프롬프트 슬롯 (3개). 구조: { phase12?:string, phase3?:string, phase45?:string }
         //   각 슬롯 본문은 사용자 편집 가능하며 비어 있거나 미설정 시 기존
@@ -1789,7 +1789,7 @@
     // ========================================================================
     function loadSessions() {
         const v = lsGet(LS_KEYS.SESSIONS, {});
-        // v0.7.23 (#C2-P1-28): 타입 가드 — 부패당한 구조 시 기본값으로 폴백.
+        // v0.7.23 (#C2-P1-28): 타입 가드 — 손상된 구조면 기본값으로 폴백.
         if (v && typeof v === 'object' && !Array.isArray(v)) return v;
         warnStorageFallback(LS_KEYS.SESSIONS, 'sessions 구조가 객체가 아님', {
             type: Array.isArray(v) ? 'array' : typeof v,
@@ -2813,7 +2813,7 @@
     // ========================================================================
     function loadPrompts() {
         const prompts = lsGet(LS_KEYS.SYSTEM_PROMPTS, null);
-        // v0.7.23 (#C2-P1-28): 대상 타입은 배열. 객체/부패당 경우 기본값으로.
+        // v0.7.23 (#C2-P1-28): 대상 타입은 배열. 객체/손상된 값이면 기본값으로.
         if (!Array.isArray(prompts) || prompts.length === 0) {
             if (prompts != null) {
                 warnStorageFallback(LS_KEYS.SYSTEM_PROMPTS, 'prompt 목록이 비어 있거나 배열이 아님', {
@@ -8486,7 +8486,7 @@
 
         const totalCount = descriptors.length;
         const shownCount = filtered.length;
-        // v0.7.3: 요약을 챕으로 시각화 (색상별 등급: ok/edit/warn/info/fail/muted)
+        // v0.7.3: 요약을 칩으로 시각화 (색상별 등급: ok/edit/warn/info/fail/muted)
         const chips = [];
         chips.push(`<span class="tw-summary-chip tw-summary-chip-info" title="Phase 2 번역 총 개수"><span class="tw-summary-chip-label">번역</span> <b>${translations.length}</b></span>`);
         if (usePhase45) {
@@ -8836,9 +8836,9 @@
     }
 
     async function confirmBatchStorageOverwrite(run, phaseLabel) {
-        // v0.7.28 (#D2-P1-4): storage cell 하드 덼어쓰기 보호.
+        // v0.7.28 (#D2-P1-4): storage cell 하드 덮어쓰기 보호.
         //   workflow JSON이 아닌 일반 번역이 들어있으면 (사람이 넣었을 가능성) 명시 수락 요구.
-        //   v0.7.18 이하의 'warn' 로그만으로는 실수로 덼어쓰는 걸 완전 차단 못함.
+        //   v0.7.18 이하의 'warn' 로그만으로는 실수로 덮어쓰는 걸 완전 차단 못함.
         // v0.7.33 (#D7-P1-3): snapshot 조회 실패는 fail-closed.
         //   기존 catch는 dwarn만 하고 confirm을 생략한 채 진행해 사용자가
         //   storage cell 상태를 모르고 덮어쓸 수 있었다. fetchOk=false도
@@ -8859,15 +8859,15 @@
             })();
             if (cellSnapshot.raw && !looksWorkflowJson) {
                 const ok = await twConfirm({
-                    title: 'storageStringId 기존 번역 덼어쓰기',
-                    message: `#${run.storageStringId} 칸에 워크플로우 JSON이 아닌 기존 번역(${cellSnapshot.raw.length}자)이 있습니다.\n${phaseLabel} 실행 결과가 이 칸을 덼어씁니다.\n\n계속할까요?`,
+                    title: 'storageStringId 기존 번역 덮어쓰기',
+                    message: `#${run.storageStringId} 칸에 워크플로우 JSON이 아닌 기존 번역(${cellSnapshot.raw.length}자)이 있습니다.\n${phaseLabel} 실행 결과가 이 칸을 덮어씁니다.\n\n계속할까요?`,
                     danger: true,
                 });
                 if (!ok) {
-                    appendBatchLog(`${phaseLabel} 실행 취소됨 — storage cell 덼어쓰기 거부`, 'info');
+                    appendBatchLog(`${phaseLabel} 실행 취소됨 — storage cell 덮어쓰기 거부`, 'info');
                     return false;
                 }
-                appendBatchLog(`${phaseLabel}: storage cell 덼어쓰기 수락 (기존 내용 ${cellSnapshot.raw.length}자)`, 'warn');
+                appendBatchLog(`${phaseLabel}: storage cell 덮어쓰기 수락 (기존 내용 ${cellSnapshot.raw.length}자)`, 'warn');
             }
             return true;
         } catch (e) {

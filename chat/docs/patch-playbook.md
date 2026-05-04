@@ -24,6 +24,7 @@ C:\Users\irisd\OneDrive\AI_Work\.codex_tmp\TMS_Script_review
 3. 전체 맥락은 `chat/docs/README.md`
 4. 상태 변경이면 `chat/docs/state-data-map.md`
 5. 검증 범위는 `chat/docs/verification-matrix.md`
+6. 주석을 추가/정리하면 `chat/docs/comment-policy.md`
 
 현재 상태 확인:
 
@@ -105,6 +106,8 @@ chat/docs/plans/completed/
 
 - 변경 범위를 작게 잡는다.
 - 새 helper는 이름만 보고 역할을 알 수 있게 만든다.
+- 코드 주석은 섹션 탐색, race/backup/migration/API 계약처럼 실수하면 위험한 이유만 짧게 남긴다.
+- 패치 배경, 긴 설계 이유, 함수 역할 설명은 [comment-policy.md](comment-policy.md)에 따라 문서로 옮긴다.
 - 외부 이벤트 진입 함수와 내부 helper를 분리한다.
 - 저장 실패를 무시하면 안 되는 경로는 boolean 반환과 rollback을 유지한다.
 - 저장 구조를 바꾸면 `CURRENT_SCHEMA_VERSION` bump, `SCHEMA_MIGRATIONS` step, 구조 테스트를 함께 추가한다.
@@ -143,6 +146,7 @@ chat/docs/plans/completed/
 - 문서가 소스보다 앞서가면 안 된다.
 - 확인되지 않은 계획은 `plans/`에 둔다.
 - 이미 해결된 이슈는 지우지 말고 해결 섹션에 남긴다.
+- 스크립트 안에 긴 주석을 남기기보다 관련 문서에 설명을 추가한다.
 
 ---
 

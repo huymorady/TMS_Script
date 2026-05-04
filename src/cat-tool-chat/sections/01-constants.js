@@ -27,11 +27,11 @@
         //   프로젝트 파일별로 동기화되지 않는 전역 설정.
         CATEGORY_GUIDELINES: 'tms_workflow_category_guidelines_v1',
         // v0.7.40: 카테고리 가이드라인 주입 전역 활성화 스위치 (boolean, 기본 true).
-        //   중/한 게임 번역 외 프로프트에서는 false로 두면 Phase 3/4+5 프롬프트에 카테고리 블록이 주입되지 않는다.
+        //   중/한 게임 번역 외 프롬프트에서는 false로 두면 Phase 3/4+5 프롬프트에 카테고리 블록이 주입되지 않는다.
         CATEGORY_GUIDELINES_ENABLED: 'tms_workflow_category_guidelines_enabled_v1',
         // v0.7.42: 테스트/디버깅 용. ON이면 phase 실행 시 LLM에 전달한 prompt 본문을
         //   run.promptLog에 누적 저장한다 (phase당 최근 3건 + 총 1MB cap).
-        //   기본 false. 용량 압박 시 즉시 OFF 해서 접고는 테스트 주기 용도.
+        //   기본 false. 용량 압박이 있으면 즉시 OFF로 되돌리는 테스트/디버깅용 설정.
         VERBOSE_PROMPT_LOG_ENABLED: 'tms_workflow_verbose_prompt_log_enabled_v1',
         // v0.7.43: Phase별 프롬프트 슬롯 (3개). 구조: { phase12?:string, phase3?:string, phase45?:string }
         //   각 슬롯 본문은 사용자 편집 가능하며 비어 있거나 미설정 시 기존

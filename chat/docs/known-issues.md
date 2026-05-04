@@ -131,4 +131,4 @@
 2. 라인 번호 수정 (가능하면 grep으로 anchor 재확인)
 3. `tests/`에 회귀 테스트 추가 (특히 race · validation · 마이그 영역)
 4. 마이그 동반 변경은 `CURRENT_SCHEMA_VERSION` bump + `SCHEMA_MIGRATIONS` step
-5. 주석에 `v0.7.x` prefix로 변경 anchor 남기기 (다음 minor 까지 유지)
+5. 주석은 `comment-policy.md` 기준으로 최소화하고, 패치 이력은 문서에 남긴다

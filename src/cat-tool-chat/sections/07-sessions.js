@@ -4,7 +4,7 @@
     // ========================================================================
     function loadSessions() {
         const v = lsGet(LS_KEYS.SESSIONS, {});
-        // v0.7.23 (#C2-P1-28): 타입 가드 — 부패당한 구조 시 기본값으로 폴백.
+        // v0.7.23 (#C2-P1-28): 타입 가드 — 손상된 구조면 기본값으로 폴백.
         if (v && typeof v === 'object' && !Array.isArray(v)) return v;
         warnStorageFallback(LS_KEYS.SESSIONS, 'sessions 구조가 객체가 아님', {
             type: Array.isArray(v) ? 'array' : typeof v,

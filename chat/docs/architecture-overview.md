@@ -182,12 +182,7 @@ happy path 한 번을 함수 체인으로 따라가면:
 
 ---
 
-## 7. 버전 주석 정책 (v0.7.15~)
+## 7. 주석 정책
 
-- `v0.7.x`: 변경 맥락이 살아있는 동안 inline 유지
-- `v0.6.x`: prefix 제거, git blame으로 추적
-- 누적 변경은 `git log --oneline`으로 확인
-
-```text
-git --no-pager log --oneline -30
-```
+코드 주석은 섹션 탐색, race/stale 방어, backup/restore, schema migration, TMS API/DOM 계약처럼 실수하면 위험한 이유만 짧게 남긴다.
+패치 배경, 긴 설계 이유, 버전별 변화는 [comment-policy.md](comment-policy.md), [patch-history.md](patch-history.md), [section-reference.md](section-reference.md)에서 관리한다.
