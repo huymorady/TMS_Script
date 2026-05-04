@@ -70,6 +70,46 @@
         try { localStorage.setItem(key, JSON.stringify(val)); return true; }
         catch (e) { console.error('[TMS Workflow] localStorage write failed', key, e); return false; }
     }
+    function clampStorageTuningValue(key, value) {
+        const limits = STORAGE_TUNING_LIMITS[key] || {};
+        const fallback = STORAGE_TUNING_DEFAULTS[key];
+        const n = Number(value);
+        if (!Number.isFinite(n)) return fallback;
+        const rounded = Math.round(n);
+        return Math.max(limits.min, Math.min(limits.max, rounded));
+    }
+    function normalizeStorageTuning(raw = {}) {
+        const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+        const out = {};
+        for (const key of Object.keys(STORAGE_TUNING_DEFAULTS)) {
+            out[key] = clampStorageTuningValue(key, source[key] == null ? STORAGE_TUNING_DEFAULTS[key] : source[key]);
+        }
+        return out;
+    }
+    function loadStorageTuning() {
+        return normalizeStorageTuning(lsGet(LS_KEYS.STORAGE_TUNING, {}));
+    }
+    function saveStorageTuning(patch = {}) {
+        const next = normalizeStorageTuning({ ...loadStorageTuning(), ...(patch || {}) });
+        const ok = lsSet(LS_KEYS.STORAGE_TUNING, next);
+        return ok ? next : loadStorageTuning();
+    }
+    function resetStorageTuning() {
+        const next = normalizeStorageTuning(STORAGE_TUNING_DEFAULTS);
+        const ok = lsSet(LS_KEYS.STORAGE_TUNING, next);
+        return ok ? next : loadStorageTuning();
+    }
+    function getStorageTuningValue(key) {
+        const tuning = loadStorageTuning();
+        return tuning[key] == null ? STORAGE_TUNING_DEFAULTS[key] : tuning[key];
+    }
+    function getBatchRunRetentionPolicy() {
+        const tuning = loadStorageTuning();
+        return {
+            keepRecent: tuning.batchRunsLimit,
+            maxAgeDays: tuning.batchRunMaxAgeDays,
+        };
+    }
     const CORRUPTED_STORAGE_PREFIX = '__tms_corrupted_';
     const CORRUPTED_STORAGE_RETENTION_DAYS = 30;
     const DAY_MS = 24 * 60 * 60 * 1000;

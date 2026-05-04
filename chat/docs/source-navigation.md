@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.13)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.14)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -190,6 +190,49 @@ getLatestBackupSnapshot
 refreshSessionStats
 -> getWorkspaceStats
 -> ws.hasErrors면 저장 현황 카드에 부분 실패 표시
+```
+
+---
+
+## v0.8.14 storage tuning helper 지도
+
+위치:
+- `src/cat-tool-chat/sections/01-constants.js`
+- `src/cat-tool-chat/sections/02-utils.js`
+- `src/cat-tool-chat/sections/07-sessions.js`
+- `src/cat-tool-chat/sections/08-idb-backup.js`
+- `src/cat-tool-chat/sections/15-batch-state.js`
+- `src/cat-tool-chat/sections/18-modal-lifecycle.js`
+- `src/cat-tool-chat/sections/20-settings/01-shell-and-tabs.js`
+- `src/cat-tool-chat/sections/20-settings/05-workspace.js`
+
+| 함수/상수 | 현재 위치 | 역할 |
+|---|---:|---|
+| `LS_KEYS.STORAGE_TUNING` | `01-constants.js` | 보관/성능 설정 저장 키 |
+| `STORAGE_TUNING_DEFAULTS` / `STORAGE_TUNING_LIMITS` | `01-constants.js` | 기본값과 허용 범위 |
+| `normalizeStorageTuning` | `02-utils.js` | raw 설정값을 정수 + min/max로 정규화 |
+| `loadStorageTuning` / `saveStorageTuning` / `resetStorageTuning` | `02-utils.js` | tuning LS load/save/reset |
+| `getStorageTuningValue` | `02-utils.js` | 런타임 call site에서 단일 값 조회 |
+| `getBatchRunRetentionPolicy` | `02-utils.js` | run 보관 수와 old-run 기준일 묶음 반환 |
+| `normalizeSaveBatchRunsOptions` | `15-batch-state.js` | `skipGc === true`만 GC bypass로 인정 |
+| `attachStorageTuningHandlers` | `20-settings/05-workspace.js` | 워크스페이스 tuning save/reset 연결 |
+
+현재 연결:
+
+```text
+Workspace > 보관 · 성능 설정
+-> saveStorageTuning / resetStorageTuning
+-> refreshStorageTuningControls
+
+pruneExpiredSessions
+-> getStorageTuningValue('sessionTtlDays')
+
+saveBatchRuns
+-> normalizeSaveBatchRunsOptions
+-> getStorageTuningValue('batchRunsLimit')
+
+startSegmentWatcher
+-> getStorageTuningValue('segmentPollIntervalMs')
 ```
 
 ---

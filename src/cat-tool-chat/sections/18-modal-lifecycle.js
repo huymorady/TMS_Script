@@ -66,7 +66,7 @@
                     console.error('[TMS-WF] 세그먼트 자동 갱신 실패:', e);
                 }
             }
-        }, SESSION_CHECK_INTERVAL);
+        }, getStorageTuningValue('segmentPollIntervalMs'));
     }
     function stopSegmentWatcher() {
         if (segmentWatcherId) {

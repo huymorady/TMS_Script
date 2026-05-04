@@ -171,6 +171,7 @@
         // v0.7.9: 워크스페이스 모든 패널 일괄 갱신
         function refreshWorkspaceUi() {
             try { refreshSessionStats(); } catch (e) { dwarn('stats refresh 실패', e); }
+            try { refreshStorageTuningControls(); } catch (e) { dwarn('tuning refresh 실패', e); }
             try { refreshRunsTable(); } catch (e) { dwarn('runs refresh 실패', e); }
             try { refreshOverridesTable(); } catch (e) { dwarn('overrides refresh 실패', e); }
             refreshSlotsTable().catch(e => dwarn('slots refresh 실패', e));
@@ -185,6 +186,68 @@
             attachRunSessionsPopoverHandlers();
             attachWorkspaceDangerHandlers();
             attachSessionMaintenanceHandlers();
+            attachStorageTuningHandlers();
+        }
+
+        function refreshStorageTuningControls() {
+            const tuning = loadStorageTuning();
+            const section = $('.tw-ws-tuning-section', overlay);
+            if (!section) return;
+            for (const [key, value] of Object.entries(tuning)) {
+                const input = section.querySelector(`[data-tuning-key="${key}"]`);
+                if (input) input.value = String(value);
+                for (const label of $$(`[data-tuning-label="${key}"]`, overlay)) {
+                    label.textContent = String(value);
+                }
+            }
+            const pruneBtn = $('.tw-btn-ws-runs-prune', overlay);
+            if (pruneBtn) {
+                pruneBtn.title = `최근 ${tuning.batchRunsLimit}개를 제외하고 ${tuning.batchRunMaxAgeDays}일 초과된 완료 run을 정리 (활성/실행중 run은 보호)`;
+            }
+        }
+
+        function readStorageTuningForm() {
+            const section = $('.tw-ws-tuning-section', overlay);
+            const patch = {};
+            if (!section) return patch;
+            for (const input of $$('[data-tuning-key]', section)) {
+                patch[input.getAttribute('data-tuning-key')] = input.value;
+            }
+            return patch;
+        }
+
+        function attachStorageTuningHandlers() {
+            const section = $('.tw-ws-tuning-section', overlay);
+            if (!section) return;
+            section.addEventListener('click', onStorageTuningClick);
+        }
+
+        async function onStorageTuningClick(e) {
+            const save = e.target.closest('.tw-btn-storage-tuning-save');
+            if (save) {
+                const tuning = saveStorageTuning(readStorageTuningForm());
+                logActivity('config', '보관/성능 설정 저장', tuning);
+                toast('보관/성능 설정을 저장했습니다.', 'success');
+                refreshStorageTuningControls();
+                refreshSessionStats();
+                try { startSegmentWatcher(); } catch (_) {}
+                return;
+            }
+            const reset = e.target.closest('.tw-btn-storage-tuning-reset');
+            if (reset) {
+                const ok = await twConfirm({
+                    title: '보관/성능 설정 초기화',
+                    message: '세션 TTL, run 보관 수, 감지 간격을 기본값으로 되돌립니다.\n\n계속하시겠습니까?',
+                });
+                if (!ok) return;
+                const tuning = resetStorageTuning();
+                logActivity('config', '보관/성능 설정 기본값 복원', tuning);
+                toast('보관/성능 설정을 기본값으로 되돌렸습니다.', 'success');
+                refreshStorageTuningControls();
+                refreshSessionStats();
+                try { startSegmentWatcher(); } catch (_) {}
+                return;
+            }
         }
 
         // v0.7.9: Batch Run 섹션 이벤트 위임
@@ -199,22 +262,23 @@
             if (refresh) { refreshRunsTable(); refreshSessionStats(); return; }
             const prune = e.target.closest('.tw-btn-ws-runs-prune');
             if (prune) {
-                const dry = pruneOldRuns({ keepRecent: 10, maxAgeDays: 30, dryRun: true });
+                const policy = getBatchRunRetentionPolicy();
+                const dry = pruneOldRuns({ ...policy, dryRun: true });
                 if (!dry.candidates.length) {
-                    toast('정리 대상 run이 없습니다 (정책: 최근 10개 유지 / 30일 초과 / 활성·실행중 보호).', 'info');
+                    toast(`정리 대상 run이 없습니다 (정책: 최근 ${policy.keepRecent}개 유지 / ${policy.maxAgeDays}일 초과 / 활성·실행중 보호).`, 'info');
                     return;
                 }
                 const sample = dry.candidates.slice(0, 5).map(c => `• ${c.id} (${c.status}, ${c.ageDays}일)`).join('\n');
                 const more = dry.candidates.length > 5 ? `\n…외 ${dry.candidates.length - 5}개` : '';
                 const ok = await twConfirm({
                     title: '오래된 run 정리',
-                    message: `정책: 최근 10개 유지 / 30일 초과 / 활성·실행중 run 보호\n\n` +
+                    message: `정책: 최근 ${policy.keepRecent}개 유지 / ${policy.maxAgeDays}일 초과 / 활성·실행중 run 보호\n\n` +
                         `정리 대상 ${dry.candidates.length}개:\n${sample}${more}\n\n` +
                         `짝 override + 세션의 importedFromRunId도 함께 정리됩니다.\n계속하시겠습니까?`,
                     danger: true,
                 });
                 if (!ok) return;
-                const r = pruneOldRuns({ keepRecent: 10, maxAgeDays: 30, dryRun: false });
+                const r = pruneOldRuns({ ...policy, dryRun: false });
                 logActivity('prune', `오래된 run 정리`, { runs: r.removed, overrideRuns: r.removedOverrideRuns, nullifiedSessions: r.nullifiedSessions });
                 toast(`정리 완료: run ${r.removed} / override run ${r.removedOverrideRuns} / 세션 nullify ${r.nullifiedSessions}`, 'success');
                 refreshWorkspaceUi();
@@ -596,7 +660,7 @@
             if (removed > 0) {
                 toast(`오래된 세션 ${removed}개 삭제됨`, 'success');
             } else {
-                toast(`${SESSION_TTL_DAYS}일 이상 된 세션이 없습니다.`, 'info');
+                toast(`${getStorageTuningValue('sessionTtlDays')}일 이상 된 세션이 없습니다.`, 'info');
             }
             refreshSessionStats();
         }

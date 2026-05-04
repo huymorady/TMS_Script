@@ -729,6 +729,19 @@
 .tw-session-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 .tw-session-info-body { font-size: 12px; color: #aaa; line-height: 1.7; }
 .tw-stat-hint { font-size: 11px; color: #888; margin-top: 8px; font-style: italic; }
+.tw-ws-tuning-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 8px; align-items: end;
+}
+.tw-ws-tuning-grid label {
+    display: flex; flex-direction: column; gap: 4px;
+    font-size: 11px; color: #aaa;
+}
+.tw-ws-tuning-grid input {
+    height: 28px; padding: 4px 8px;
+    background: #1a1a1a; border: 1px solid #333; border-radius: 4px;
+    color: #e0e0e0; font-size: 12px;
+}
 
 /* v0.7.9: 워크스페이스 관리 (run/override/IDB slot 표) */
 .tw-ws-section-head {

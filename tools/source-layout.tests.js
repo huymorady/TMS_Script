@@ -111,6 +111,13 @@ const contextPath = path.join(
   "sections",
   "14-context-and-prompts.js",
 );
+const batchStatePath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "15-batch-state.js",
+);
 const utilsPath = path.join(
   repoRoot,
   "src",
@@ -212,6 +219,10 @@ function readAppliedFromBatchSource() {
 
 function readContextSource() {
   return fs.readFileSync(contextPath, "utf8");
+}
+
+function readBatchStateSource() {
+  return fs.readFileSync(batchStatePath, "utf8");
 }
 
 function readUtilsSource() {
@@ -674,5 +685,66 @@ test("storage backup maintenance is timeout, timestamp, and cache aware", () => 
     lifecycle.includes("async function runModalOpenMaintenance(") &&
       lifecycle.includes("await runModalOpenMaintenance();"),
     "modal open should delegate cached maintenance",
+  );
+});
+
+test("storage tuning controls drive retention and polling constants", () => {
+  const constants = readConstantsSource();
+  const utils = readUtilsSource();
+  const sessions = readSessionsSource();
+  const backup = readBackupSource();
+  const batchState = readBatchStateSource();
+  const lifecycle = readLifecycleSource();
+  const shell = readSettingsShellSource();
+  const workspace = readSettingsWorkspaceSource();
+
+  [
+    "STORAGE_TUNING: 'tms_workflow_storage_tuning_v1'",
+    "const STORAGE_TUNING_DEFAULTS",
+    "const STORAGE_TUNING_LIMITS",
+  ].forEach((snippet) => {
+    assert.ok(constants.includes(snippet), `constants should include ${snippet}`);
+  });
+
+  [
+    "function normalizeStorageTuning(",
+    "function loadStorageTuning(",
+    "function saveStorageTuning(",
+    "function resetStorageTuning(",
+    "function getStorageTuningValue(",
+    "function getBatchRunRetentionPolicy(",
+  ].forEach((signature) => {
+    assert.ok(utils.includes(signature), `utils should define ${signature}`);
+  });
+
+  assert.ok(
+    sessions.includes("getStorageTuningValue('sessionTtlDays')"),
+    "session TTL should read from storage tuning",
+  );
+  assert.ok(
+    backup.includes("getStorageTuningValue('sessionBackupThreshold')"),
+    "session backup threshold should read from storage tuning",
+  );
+  assert.ok(
+    batchState.includes("function normalizeSaveBatchRunsOptions(") &&
+      batchState.includes("getStorageTuningValue('batchRunsLimit')") &&
+      batchState.includes("options.skipGc === true"),
+    "batch run save should use tuned limit and explicit skipGc contract",
+  );
+  assert.ok(
+    lifecycle.includes("getStorageTuningValue('segmentPollIntervalMs')"),
+    "segment watcher interval should read from storage tuning",
+  );
+  assert.ok(
+    shell.includes("tw-ws-tuning-section") &&
+      shell.includes('data-tuning-key="sessionTtlDays"') &&
+      shell.includes('data-tuning-key="batchRunsLimit"'),
+    "workspace settings shell should render tuning inputs",
+  );
+  assert.ok(
+    workspace.includes("function attachStorageTuningHandlers(") &&
+      workspace.includes("saveStorageTuning(") &&
+      workspace.includes("resetStorageTuning()"),
+    "workspace settings should wire save/reset tuning handlers",
   );
 });

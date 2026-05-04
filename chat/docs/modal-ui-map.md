@@ -7,7 +7,7 @@
 - 버튼/탭/렌더 함수/상태 저장소의 연결고리를 한눈에 본다.
 - 새 패치 전에 어느 범위를 건드려야 하는지 빠르게 판단한다.
 
-기준 버전: `v0.8.13`
+기준 버전: `v0.8.14`
 
 주요 소스:
 - 모달 HTML: `src/cat-tool-chat/sections/16-modal/01-template.js`
@@ -387,6 +387,7 @@ flowchart TD
 ├─ .tw-ws-runs-section              Batch Run 관리
 ├─ .tw-ws-overrides-section         Override 관리
 ├─ .tw-ws-slots-section             IDB 백업 슬롯
+├─ .tw-ws-tuning-section            보관 · 성능 설정
 ├─ 백업 · 복원 export matrix
 ├─ .tw-ws-activity-section          Activity / 감사 로그
 ├─ .tw-ws-danger-section            위험 영역
@@ -400,6 +401,7 @@ flowchart TD
 | Run 관리 | `onWorkspaceRunsClick` | `BATCH_RUNS`, active run | `20-settings/05-workspace.js` |
 | Override 관리 | `onWorkspaceOverridesClick` | `REVIEW_OVERRIDES` | `20-settings/05-workspace.js` |
 | IDB 슬롯 | `onWorkspaceSlotsClick` | IndexedDB backup slots | `20-settings/05-workspace.js` |
+| 보관/성능 설정 | `onStorageTuningClick` | `STORAGE_TUNING` | `20-settings/05-workspace.js` |
 | Activity | `onWorkspaceActivityClick` | `ACTIVITY_LOG`, log level | `20-settings/05-workspace.js` |
 | Danger | `onWorkspaceDangerClick` | workspace reset, pre-action backup | `20-settings/05-workspace.js` |
 | Session prune | `onSessionPruneClick` | `SESSIONS` | `20-settings/05-workspace.js` |

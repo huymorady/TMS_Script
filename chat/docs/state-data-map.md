@@ -1,11 +1,11 @@
-# cat-tool-chat 상태 / 저장소 지도 (v0.8.13)
+# cat-tool-chat 상태 / 저장소 지도 (v0.8.14)
 
 이 문서는 `cat-tool-chat.user.js`가 쓰는 상태와 저장소를 한눈에 찾기 위한 지도다.
 
 대상:
 - 원본 소스: `src/cat-tool-chat/`
 - 배포 파일: `cat-tool-chat.user.js`
-- 기준 버전: `SCRIPT_VERSION = 0.8.13`
+- 기준 버전: `SCRIPT_VERSION = 0.8.14`
 
 중요 원칙:
 - `localStorage`가 주 저장소다.
@@ -28,6 +28,7 @@
 | 리뷰 직접 수정 | `LS_KEYS.REVIEW_OVERRIDES` | `sections/12-review-overrides.js` | 리뷰 행 inline edit, 최종 후보 계산 | phase 원본은 불변으로 두고 override만 별도 저장한다. |
 | 모달 위치/크기 | `LS_KEYS.MODAL_POS`, `LS_KEYS.MODAL_SIZE` | `sections/16-modal/*`, `sections/18-modal-lifecycle.js` | 모달 이동/크기 조절 | UI만 담당한다. 데이터 복원 대상은 아니다. |
 | 작업 로그 | `LS_KEYS.ACTIVITY_LOG` | `sections/03-activity.js` | 워크스페이스 activity 탭, debug surface | 운영 추적용 ring 로그다. |
+| 보관/성능 설정 | `LS_KEYS.STORAGE_TUNING` | `sections/02-utils.js`, `sections/20-settings/05-workspace.js` | 세션 TTL, run 보관, watcher interval, 백업 주기 | 값은 key별 min/max로 정규화된다. |
 | 백업 슬롯 | IndexedDB `tms-workflow-backup/snapshots` | `sections/08-idb-backup.js` | 수동 백업, 자동 백업, 부분/전체 복원 | 기본 백업은 원문 세그먼트와 prompt log raw를 제외한다. 명시적 `includeRaw` 옵션만 raw를 보존한다. |
 
 ---
@@ -76,6 +77,7 @@
 | `OVERRIDE_WRITE_COUNTER` | override 자동 백업 카운터 | `_bumpOverrideWriteCounter` |
 | `SESSION_WRITE_COUNTER` | session 자동 백업 카운터 | `_bumpSessionWriteCounter` |
 | `ACTIVITY_LOG` | activity 로그 | `logActivity`, activity UI |
+| `STORAGE_TUNING` | 보관/성능 설정 | `loadStorageTuning`, `saveStorageTuning` |
 | `CATEGORY_GUIDELINES` | 카테고리별 세부 가이드라인 | `loadCategoryGuidelines`, `saveCategoryGuidelines` |
 | `CATEGORY_GUIDELINES_ENABLED` | 카테고리 가이드라인 주입 스위치 | `loadCategoryGuidelinesEnabled` |
 | `VERBOSE_PROMPT_LOG_ENABLED` | phase prompt log 저장 스위치 | `loadVerbosePromptLogEnabled` |
@@ -312,6 +314,30 @@ snapshot 구조:
 - `hash`는 짧은 동기 해시다. 보안용이 아니라 변경 감지용이다.
 - `textLength`는 v0.8.12부터 같이 저장하며, 해시 충돌 가능성을 좁히는 보조 단서다.
 - TMS textarea 내용이 사용자가 직접 바꾼 것인지, 배치 적용분인지 판단할 때 쓰인다.
+
+### Storage tuning
+
+위치:
+- `LS_KEYS.STORAGE_TUNING`
+- 소유: `sections/02-utils.js`
+- UI: `sections/20-settings/05-workspace.js`
+
+대표 구조:
+
+```js
+{
+  sessionTtlDays: 30,
+  batchRunsLimit: 10,
+  batchRunMaxAgeDays: 30,
+  segmentPollIntervalMs: 500,
+  sessionBackupThreshold: 30
+}
+```
+
+주의:
+- 저장 시 `STORAGE_TUNING_LIMITS`로 정수 clamp를 거친다.
+- 기본값은 기존 상수와 같아서 미설정 사용자는 동작이 바뀌지 않는다.
+- `segmentPollIntervalMs`를 너무 낮추면 페이지 부담이 커질 수 있다.
 
 ### Category guidelines
 

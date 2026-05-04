@@ -21,6 +21,8 @@
     function showSettingsPanel() {
         if ($('.tw-settings-overlay', modalEl)) return;
 
+        const storageTuning = loadStorageTuning();
+        const retentionPolicyTitle = `최근 ${storageTuning.batchRunsLimit}개를 제외하고 ${storageTuning.batchRunMaxAgeDays}일 초과된 완료 run을 정리 (활성/실행중 run은 보호)`;
         const overlay = document.createElement('div');
         overlay.className = 'tw-settings-overlay';
         overlay.innerHTML = `
@@ -100,7 +102,7 @@
             <div class="tw-stat-title">🧹 채팅 세션 관리</div>
             <div class="tw-session-buttons">
                 <button class="tw-btn tw-btn-ghost tw-btn-session-prune">
-                    🗓️ ${SESSION_TTL_DAYS}일 이상 된 세션 정리
+                    🗓️ <span data-tuning-label="sessionTtlDays">${storageTuning.sessionTtlDays}</span>일 이상 된 세션 정리
                 </button>
                 <button class="tw-btn tw-btn-danger tw-btn-session-clear-all">
                     ⚠️ 모든 세션 삭제
@@ -112,7 +114,7 @@
             <div class="tw-ws-section-head">
                 <div class="tw-stat-title">🧪 Batch Run 관리</div>
                 <div class="tw-ws-section-head-actions">
-                    <button class="tw-btn tw-btn-ghost tw-btn-ws-runs-prune" title="최근 10개를 제외하고 30일 초과된 완료 run을 정리 (활성/실행중 run은 보호)">🧹 오래된 run 정리</button>
+                    <button class="tw-btn tw-btn-ghost tw-btn-ws-runs-prune" title="${escapeHtml(retentionPolicyTitle)}">🧹 오래된 run 정리</button>
                     <button class="tw-btn tw-btn-ghost tw-btn-ws-runs-refresh" title="목록 갱신">🔄</button>
                 </div>
             </div>
@@ -138,7 +140,24 @@
                 </div>
             </div>
             <div class="tw-ws-slots-body"></div>
-            <div class="tw-stat-hint">💡 ${BACKUP_SLOT_COUNT}칸 ring buffer. override ${OVERRIDE_BACKUP_THRESHOLD}회마다 / phase45 완료 시 자동 저장됩니다.</div>
+            <div class="tw-stat-hint">💡 ${BACKUP_SLOT_COUNT}칸 ring buffer. override ${OVERRIDE_BACKUP_THRESHOLD}회마다 / 세션 저장 ${storageTuning.sessionBackupThreshold}회마다 / phase45 완료 시 자동 저장됩니다.</div>
+        </div>
+        <div class="tw-session-actions tw-ws-tuning-section">
+            <div class="tw-ws-section-head">
+                <div class="tw-stat-title">⚙️ 보관 · 성능 설정</div>
+                <div class="tw-ws-section-head-actions">
+                    <button class="tw-btn tw-btn-ghost tw-btn-storage-tuning-reset" title="기본값으로 되돌리기">↩ 기본값</button>
+                    <button class="tw-btn tw-btn-primary tw-btn-storage-tuning-save" title="설정 저장">💾 저장</button>
+                </div>
+            </div>
+            <div class="tw-ws-tuning-grid">
+                <label>세션 TTL(일)<input type="number" min="1" max="365" step="1" data-tuning-key="sessionTtlDays" value="${storageTuning.sessionTtlDays}"></label>
+                <label>보관 run 수<input type="number" min="3" max="100" step="1" data-tuning-key="batchRunsLimit" value="${storageTuning.batchRunsLimit}"></label>
+                <label>오래된 run 기준(일)<input type="number" min="1" max="365" step="1" data-tuning-key="batchRunMaxAgeDays" value="${storageTuning.batchRunMaxAgeDays}"></label>
+                <label>세그먼트 감지(ms)<input type="number" min="250" max="5000" step="50" data-tuning-key="segmentPollIntervalMs" value="${storageTuning.segmentPollIntervalMs}"></label>
+                <label>세션 백업 주기<input type="number" min="5" max="500" step="1" data-tuning-key="sessionBackupThreshold" value="${storageTuning.sessionBackupThreshold}"></label>
+            </div>
+            <div class="tw-stat-hint">💡 저장 즉시 적용됩니다. 세그먼트 감지 간격은 값이 작을수록 빠르지만 페이지 부담이 커집니다.</div>
         </div>
         <div class="tw-session-actions">
             <div class="tw-stat-title">📦 백업 · 복원</div>
@@ -193,7 +212,7 @@
         <div class="tw-session-info">
             <div class="tw-stat-title">ℹ️ 자동 정리 정책</div>
             <div class="tw-session-info-body">
-                • 마지막 대화로부터 <strong>${SESSION_TTL_DAYS}일</strong> 이상 지난 세션은 모달 열 때 자동 삭제됩니다.<br>
+                • 마지막 대화로부터 <strong data-tuning-label="sessionTtlDays">${storageTuning.sessionTtlDays}</strong>일 이상 지난 세션은 모달 열 때 자동 삭제됩니다.<br>
                 • 자동 정리는 <strong>세션에만 적용</strong>되며 시스템 프롬프트는 영향받지 않습니다.<br>
                 • 데이터는 브라우저 localStorage에 저장됩니다 (쿠키 사용 안 함).
             </div>

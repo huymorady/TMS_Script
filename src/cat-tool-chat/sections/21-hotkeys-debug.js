@@ -104,6 +104,8 @@
             escapeHtml, LS_KEYS,
             getDebugSurfaceSetting, isDebugSurfaceEnabled,
             pruneCorruptedStorageQuarantine, parseCorruptedStorageTimestamp, copyActivityMeta,
+            normalizeStorageTuning, loadStorageTuning, saveStorageTuning,
+            resetStorageTuning, getStorageTuningValue, getBatchRunRetentionPolicy,
         };
     }
 

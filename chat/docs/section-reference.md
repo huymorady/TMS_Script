@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.13)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.14)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -20,6 +20,7 @@
 - `LS_KEYS` — 스키마 키 dict
 - `CURRENT_SCHEMA_VERSION = 1`, `SCHEMA_MIGRATIONS = {}` (infra만)
 - `BACKUP_DB_NAME`, `BACKUP_SLOT_COUNT = 5`, `OVERRIDE_BACKUP_THRESHOLD = 10`, `SESSION_BACKUP_THRESHOLD = 30`
+- `STORAGE_TUNING_DEFAULTS`, `STORAGE_TUNING_LIMITS` — 워크스페이스 보관/성능 설정의 기본값과 허용 범위
 - `CATEGORY_CATALOG` (frozen `[{id, name}]`, 22개)
 - `DEFAULT_PROMPT`, `BATCH_PHASE_FRAME`(§9 참조)
 
@@ -30,6 +31,7 @@
 - v0.7.7 #12: ring 5 슬롯 round-robin (modulo)
 - v0.7.38 #D12: 카테고리 0–21 V3.1 spec 고정. 변경 시 LS 마이그 필요
 - v0.7.43: phase 슬롯 키 하드코드 `phase12 / phase3 / phase45`
+- v0.8.14: `SESSION_TTL_DAYS`, `BATCH_RUNS_LIMIT`, `SESSION_CHECK_INTERVAL`, `SESSION_BACKUP_THRESHOLD`는 기본값이며 실제 런타임 값은 `LS_KEYS.STORAGE_TUNING`으로 조정 가능
 
 ---
 
@@ -48,6 +50,7 @@
 - `ensureSchemaVersion()` — 마이그 게이트 (현재 no-op)
 - `twConfirm({title, message, ...})`, `twChooseRestoreScope({slot, counts})`
 - `getDebugSurfaceSetting({warn})`, `isDebugSurfaceEnabled(options)` — debug surface on/off 판별
+- `normalizeStorageTuning`, `loadStorageTuning`, `saveStorageTuning`, `resetStorageTuning`, `getStorageTuningValue`, `getBatchRunRetentionPolicy` — 보관/성능 설정 load/save/sanitize
 - `escapeHtml`
 
 **데이터 구조.**
@@ -64,6 +67,7 @@
 - v0.7.26 #C5-P1-18 → v0.7.36 #D10-P2: 디버그 surface는 opt-in 게이트
 - v0.8.10: `tms_workflow_debug_surface`는 `on/off`만 인정하며, 그 외 값은 `warn:true` 호출에서 한 번 경고 후 `off` 처리
 - v0.8.11: `__tms_corrupted_*` 키는 timestamp suffix가 있고 30일을 넘은 항목만 자동 삭제. malformed suffix는 보존
+- v0.8.14: storage tuning 값은 정수로 반올림한 뒤 key별 min/max로 clamp한다. 잘못된 값은 기본값으로 되돌린다
 
 ---
 
@@ -159,7 +163,7 @@
 
 ## §7 세션 관리 (L1496–1977)
 
-**목적.** stringId 단위 세션(메시지/system/source/import 메타) CRUD + 30일 TTL 자동 정리.
+**목적.** stringId 단위 세션(메시지/system/source/import 메타) CRUD + storage tuning 기반 TTL 자동 정리.
 
 **주요 entry point.**
 - `loadSessions()`, `saveSessions(sessions)` — 타입 가드 (object only)
@@ -170,12 +174,13 @@
 
 **데이터 구조.**
 - 세션: `{messages: [{role:'user'|'ai', content}], system?, source?: 'manual'|'batch_import', importedFromRunId?, importedAt?, updated}`
-- TTL: 30일
+- TTL: 기본 30일, `STORAGE_TUNING.sessionTtlDays`로 조정 가능
 
 **주의사항.**
-- v0.7.23 #C2-P1-13: 세션 쓰기마다 카운터 bump → threshold 30회마다 IDB backup
+- v0.7.23 #C2-P1-13: 세션 쓰기마다 카운터 bump → 기본 threshold 30회마다 IDB backup
 - v0.7.23 #C2-P1-28: load 시 object 가드 (Array면 `{}` 폴백, 그러나 silent)
 - v0.8.13: workspace stats에서 sessions/prompts/runs/overrides/LS 크기 계산 중 일부가 실패해도 나머지 값을 표시하고, 실패 소스는 워크스페이스 카드에 경고로 노출
+- v0.8.14: 세션 TTL과 run 수동 prune 정책은 `getStorageTuningValue` / `getBatchRunRetentionPolicy`를 통해 읽는다
 - TTL은 modal open 시에만 prune
 
 ---
@@ -190,6 +195,7 @@
 - `readAllBackupSlots()`, `getLatestBackupSnapshot()` — 최신 슬롯은 `savedAt` parsed timestamp 기준으로 정렬
 - `buildBackupSnapshot(trigger, options)` — sessions/overrides/runs. 기본은 raw·promptLog·.raw 제외, `{includeRaw:true}`면 raw payload 보존
 - `triggerBackupAsync(reason)` — threshold 체크 후 write
+- `_bumpSessionWriteCounter()` — `STORAGE_TUNING.sessionBackupThreshold` 값에 도달하면 backup trigger
 - `maybeRestoreFromBackup()` — LS 비어 있고 IDB에 있으면 prompt
 - `restoreFromBackupSlot(slot, scope)` — scope 부분 복원 (v0.7.24)
 
@@ -330,6 +336,7 @@
 
 **주요 entry point.**
 - `loadBatchRuns()`, `saveBatchRuns(runs, {skipGc})`
+- `normalizeSaveBatchRunsOptions(opts)` — `skipGc === true`만 GC bypass로 인정
 - `getActiveBatchRunId()`, `setActiveBatchRunId(runId)`
 - `makeBatchRunId(params)` — `yyyyMMddHHmmssMMM-p{pid}-f{fid}-l{lid}-{rand4}`
 - `makeAttemptId()` — phase별 echo check
@@ -362,7 +369,8 @@ run = {
 ```
 
 **주의사항.**
-- `BATCH_RUNS_LIMIT = 10` GC (active 항상 유지)
+- batch run GC keep 수는 기본 10개이며 `STORAGE_TUNING.batchRunsLimit`로 조정 가능. active는 항상 유지
+- `skipGc`는 restore/import/rollback처럼 전체 run 보존이 필요한 경로에서만 명시적으로 `true`로 전달한다
 - v0.7.18 #4: persist 실패(quota) → throw / toast
 - v0.7.33 #D7: attempt_id echo 검증
 - v0.7.34 #D8: cross-tab lease + active hijack 방지
@@ -458,7 +466,7 @@ run = {
 
 ## §18 모달 Show/Hide + 자동 감지 (L8067–8259)
 
-**목적.** showModal/hideModal, modal-open maintenance, segment 자동 감지(0.5s polling, epoch 가드), `loadSegmentInfo` race 가드.
+**목적.** showModal/hideModal, modal-open maintenance, segment 자동 감지(storage tuning 기반 polling, epoch 가드), `loadSegmentInfo` race 가드.
 
 **주요 entry point.**
 - `showModal()` — `runModalOpenMaintenance()` → batch sync → render
@@ -472,7 +480,8 @@ run = {
 - v0.7.29 #D3-P1-7: `currentSegment = null` 진입 초기화
 - v0.8.11: `showModal()` 진입 maintenance에서 오래된 손상 LS 격리 키를 정리
 - v0.8.13: 모달을 여러 번 열어도 schema/IDB/prune 유지보수를 매번 반복하지 않도록 캐시
-- watcher 폴링 500ms 하드코드
+- v0.8.14: segment watcher interval은 기본 500ms이며 `STORAGE_TUNING.segmentPollIntervalMs`로 조정 가능
+- watcher 폴링은 storage tuning 값이 너무 낮으면 페이지 부담이 커질 수 있다
 
 ---
 
@@ -523,7 +532,7 @@ run = {
 - `refreshSystemPrompts()`, `refreshPhasePromptSlots()`, `refreshCategoryGuidelines()`, `refreshWorkspaceUi()`
 - `refreshCategoryTokenMeter()` (v0.7.47)
 - 카테고리: search, single-expand 카드 그리드, inline editor (400ms debounce save)
-- 워크스페이스: 세션 prune/clear, run GC, override GC, IDB 슬롯, backup/restore, export/import, danger zone (factory reset)
+- 워크스페이스: 세션 prune/clear, run GC, override GC, IDB 슬롯, backup/restore, export/import, 보관/성능 설정, danger zone (factory reset)
 
 **System prompt helper 역할 (v0.8.7).**
 
@@ -566,6 +575,8 @@ run = {
 | `onRunSessionsPopoverClick` | `05-workspace.js` | run별 연결 세션 popover 열기 | `.tw-btn-ws-run-sessions`, `openRunSessionsPopover` | disabled/대상 없음이면 return |
 | `onWorkspaceDangerClick` | `05-workspace.js` | workspace/full reset confirm, pre-backup, reset 실행 | `preActionBackup`, `factoryResetWorkspace`, `syncBatchRunFromLs` | 실패 시 activity error + toast |
 | `onSessionPruneClick` | `05-workspace.js` | TTL 만료 chat session 수동 정리 | `pruneExpiredSessions`, `refreshSessionStats` | 제거 대상 없으면 info toast |
+| `attachStorageTuningHandlers` | `05-workspace.js` | 보관/성능 설정 save/reset 버튼 연결 | `saveStorageTuning`, `resetStorageTuning`, `refreshStorageTuningControls` | confirm 취소 또는 DOM 없음이면 return |
+| `refreshStorageTuningControls` | `05-workspace.js` | tuning input/label/title을 현재 LS 값으로 동기화 | `loadStorageTuning`, `.tw-ws-tuning-section` | 섹션 없으면 return |
 
 **주의사항.**
 - v0.7.40: enable toggle UI

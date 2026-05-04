@@ -8,6 +8,14 @@
         return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
     }
 
+    function normalizeSaveBatchRunsOptions(opts = {}) {
+        const options = { skipGc: opts && opts.skipGc === true };
+        if (opts && opts.skipGc != null && opts.skipGc !== true && opts.skipGc !== false) {
+            try { dwarn('saveBatchRuns skipGc 값이 boolean이 아니어서 false로 처리', { skipGc: opts.skipGc }); } catch (_) {}
+        }
+        return options;
+    }
+
     function saveBatchRuns(runs, opts = {}) {
         // GC: 최근 updatedAt 기준 BATCH_RUNS_LIMIT개만 보관. activeRunId는 무조건 포함.
         // v0.7.18 (#3): restore/import 경로에서는 opts.skipGc=true로 전체 보존.
@@ -15,14 +23,18 @@
         // v0.7.32 (#D6-P2-11): GC로 삭제되는 run 관련 dangling 데이터도 같이 정리.
         //   이전에는 GC는 runs[id]만 넘고 review override와 SESSIONS importedFromRunId가 남아
         //   review tab에서 곳 없는 run을 가리키는 레코드가 쓰레기로 남았다.
+        const options = normalizeSaveBatchRunsOptions(opts);
+        const limit = getStorageTuningValue('batchRunsLimit');
         const ids = Object.keys(runs || {});
         const deletedIds = [];
-        if (!opts.skipGc && ids.length > BATCH_RUNS_LIMIT) {
+        if (options.skipGc === true) {
+            // 명시적 보존 경로: restore/import/rollback처럼 호출부가 전체 run 집합 보존을 책임지는 경우.
+        } else if (ids.length > limit) {
             const activeId = getActiveBatchRunId();
             const sorted = ids
                 .map(id => ({ id, ts: runs[id]?.updatedAt || runs[id]?.createdAt || '' }))
                 .sort((a, b) => (b.ts || '').localeCompare(a.ts || ''));
-            const keep = new Set(sorted.slice(0, BATCH_RUNS_LIMIT).map(x => x.id));
+            const keep = new Set(sorted.slice(0, limit).map(x => x.id));
             if (activeId) keep.add(activeId);
             for (const id of ids) {
                 if (!keep.has(id)) {

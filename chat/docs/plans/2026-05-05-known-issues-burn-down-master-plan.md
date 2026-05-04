@@ -42,7 +42,7 @@ Run `npm run verify`, targeted local tests, and `git diff --check`.
 |---|---|---|---|
 | `v0.8.12` | Small correctness + stale-row cleanup | `§4 normalizeId`, `§6 data-key`, `§11 hash collision`, `§19 requestSegment/fetchOk`, stale `§14 Context ID`, stale `§5 duplicate token order`, stale `§15 activeCategoryIds` | Low-risk helper hardening and evidence tests |
 | `v0.8.13` | IDB and workspace maintenance | `§8 transaction timeout`, `§8 savedAt sort`, `§8 includeRaw`, `§7 stats error flag`, `§18 open maintenance cache` | Completed: backup reliability helpers, stats visibility, modal maintenance cache |
-| `v0.8.14` | Batch run retention/settings | `§15 BATCH_RUNS_LIMIT`, `§15 skipGc contract`, `§1 SESSION_BACKUP_THRESHOLD`, `§7 SESSION_TTL_DAYS`, `§18 poll interval` | Settings/constants exposure or explicit documentation with asserts |
+| `v0.8.14` | Batch run retention/settings | `§15 BATCH_RUNS_LIMIT`, `§15 skipGc contract`, `§1 SESSION_BACKUP_THRESHOLD`, `§7 SESSION_TTL_DAYS`, `§18 poll interval` | Completed: workspace storage tuning controls and explicit `skipGc === true` contract |
 | `v0.8.15` | API and retry behavior | `§15 fetchBatchNotes adaptive`, `§15 stale phase retry`, `§4 fetchOk caller contract` | Retry/fail-closed wrappers and endpoint-specific tests |
 | `v0.8.16` | Token and language validation | `§5 TOKEN_PATTERN composer`, `§5 Han script boundary`, `§10 finalCandidate status` | Validation helper refactor and regression matrix |
 | `v0.8.17` | DOM targeting and responsive UI | `§6 textarea data attribute`, `§6 nested editor fallback`, `§10 grid fallback`, `§16 mobile header`, `§16 lazy tab render` | DOM lookup helpers and UI structure tests |
@@ -52,6 +52,6 @@ Run `npm run verify`, targeted local tests, and `git diff --check`.
 
 ## Current Patch Pointer
 
-Completed through `chat/docs/plans/completed/2026-05-05-known-issues-v0813-storage-backup-maintenance-plan.md`.
+Completed through `chat/docs/plans/completed/2026-05-05-known-issues-v0814-storage-tuning-plan.md`.
 
-Next planned wave: `v0.8.14` batch run retention/settings constants.
+Next planned wave: `v0.8.15` API and retry behavior.

@@ -40,7 +40,8 @@
     function pruneExpiredSessions() {
         const sessions = loadSessions();
         const now = Date.now();
-        const ttlMs = SESSION_TTL_DAYS * 24 * 60 * 60 * 1000;
+        const ttlDays = getStorageTuningValue('sessionTtlDays');
+        const ttlMs = ttlDays * 24 * 60 * 60 * 1000;
         let removed = 0;
         for (const [id, session] of Object.entries(sessions)) {
             const updated = session.updated || 0;
@@ -53,7 +54,7 @@
         }
         if (removed > 0) {
             saveSessions(sessions);
-            dinfo(`${SESSION_TTL_DAYS}일 이상 된 세션 ${removed}개 자동 정리됨`);
+            dinfo(`${ttlDays}일 이상 된 세션 ${removed}개 자동 정리됨`);
         }
         return removed;
     }
@@ -176,8 +177,8 @@
     // dryRun=true면 candidates만 반환. dryRun=false면 실제 삭제 + 짝 override + dangling import 정리.
     function pruneOldRuns(opts = {}) {
         const {
-            keepRecent = 10,
-            maxAgeDays = 30,
+            keepRecent = getBatchRunRetentionPolicy().keepRecent,
+            maxAgeDays = getBatchRunRetentionPolicy().maxAgeDays,
             protectActive = true,
             protectStatuses = ['running', 'phase45_ready'],
             dryRun = true,

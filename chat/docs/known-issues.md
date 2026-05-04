@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.13 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.14 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -38,7 +38,7 @@
 ### §1 / §2 / §3 (인프라)
 | 라인 | 분류 | 내용 | 권장 |
 |---|---|---|---|
-| §1 L104 | 매직 넘버 | `SESSION_BACKUP_THRESHOLD=30` 근거 미문서화 | 문서화 또는 settings 노출 |
+| - | - | 현재 활성 이슈 없음 | - |
 
 ### §4 / §5 (API · 검증)
 | 라인 | 분류 | 내용 | 권장 |
@@ -49,7 +49,6 @@
 | 라인 | 분류 | 내용 | 권장 |
 |---|---|---|---|
 | §6 L1433 | 안전 | `findTranslationTextarea` fallback이 nested editor에서 오선택 가능 | DOM tree depth 우선 또는 data 속성 |
-| §7 L1526 | 설정 | `SESSION_TTL_DAYS` 하드코드 | settings 튜닝 노출 |
 
 ### §8 (IDB 백업)
 | 라인 | 분류 | 내용 | 권장 |
@@ -78,8 +77,6 @@
 |---|---|---|---|
 | §13 L3241–3245 | 에러 | `importBatchResultToChat` 결과 없으면 throw | `allowFallback=true` 옵션 |
 | §14b L3377–3384 | 감지 | workflow 모드 substring 검색 — fragile | explicit `{isWorkflowMode}` 플래그 |
-| §15 L3503–3525 | GC | `BATCH_RUNS_LIMIT=10` 매직 넘버 | settings 노출 + GC trigger 토스트 |
-| §15 L3503 | GC | `skipGc`가 restore/import 한정 — 직접 save에서 일관성 부족 | 계약 문서화 + assert |
 
 ### §16 / §17 (UI · 핸들러)
 | 라인 | 분류 | 내용 | 권장 |
@@ -91,7 +88,6 @@
 | 라인 | 분류 | 내용 | 권장 |
 |---|---|---|---|
 | §18 L8088 | 타입 | watcher token 무한 증가 — overflow 비현실적이지만 가능 | BigInt 또는 overflow assert |
-| §18 L8110 | 폴링 | 500ms 하드코드 | settings 노출 |
 | §18 L8160–8180 | XSS 위험 | inline 템플릿 — escapeHtml 누락 가능 | `renderSegmentContext` 함수로 집중 |
 | §19 L8310–8320 | race | runId 태그 삽입이 "시드됨" 텍스트 검색 의존 | DOM 노드 직접 append |
 | §19 L8450 | 상태 | `getSession(currentStringId)`가 다른 탭의 수동 편집을 가져올 수 있음 | requestStringId snapshot 사용 + 주석 |
@@ -138,6 +134,7 @@
 | §4/§5/§6/§10/§11/§14/§15/§19 0.8.12 | known issue burn-down | `normalizeId`를 primitive-only로 정규화하고, `extractStringIdFromItem`의 tail-number fallback을 제거했으며, applied record에 `textLength` 보조 필드를 추가. 채팅 결과 readback은 `fetchActiveResultSnapshot.fetchOk`를 검사해 실패 시 fail-closed 처리 |
 | §5/§14/§15 0.8.12 | 회귀 보호 | duplicate placeholder order, `[Context ID]` 라벨, `activeCategoryIds`의 `CATEGORY_ID_SET` 정규화는 현 코드 기준 해결 상태로 확인하고 회귀 테스트/구조 테스트로 고정 |
 | §7/§8/§18 0.8.13 | 저장소 안정성 | `getWorkspaceStats`가 부분 실패를 `hasErrors/errors`로 노출하고, IDB request/transaction에 timeout+단일 settle 가드를 추가. 백업 최신순은 parsed timestamp 기준으로 정렬하며 `buildBackupSnapshot(..., {includeRaw:true})` 옵션과 모달 open maintenance 캐시를 추가 |
+| §1/§7/§15/§18 0.8.14 | 보관/성능 설정 | `LS_KEYS.STORAGE_TUNING` 기반으로 세션 TTL, 세션 백업 주기, batch run 보관 수, 오래된 run 기준일, 세그먼트 감지 간격을 워크스페이스 탭에서 조정 가능하게 하고 `saveBatchRuns`의 `skipGc === true` 계약을 명시적으로 정규화 |
 
 ---
 

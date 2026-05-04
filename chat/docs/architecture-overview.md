@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.13 기준)
+# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.14 기준)
 
 대상 파일: `cat-tool-chat.user.js` (배포용 단일 IIFE), `src/cat-tool-chat/` (manifest 기반 원본).
 관련 문서:
@@ -95,10 +95,10 @@ happy path 한 번을 함수 체인으로 따라가면:
 |---|---|---|---|---|---|---|
 | `SYSTEM_PROMPTS` | §9 | savePrompts | loadPrompts, getActivePrompt | 영구 | ✓ | 없음 |
 | `ACTIVE_PROMPT_ID` | §9 | setActivePromptId | getActivePromptId | 영구 | ✓ | v0.7.48: chat/batch 분리 → 단일화 |
-| `SESSIONS` | §7 | setSession, prune | loadSessions, getSession | 30일 TTL | ✓ | 없음 |
+| `SESSIONS` | §7 | setSession, prune | loadSessions, getSession | 기본 30일 TTL, tuning 가능 | ✓ | 없음 |
 | `MODEL` | §9 | setSelectedModel | getSelectedModel | 영구 | ✓ | 없음 |
 | `MODAL_POS` / `MODAL_SIZE` | §17 | drag/resize | showModal | 영구 | ✗ | 없음 |
-| `BATCH_RUNS` | §15 | saveBatchRuns(+GC) | loadBatchRuns | run당, 10개 GC | ✓ (segments/promptLog/.raw 제외) | 없음 |
+| `BATCH_RUNS` | §15 | saveBatchRuns(+GC) | loadBatchRuns | run당, 기본 10개 GC, tuning 가능 | ✓ (segments/promptLog/.raw 제외) | 없음 |
 | `ACTIVE_BATCH_RUN` | §15 | setActiveBatchRunId | getActiveBatchRunId | 단일 ref | ✓ | 없음 |
 | `APPLIED_FROM_BATCH` | §11 | recordAppliedFromBatch, prune | getAppliedFromBatch, review render | 영구 (TTL 없음) | ✗ | 레거시 string→object on read |
 | `REVIEW_OVERRIDES` | §12 | setReviewOverride, GC | loadReviewOverrides, getReviewOverride | 영구 (orphan 가능) | ✓ | 레거시 string→object on read |
@@ -108,6 +108,7 @@ happy path 한 번을 함수 체인으로 따라가면:
 | `OVERRIDE_WRITE_COUNTER` | §8/§12 | bump | bump | 누적 카운터 | ✓ | 없음 |
 | `SESSION_WRITE_COUNTER` | §8/§7 | bump | bump | 누적 카운터 | ✓ | 없음 |
 | `ACTIVITY_LOG` | §3 | logActivity | getActivityLog | ring 200건 | ✗ | 없음 |
+| `STORAGE_TUNING` | §2/§20 | saveStorageTuning/reset | loadStorageTuning | 영구 | ✗ | key별 min/max clamp |
 | `CATEGORY_GUIDELINES` | §9 | saveCategoryGuidelines | loadCategoryGuidelines | id 0–21 | ✓ | id 화이트리스트 필터 |
 | `CATEGORY_GUIDELINES_ENABLED` | §9 | save | load | 글로벌 toggle | ✓ | 없음 |
 | `VERBOSE_PROMPT_LOG_ENABLED` | §9 | save | load | 글로벌 toggle (debug) | ✗ | 없음 |
@@ -124,7 +125,7 @@ happy path 한 번을 함수 체인으로 따라가면:
 
 | 트리거 | 동작 | 잔여 위험 |
 |---|---|---|
-| `pruneExpiredSessions()` (modal maintenance) | 30일 경과 세션 삭제. v0.8.13부터 하루 1회 cadence | 모달 안 열면 누적 |
+| `pruneExpiredSessions()` (modal maintenance) | tuning TTL 경과 세션 삭제. v0.8.13부터 하루 1회 cadence | 모달 안 열면 누적 |
 | `saveBatchRuns(skipGc=false)` | createdAt/updatedAt 기준 상위 10개 + active 유지 | 8/D11에서 일부 경로는 `skipGc=true` |
 | `gcOrphanReviewOverrides()` | run 없는 override 정리 | TTL 없음 → 명시 호출 필요 |
 | `clearAppliedFromBatchByRunId()` (run 삭제 시) | 자동 호출 | restore/import의 skipGc 경로는 `pruneAppliedFromBatchOrphans()` 별도 |

@@ -3,7 +3,7 @@
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.13';
+    const SCRIPT_VERSION = '0.8.14';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -39,6 +39,7 @@
         //   내부 키는 phase12 / phase3 / phase45 (run.phaseXX 데이터 호환), 표시명은
         //   설정 탭에서 Phase 1 / Phase 2 / Phase 3.
         BATCH_PHASE_PROMPTS: 'tms_workflow_batch_phase_prompts_v1',
+        STORAGE_TUNING: 'tms_workflow_storage_tuning_v1',
     };
 
     // v0.7.7 (#10): 현재 스키마 버전. 신규 LS key/필드를 추가하거나 기존 구조를 변경할 때 +1.
@@ -155,6 +156,20 @@
     const BATCH_MAX_POLL_ATTEMPTS = 90;
     const BATCH_RESULT_RETRY_INTERVAL_MS = 2000;
     const BATCH_RESULT_RETRY_ATTEMPTS = 30;
+    const STORAGE_TUNING_DEFAULTS = Object.freeze({
+        sessionTtlDays: SESSION_TTL_DAYS,
+        batchRunsLimit: BATCH_RUNS_LIMIT,
+        batchRunMaxAgeDays: 30,
+        segmentPollIntervalMs: SESSION_CHECK_INTERVAL,
+        sessionBackupThreshold: SESSION_BACKUP_THRESHOLD,
+    });
+    const STORAGE_TUNING_LIMITS = Object.freeze({
+        sessionTtlDays: { min: 1, max: 365 },
+        batchRunsLimit: { min: 3, max: 100 },
+        batchRunMaxAgeDays: { min: 1, max: 365 },
+        segmentPollIntervalMs: { min: 250, max: 5000 },
+        sessionBackupThreshold: { min: 5, max: 500 },
+    });
     // BATCH_STATUS_LABELS: 실제 사용되는 batchRun.status값 모음.
     // - idle / collecting / ready: 초기~수집 단계
     // - phase12_ready / phase3_ready / phase45_ready: 각 Phase 완료 단계 (검증 ok=true)

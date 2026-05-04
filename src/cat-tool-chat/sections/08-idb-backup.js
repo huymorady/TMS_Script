@@ -195,7 +195,8 @@
     function _bumpSessionWriteCounter() {
         const cur = Number(lsGet(LS_KEYS.SESSION_WRITE_COUNTER, 0)) || 0;
         const next = cur + 1;
-        if (next >= SESSION_BACKUP_THRESHOLD) {
+        const threshold = getStorageTuningValue('sessionBackupThreshold');
+        if (next >= threshold) {
             lsSet(LS_KEYS.SESSION_WRITE_COUNTER, 0);
             triggerBackupAsync('session-batch');
         } else {
