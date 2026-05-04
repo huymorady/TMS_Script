@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.7
+// @version      0.8.8
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,7 +14,7 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.7)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.8)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~48
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............ ~151
@@ -48,7 +48,7 @@
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.7';
+    const SCRIPT_VERSION = '0.8.8';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -2172,10 +2172,9 @@
     function openBackupDb() {
         if (_backupDbPromise) return _backupDbPromise;
         if (typeof indexedDB === 'undefined') {
-            _backupDbPromise = Promise.reject(new Error('IndexedDB unavailable'));
-            return _backupDbPromise;
+            return Promise.reject(new Error('IndexedDB unavailable'));
         }
-        _backupDbPromise = new Promise((resolve, reject) => {
+        const openPromise = new Promise((resolve, reject) => {
             let req;
             try { req = indexedDB.open(BACKUP_DB_NAME, BACKUP_DB_VERSION); }
             catch (e) { reject(e); return; }
@@ -2189,7 +2188,13 @@
             req.onerror = () => reject(req.error || new Error('IDB open failed'));
             req.onblocked = () => reject(new Error('IDB open blocked'));
         });
-        return _backupDbPromise;
+        _backupDbPromise = openPromise;
+        // v0.8.8: 실패한 open promise는 캐시에 남기지 않는다.
+        // 브라우저/사이트 상태가 회복된 뒤 다음 백업/복원 호출에서 다시 열 수 있게 한다.
+        openPromise.catch(() => {
+            if (_backupDbPromise === openPromise) _backupDbPromise = null;
+        });
+        return openPromise;
     }
 
     function _idbReq(req) {
@@ -10597,6 +10602,8 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             buildFilteredLogLines,
             // 배치 패널 카드 통계
             buildBatchSummaryStats,
+            // IDB backup helpers
+            openBackupDb,
             // misc
             escapeHtml, LS_KEYS,
         };

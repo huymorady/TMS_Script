@@ -92,6 +92,8 @@
             buildFilteredLogLines,
             // 배치 패널 카드 통계
             buildBatchSummaryStats,
+            // IDB backup helpers
+            openBackupDb,
             // misc
             escapeHtml, LS_KEYS,
         };

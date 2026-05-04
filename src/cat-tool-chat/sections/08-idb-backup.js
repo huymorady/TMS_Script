@@ -10,10 +10,9 @@
     function openBackupDb() {
         if (_backupDbPromise) return _backupDbPromise;
         if (typeof indexedDB === 'undefined') {
-            _backupDbPromise = Promise.reject(new Error('IndexedDB unavailable'));
-            return _backupDbPromise;
+            return Promise.reject(new Error('IndexedDB unavailable'));
         }
-        _backupDbPromise = new Promise((resolve, reject) => {
+        const openPromise = new Promise((resolve, reject) => {
             let req;
             try { req = indexedDB.open(BACKUP_DB_NAME, BACKUP_DB_VERSION); }
             catch (e) { reject(e); return; }
@@ -27,7 +26,13 @@
             req.onerror = () => reject(req.error || new Error('IDB open failed'));
             req.onblocked = () => reject(new Error('IDB open blocked'));
         });
-        return _backupDbPromise;
+        _backupDbPromise = openPromise;
+        // v0.8.8: 실패한 open promise는 캐시에 남기지 않는다.
+        // 브라우저/사이트 상태가 회복된 뒤 다음 백업/복원 호출에서 다시 열 수 있게 한다.
+        openPromise.catch(() => {
+            if (_backupDbPromise === openPromise) _backupDbPromise = null;
+        });
+        return openPromise;
     }
 
     function _idbReq(req) {

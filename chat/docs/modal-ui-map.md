@@ -7,7 +7,7 @@
 - 버튼/탭/렌더 함수/상태 저장소의 연결고리를 한눈에 본다.
 - 새 패치 전에 어느 범위를 건드려야 하는지 빠르게 판단한다.
 
-기준 버전: `v0.8.7`
+기준 버전: `v0.8.8`
 
 주요 소스:
 - 모달 HTML: `src/cat-tool-chat/sections/16-modal/01-template.js`
@@ -459,4 +459,3 @@ flowchart TD
 - [ ] review filter 이름을 바꾸면 summary card jump와 toolbar select 값을 같이 확인했는가?
 - [ ] 설정 panel 구조를 바꾸면 `source-navigation.md`와 `section-reference.md`도 갱신했는가?
 - [ ] DOM 구조 변경이면 `npm run verify`와 필요한 UI 구조 테스트를 추가했는가?
-

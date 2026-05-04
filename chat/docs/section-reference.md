@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.7)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.8)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -173,7 +173,7 @@
 **목적.** LS 손실(quota/수동 삭제/유저스크립트 충돌) 대비 5-슬롯 IDB ring buffer.
 
 **주요 entry point.**
-- `openBackupDb()` — lazy singleton
+- `openBackupDb()` — lazy singleton. 성공한 DB 연결은 캐시하고, open 실패는 캐시 해제 후 다음 호출에서 재시도
 - `writeBackupSlot(snapshot)` — round-robin via `BACKUP_NEXT_SLOT`
 - `readAllBackupSlots()`, `getLatestBackupSnapshot()`
 - `buildBackupSnapshot(trigger)` — sessions/overrides/runs (raw·promptLog·.raw 제외)
@@ -189,6 +189,7 @@
 **주의사항.**
 - v0.7.30 #D4-P1-5: import/restore 원자성 (`_priorSnapshot`/`_rollbackImport`), UI 슬롯 복원은 `await createBackupNow`로 사전 백업 보장
 - v0.7.24 #C3-P1-14: 부분 복원 다이얼로그 + scope param
+- v0.8.8: `indexedDB` 없음, `open()` throw, `onerror`, `onblocked` 실패 promise는 영구 캐시하지 않음
 
 ---
 

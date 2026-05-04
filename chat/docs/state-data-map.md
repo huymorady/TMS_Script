@@ -1,11 +1,11 @@
-# cat-tool-chat 상태 / 저장소 지도 (v0.8.7)
+# cat-tool-chat 상태 / 저장소 지도 (v0.8.8)
 
 이 문서는 `cat-tool-chat.user.js`가 쓰는 상태와 저장소를 한눈에 찾기 위한 지도다.
 
 대상:
 - 원본 소스: `src/cat-tool-chat/`
 - 배포 파일: `cat-tool-chat.user.js`
-- 기준 버전: `SCRIPT_VERSION = 0.8.7`
+- 기준 버전: `SCRIPT_VERSION = 0.8.8`
 
 중요 원칙:
 - `localStorage`가 주 저장소다.
@@ -112,6 +112,7 @@ snapshot 구조:
 - 부분 복원 범위는 `sessions`, `overrides`, `runs`로 나뉜다.
 - 저장 실패 시 사전 snapshot으로 rollback한다.
 - 복원된 run에 segments가 없으면 `restoredFromBackup` 플래그가 붙는다.
+- `openBackupDb()`는 성공한 DB 연결만 캐시한다. `indexedDB` 없음, `open()` 실패, `onerror`, `onblocked` 실패는 캐시하지 않고 다음 호출에서 다시 시도한다.
 
 ---
 
