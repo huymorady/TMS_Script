@@ -1,0 +1,24 @@
+# cat-tool-chat 문서 허브
+
+이 폴더는 `cat-tool-chat.user.js` 작업 문서를 모아두는 허브다.
+
+## 먼저 볼 문서
+- 전체 구조: [architecture-overview.md](architecture-overview.md)
+- 소스 위치와 함수 역할 규칙: [source-navigation.md](source-navigation.md)
+- 모듈별 레퍼런스: [section-reference.md](section-reference.md)
+- 알려진 이슈와 해결 기록: [known-issues.md](known-issues.md)
+- 빌드와 watch 흐름: [build-workflow.md](build-workflow.md)
+
+## 작업 계획
+- 완료/진행 계획은 [plans/](plans/)에 둔다.
+- 오래된 계획도 경로 변경 이력과 의사결정 근거로 남긴다.
+
+## 참고 자료
+- API와 프롬프트 원문은 [../reference/](../reference/)에 둔다.
+
+## 소스와 배포 파일
+- 원본 소스: `../../src/cat-tool-chat/`
+- 배포 파일: `../../cat-tool-chat.user.js`
+- 조립 순서: `../../src/cat-tool-chat/manifest.json`
+
+배포 파일은 직접 수정하지 않고, 원본 수정 후 `npm run build`로 갱신한다.

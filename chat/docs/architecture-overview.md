@@ -5,7 +5,7 @@
 - 모듈별 상세: [section-reference.md](section-reference.md)
 - 소스 위치 / 함수 역할 안내: [source-navigation.md](source-navigation.md)
 - 알려진 이슈 / 개선 후보: [known-issues.md](known-issues.md)
-- 배치 탭 v1 스펙: [chat-modal-batch-tabs-spec-plan.md](chat-modal-batch-tabs-spec-plan.md)
+- 배치 탭 v1 스펙: [plans/chat-modal-batch-tabs-spec-plan.md](plans/chat-modal-batch-tabs-spec-plan.md)
 
 ---
 
@@ -156,7 +156,7 @@ happy path 한 번을 함수 체인으로 따라가면:
 
 > **다중 세그먼트 자동 저장은 어떤 단계도 수행하지 않는다.**
 
-(spec [chat-modal-batch-tabs-spec-plan.md](chat-modal-batch-tabs-spec-plan.md) §15 v1 완료 기준 7번)
+(spec [plans/chat-modal-batch-tabs-spec-plan.md](plans/chat-modal-batch-tabs-spec-plan.md) §15 v1 완료 기준 7번)
 
 검토(`결과 검토` 탭)에서 사용자가 명시 클릭한 세그먼트만 textarea로 주입한다. Stage 6(자동 적용)은 별도 설계 후 구현 예정으로, 현재 미착수.
 

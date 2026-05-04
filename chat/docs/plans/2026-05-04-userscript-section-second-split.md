@@ -36,9 +36,9 @@
 - Modify: `src/cat-tool-chat/01-iife-open.js`
 - Modify: `src/cat-tool-chat/sections/01-constants.js`
 - Modify: `cat-tool-chat.user.js`
-- Modify: `docs/build-workflow.md`
-- Modify: `docs/section-reference.md`
-- Modify: `docs/known-issues.md`
+- Modify: `chat/docs/build-workflow.md`
+- Modify: `chat/docs/section-reference.md`
+- Modify: `chat/docs/known-issues.md`
 - Modify: `tests/cat-tool-chat-batch-tabs.test.js`
 
 ## Task 1: Add Structure Regression Test
@@ -242,9 +242,9 @@ Expected: no behavior diff from the split itself.
 - Modify: `src/cat-tool-chat/00-userscript-header.js`
 - Modify: `src/cat-tool-chat/01-iife-open.js`
 - Modify: `src/cat-tool-chat/sections/01-constants.js`
-- Modify: `docs/build-workflow.md`
-- Modify: `docs/section-reference.md`
-- Modify: `docs/known-issues.md`
+- Modify: `chat/docs/build-workflow.md`
+- Modify: `chat/docs/section-reference.md`
+- Modify: `chat/docs/known-issues.md`
 
 - [x] **Step 1: Bump userscript version**
 

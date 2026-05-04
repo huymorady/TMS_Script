@@ -11,6 +11,7 @@ tms.skyunion.net 웹 CAT 툴용 Tampermonkey 단축키 스크립트 모음입니
 | 파일 | 설명 |
 |---|---|
 | `cat-tool-shortcuts.user.js` | 메인 단축키 스크립트 |
+| `cat-tool-chat.user.js` | AI 번역 워크플로우 모달 (채팅/배치/검토) |
 | `cat-tool-lookup.user.js` | 번역 조회 팝업 (마크다운 테이블 매칭) |
 | `cat-tool-tb.user.js` | TB 도구 (용어 목록 추출 + 검수) |
 | `nara-speller-auto.user.js` | 나라 맞춤법 검사기 자동 붙여넣기 보조 스크립트 |
@@ -29,6 +30,7 @@ tms.skyunion.net 웹 CAT 툴용 Tampermonkey 단축키 스크립트 모음입니
 아래 링크를 브라우저에서 열면 Tampermonkey 설치 화면이 자동으로 나타납니다.
 
 - **메인 단축키**: [cat-tool-shortcuts.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-shortcuts.user.js)
+- **AI 번역 워크플로우**: [cat-tool-chat.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js)
 - **번역 조회 팝업**: [cat-tool-lookup.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-lookup.user.js)
 - **TB 도구**: [cat-tool-tb.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-tb.user.js)
 - **맞춤법 검사기 보조**: [nara-speller-auto.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/nara-speller-auto.user.js)
@@ -182,6 +184,7 @@ tms.skyunion.net 웹 CAT 툴용 Tampermonkey 단축키 스크립트 모음입니
 - **Vue/React 반응성 대응**: `nativeSetter`를 사용하여 프레임워크가 값 변경을 인식하도록 합니다.
 - **sessionStorage**: 번역 조회 데이터는 새로고침 시 유지되며, 탭 닫기 시 자동 삭제됩니다.
 - **자동 업데이트**: `@updateURL` / `@downloadURL`이 GitHub Raw URL로 설정되어 있어, `@version`을 올려 push하면 Tampermonkey가 자동으로 업데이트를 감지합니다.
+- **AI 번역 워크플로우 개발 문서**: `cat-tool-chat.user.js` 관련 문서와 참고 자료는 `chat/` 허브에 모아둡니다.
 
 ---
 
