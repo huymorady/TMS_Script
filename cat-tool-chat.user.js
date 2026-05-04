@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.2
+// @version      0.8.3
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,7 +14,7 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.2)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.3)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~48
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............ ~151
@@ -48,7 +48,7 @@
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.2';
+    const SCRIPT_VERSION = '0.8.3';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -5517,6 +5517,44 @@
     // ========================================================================
     // §17 이벤트 핸들러
     // ========================================================================
+    function toggleLsFlag(button, {
+        storageKey,
+        datasetKey = 'flag',
+        onText,
+        offText,
+        readValue,
+        writeValue,
+        applyState,
+        afterToggle,
+    }) {
+        if (!button) return;
+
+        const readCurrent = () => (
+            typeof readValue === 'function'
+                ? !!readValue()
+                : lsGet(storageKey) === '1'
+        );
+        const renderState = (on) => {
+            const enabled = !!on;
+            button.dataset[datasetKey] = enabled ? '1' : '0';
+            button.textContent = enabled ? onText : offText;
+            button.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+            if (typeof applyState === 'function') applyState(enabled);
+        };
+        const persistState = (on) => {
+            if (typeof writeValue === 'function') return writeValue(!!on);
+            return lsSet(storageKey, on ? '1' : '0');
+        };
+
+        renderState(readCurrent());
+        button.addEventListener('click', () => {
+            const next = button.dataset[datasetKey] !== '1';
+            persistState(next);
+            renderState(next);
+            if (typeof afterToggle === 'function') afterToggle(next);
+        });
+    }
+
     function attachHandlers(el) {
         $$('.tw-main-tab', el).forEach(btn => {
             btn.addEventListener('click', () => setMainTab(btn.dataset.tab));
@@ -5565,45 +5603,41 @@
         const compactBtn = $('.tw-btn-toggle-compact', el);
         const batchPanel = $('.tw-batch-panel', el);
         if (compactBtn && batchPanel) {
-            const applyCompact = (on) => {
-                batchPanel.classList.toggle('tw-compact', !!on);
-                compactBtn.dataset.compact = on ? '1' : '0';
-                compactBtn.textContent = on ? '컴팩트 ON' : '컴팩트';
-                compactBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
-            };
-            applyCompact(lsGet(LS_KEYS.COMPACT_MODE) === '1');
-            compactBtn.addEventListener('click', () => {
-                const next = compactBtn.dataset.compact !== '1';
-                applyCompact(next);
-                lsSet(LS_KEYS.COMPACT_MODE, next ? '1' : '0');
+            toggleLsFlag(compactBtn, {
+                storageKey: LS_KEYS.COMPACT_MODE,
+                datasetKey: 'compact',
+                onText: '컴팩트 ON',
+                offText: '컴팩트',
+                applyState: (on) => {
+                    batchPanel.classList.toggle('tw-compact', !!on);
+                },
             });
         }
         // v0.7.42: prompt log 토글 (테스트/디버깅 전용)
         const promptLogBtn = $('.tw-btn-toggle-prompt-log', el);
         if (promptLogBtn) {
-            const applyPromptLog = (on) => {
-                promptLogBtn.dataset.promptLog = on ? '1' : '0';
-                promptLogBtn.textContent = on ? '로그 ON' : '로그 OFF';
-                promptLogBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
-            };
-            applyPromptLog(loadVerbosePromptLogEnabled());
-            promptLogBtn.addEventListener('click', () => {
-                const next = promptLogBtn.dataset.promptLog !== '1';
-                saveVerbosePromptLogEnabled(next);
-                applyPromptLog(next);
-                if (next) {
-                    toast('프롬프트 로그 ON — 다음 Phase 실행부터 LLM 입력이 로그 탭에 기록됩니다. (LS 평문 저장, 테스트 후 OFF 권장)', 'info', 6000);
-                } else {
-                    toast('프롬프트 로그 OFF — 기존 항목은 보존되며 새 Phase는 메타만 남깁니다.', 'info', 4000);
-                }
-                renderLogOutput();
+            toggleLsFlag(promptLogBtn, {
+                storageKey: LS_KEYS.VERBOSE_PROMPT_LOG_ENABLED,
+                datasetKey: 'promptLog',
+                onText: '로그 ON',
+                offText: '로그 OFF',
+                readValue: loadVerbosePromptLogEnabled,
+                writeValue: saveVerbosePromptLogEnabled,
+                afterToggle: (next) => {
+                    if (next) {
+                        toast('프롬프트 로그 ON — 다음 Phase 실행부터 LLM 입력이 로그 탭에 기록됩니다. (LS 평문 저장, 테스트 후 OFF 권장)', 'info', 6000);
+                    } else {
+                        toast('프롬프트 로그 OFF — 기존 항목은 보존되며 새 Phase는 메타만 남깁니다.', 'info', 4000);
+                    }
+                    renderLogOutput();
+                },
             });
         }
         $('.tw-btn-log-copy', el).addEventListener('click', onCopyLogOutput);
-        $('.tw-btn-review-apply-selected', el).addEventListener('click', () => applyBatchTranslationsByIds(getSelectedReviewIds()));
-        $('.tw-btn-review-apply-all', el).addEventListener('click', () => applyBatchTranslationsByIds(getReviewTranslationIds()));
+        $('.tw-btn-review-apply-selected', el).addEventListener('click', () => applyBatchAndRender(getSelectedReviewIds));
+        $('.tw-btn-review-apply-all', el).addEventListener('click', () => applyBatchAndRender(getReviewTranslationIds));
         // 수정만 입력
-        $('.tw-btn-review-apply-edited', el).addEventListener('click', () => applyBatchTranslationsByIds(getEditedReviewIds()));
+        $('.tw-btn-review-apply-edited', el).addEventListener('click', () => applyBatchAndRender(getEditedReviewIds));
         // 필터/정렬 변경 → 재렌더
         $('.tw-review-filter', el).addEventListener('change', (e) => { reviewView.filter = e.target.value || 'all'; renderReviewTable(); });
         $('.tw-review-sort', el).addEventListener('change', (e) => { reviewView.sort = e.target.value || 'id'; renderReviewTable(); });
@@ -7427,6 +7461,13 @@
         if (!reviewView.lastFailedIds.length) reviewView.showOnlyFailed = false;
         // 입력 후 applied 배지/필터 갱신
         if (success > 0 || failures.length > 0) renderReviewTable();
+    }
+
+    async function applyBatchAndRender(getIds) {
+        const ids = typeof getIds === 'function' ? getIds() : getIds;
+        await applyBatchTranslationsByIds(ids);
+        renderBatchRun();
+        renderReviewTable();
     }
 
     // 고아 override 정리 클릭 핸들러

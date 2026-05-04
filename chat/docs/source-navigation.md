@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.2)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.3)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -88,6 +88,33 @@
 | §21 | `sections/21-hotkeys-debug.js` | Alt+Z, public debug surface, load banner |
 
 ---
+
+## v0.8.3 review/toggle helper 지도
+
+위치:
+- `src/cat-tool-chat/sections/17-handlers/01-attach-handlers.js`
+- `src/cat-tool-chat/sections/17-handlers/06-final-edit-and-review-apply.js`
+
+| 함수 | 현재 위치 | 역할 | 주요 상태/호출 | 실패 처리 |
+|---|---:|---|---|---|
+| `toggleLsFlag` | `01-attach-handlers.js` | ON/OFF 버튼의 `data-*`, 문구, `aria-pressed`, LS 저장, 후처리를 공통 처리 | `LS_KEYS.COMPACT_MODE`, `LS_KEYS.VERBOSE_PROMPT_LOG_ENABLED`, `load/saveVerbosePromptLogEnabled` | 저장 실패는 기존 동작처럼 조용히 유지. 후처리 콜백이 있으면 실행 |
+| `applyBatchAndRender` | `06-final-edit-and-review-apply.js` | 선택/전체/수정만 적용 버튼의 공통 실행 wrapper | `getSelectedReviewIds`, `getReviewTranslationIds`, `getEditedReviewIds`, `applyBatchTranslationsByIds`, `renderBatchRun`, `renderReviewTable` | 저수준 적용 오류/실패 메시지는 `applyBatchTranslationsByIds`가 처리 |
+| `applyBatchTranslationsByIds` | `06-final-edit-and-review-apply.js` | 지정 ID들의 최종 후보를 실제 TMS textarea에 주입 | `applyBatchFinalToTextarea`, `recordAppliedFromBatch`, `updateReviewApplyStatus` | 실패 ID를 `reviewView.lastFailedIds`에 보존 |
+
+현재 버튼 연결:
+
+```text
+compact mode button
+-> toggleLsFlag(...LS_KEYS.COMPACT_MODE...)
+
+prompt log button
+-> toggleLsFlag(...LS_KEYS.VERBOSE_PROMPT_LOG_ENABLED...)
+
+review apply selected/all/edited
+-> applyBatchAndRender(getIds)
+-> applyBatchTranslationsByIds(ids)
+-> renderBatchRun + renderReviewTable
+```
 
 ## v0.8.2 배치 phase 실행 helper 지도
 

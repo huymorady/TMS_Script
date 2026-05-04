@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.2)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.3)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -396,8 +396,8 @@ run = {
 - 채팅: `onSend`, `onResetSession`, `onAdoptTranslation`, `onChatMessageAction`
 - 배치: `onBatchCollect`, `onRunBatchPhase`, `onBatchRefetchResult`, `onBatchReset`
 - Phase 실행 분해: `validateBatchPhaseStart`, `confirmBatchStorageOverwrite`, `confirmBatchOverridePreservation`, `prepareBatchPhaseRun`, `executeBatchPhaseTask`, `handleBatchPhaseSuccess`, `handleBatchPhaseFailure`
-- 검토: `applyBatchTranslationsByIds`, `onReviewOverrideGc`, `onToggleFailedOnly`
-- 토글: 메인탭, compact mode, prompt log toggle, settings
+- 검토: `applyBatchAndRender`, `applyBatchTranslationsByIds`, `onReviewOverrideGc`, `onToggleFailedOnly`
+- 토글: `toggleLsFlag`, 메인탭, compact mode, prompt log toggle, settings
 
 **Phase 실행 helper 역할 (v0.8.2).**
 
@@ -411,11 +411,19 @@ run = {
 | `handleBatchPhaseSuccess` | `sections/17-handlers/07-batch-actions.js` | 검증 결과 저장, 로그, 화면 갱신, 성공 toast |
 | `handleBatchPhaseFailure` | `sections/17-handlers/07-batch-actions.js` | workflowCode를 상태로 매핑하고 실패 로그/화면/toast 처리 |
 
+**Review/toggle helper 역할 (v0.8.3).**
+
+| 함수 | 원본 파일 | 역할 |
+|---|---|---|
+| `toggleLsFlag` | `sections/17-handlers/01-attach-handlers.js` | localStorage 기반 ON/OFF 버튼의 dataset, label, `aria-pressed`, 후처리 콜백을 한 곳에서 갱신 |
+| `applyBatchAndRender` | `sections/17-handlers/06-final-edit-and-review-apply.js` | 검토 적용 대상 ID를 계산하고 `applyBatchTranslationsByIds` 실행 후 배치/검토 화면을 함께 갱신 |
+| `applyBatchTranslationsByIds` | `sections/17-handlers/06-final-edit-and-review-apply.js` | 지정된 stringId들의 최종 후보를 TMS textarea에 순차 주입하고 성공/실패 상태를 기록 |
+
 더 자세한 위치 찾기 규칙은 [source-navigation.md](source-navigation.md)를 기준으로 한다.
 
 **주의사항.**
-- compact mode + prompt log toggle 패턴 중복 (DRY 후보)
-- review apply 핸들러 3종 패턴 중복
+- v0.8.3: compact mode / prompt log toggle은 `toggleLsFlag`를 통해 상태 표시와 저장 방식을 맞춘다.
+- v0.8.3: 선택/전체/수정만 적용 버튼은 `applyBatchAndRender`를 통해 공통 후처리를 공유한다.
 
 ---
 

@@ -13,6 +13,22 @@ const batchActionsPath = path.join(
   "17-handlers",
   "07-batch-actions.js",
 );
+const attachHandlersPath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "17-handlers",
+  "01-attach-handlers.js",
+);
+const reviewApplyPath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "17-handlers",
+  "06-final-edit-and-review-apply.js",
+);
 
 function readManifestFiles() {
   return JSON.parse(fs.readFileSync(manifestPath, "utf8")).files;
@@ -22,12 +38,26 @@ function readBatchActionsSource() {
   return fs.readFileSync(batchActionsPath, "utf8");
 }
 
+function readAttachHandlersSource() {
+  return fs.readFileSync(attachHandlersPath, "utf8");
+}
+
+function readReviewApplySource() {
+  return fs.readFileSync(reviewApplyPath, "utf8");
+}
+
 function extractOnRunBatchPhase(source) {
   const start = source.indexOf("    async function onRunBatchPhase(phaseTag) {");
   assert.notEqual(start, -1, "onRunBatchPhase should exist");
   const end = source.indexOf("    // v0.7.34 (#D8-P1-6): refetch", start);
   assert.notEqual(end, -1, "onRunBatchPhase should end before refetch section");
   return source.slice(start, end);
+}
+
+function extractAttachHandlers(source) {
+  const start = source.indexOf("    function attachHandlers(el) {");
+  assert.notEqual(start, -1, "attachHandlers should exist");
+  return source.slice(start);
 }
 
 test("large userscript sections are split into focused source folders", () => {
@@ -92,4 +122,68 @@ test("batch phase runner delegates workflow steps to focused helpers", () => {
   });
 
   assert.ok(runner.split(/\r?\n/).length <= 45, "onRunBatchPhase should stay small after delegation");
+});
+
+test("review apply buttons delegate through a shared apply-and-render helper", () => {
+  const attachSource = readAttachHandlersSource();
+  const reviewSource = readReviewApplySource();
+  const attachHandlers = extractAttachHandlers(attachSource);
+
+  assert.ok(
+    reviewSource.includes("async function applyBatchAndRender("),
+    "review apply helper should be defined",
+  );
+  assert.ok(
+    reviewSource.includes("await applyBatchTranslationsByIds(ids)"),
+    "review apply helper should call applyBatchTranslationsByIds",
+  );
+  assert.ok(
+    reviewSource.includes("renderBatchRun();"),
+    "review apply helper should refresh the batch panel",
+  );
+  assert.ok(
+    reviewSource.includes("renderReviewTable();"),
+    "review apply helper should refresh the review table",
+  );
+
+  [
+    "applyBatchAndRender(getSelectedReviewIds)",
+    "applyBatchAndRender(getReviewTranslationIds)",
+    "applyBatchAndRender(getEditedReviewIds)",
+  ].forEach((call) => {
+    assert.ok(attachHandlers.includes(call), `attachHandlers should call ${call}`);
+  });
+
+  [
+    "applyBatchTranslationsByIds(getSelectedReviewIds())",
+    "applyBatchTranslationsByIds(getReviewTranslationIds())",
+    "applyBatchTranslationsByIds(getEditedReviewIds())",
+  ].forEach((directCall) => {
+    assert.ok(!attachHandlers.includes(directCall), `attachHandlers should not call ${directCall}`);
+  });
+});
+
+test("batch sidebar toggles share localStorage toggle wiring", () => {
+  const source = readAttachHandlersSource();
+  const attachHandlers = extractAttachHandlers(source);
+
+  assert.ok(source.includes("function toggleLsFlag("), "toggleLsFlag helper should be defined");
+
+  [
+    "toggleLsFlag(compactBtn, {",
+    "storageKey: LS_KEYS.COMPACT_MODE",
+    "toggleLsFlag(promptLogBtn, {",
+    "storageKey: LS_KEYS.VERBOSE_PROMPT_LOG_ENABLED",
+  ].forEach((snippet) => {
+    assert.ok(attachHandlers.includes(snippet), `attachHandlers should include ${snippet}`);
+  });
+
+  [
+    "const applyCompact = (on) =>",
+    "const applyPromptLog = (on) =>",
+    "compactBtn.addEventListener('click', () =>",
+    "promptLogBtn.addEventListener('click', () =>",
+  ].forEach((duplicatePattern) => {
+    assert.ok(!attachHandlers.includes(duplicatePattern), `attachHandlers should not keep ${duplicatePattern}`);
+  });
 });

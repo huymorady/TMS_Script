@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.2 기준)
+# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.3 기준)
 
 대상 파일: `cat-tool-chat.user.js` (배포용 단일 IIFE), `src/cat-tool-chat/` (manifest 기반 원본).
 관련 문서:
@@ -73,7 +73,7 @@ happy path 한 번을 함수 체인으로 따라가면:
 ### 3.3 검토 → 적용
 1. `renderReviewTable()` (§17/§20) — phase3 + phase45 revision + override + applied 배지 통합
 2. 사용자 인라인 편집 → `setReviewOverride(runId, stringId, text)` (§12) → 카운터 bump → 임계 도달 시 `triggerBackupAsync()` (§8)
-3. `applyBatchTranslationsByIds()` (§17) →
+3. 일괄 적용 버튼 → `applyBatchAndRender()` (§17) → `applyBatchTranslationsByIds()` (§17) →
    - `findStringItemByStringId` (§6) → `findTranslationTextarea` (§6)
    - `injectTextareaValue` (§6, native setter + input/change/n-input dispatch)
    - `recordAppliedFromBatch` (§11) — djb2 해시 + runId 기록

@@ -348,6 +348,13 @@
         if (success > 0 || failures.length > 0) renderReviewTable();
     }
 
+    async function applyBatchAndRender(getIds) {
+        const ids = typeof getIds === 'function' ? getIds() : getIds;
+        await applyBatchTranslationsByIds(ids);
+        renderBatchRun();
+        renderReviewTable();
+    }
+
     // 고아 override 정리 클릭 핸들러
     async function onReviewOverrideGc() {
         const all = loadReviewOverrides();
