@@ -37,6 +37,22 @@ const reviewControlsPath = path.join(
   "17-handlers",
   "02-review-controls.js",
 );
+const settingsShellPath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "20-settings",
+  "01-shell-and-tabs.js",
+);
+const settingsWorkspacePath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "20-settings",
+  "05-workspace.js",
+);
 
 function readManifestFiles() {
   return JSON.parse(fs.readFileSync(manifestPath, "utf8")).files;
@@ -58,6 +74,14 @@ function readReviewControlsSource() {
   return fs.readFileSync(reviewControlsPath, "utf8");
 }
 
+function readSettingsShellSource() {
+  return fs.readFileSync(settingsShellPath, "utf8");
+}
+
+function readSettingsWorkspaceSource() {
+  return fs.readFileSync(settingsWorkspacePath, "utf8");
+}
+
 function extractOnRunBatchPhase(source) {
   const start = source.indexOf("    async function onRunBatchPhase(phaseTag) {");
   assert.notEqual(start, -1, "onRunBatchPhase should exist");
@@ -70,6 +94,14 @@ function extractAttachHandlers(source) {
   const start = source.indexOf("    function attachHandlers(el) {");
   assert.notEqual(start, -1, "attachHandlers should exist");
   return source.slice(start);
+}
+
+function extractSettingsShellSetup(source) {
+  const start = source.indexOf("    function showSettingsPanel() {");
+  assert.notEqual(start, -1, "showSettingsPanel should exist");
+  const end = source.indexOf("        // v0.7.38", start);
+  assert.notEqual(end, -1, "settings shell setup should end before category guideline section");
+  return source.slice(start, end);
 }
 
 test("large userscript sections are split into focused source folders", () => {
@@ -232,5 +264,62 @@ test("review table row actions are delegated to named review-control helpers", (
     "e.key === 'ArrowUp'",
   ].forEach((inlinePattern) => {
     assert.ok(!attachHandlers.includes(inlinePattern), `attachHandlers should not inline ${inlinePattern}`);
+  });
+});
+
+test("settings panel delegates tab and workspace event wiring to named helpers", () => {
+  const shellSource = readSettingsShellSource();
+  const shellSetup = extractSettingsShellSetup(shellSource);
+  const workspaceSource = readSettingsWorkspaceSource();
+
+  assert.ok(
+    shellSource.includes("function attachSettingsTabHandlers("),
+    "settings tab helper should be defined",
+  );
+  assert.ok(
+    shellSetup.includes("attachSettingsTabHandlers(overlay, {"),
+    "showSettingsPanel should delegate tab wiring",
+  );
+
+  [
+    "tabButtons.forEach(btn => {",
+    "btn.addEventListener('click', () => {",
+  ].forEach((inlinePattern) => {
+    assert.ok(!shellSetup.includes(inlinePattern), `showSettingsPanel should not inline ${inlinePattern}`);
+  });
+
+  [
+    "function attachWorkspaceHandlers(",
+    "function attachWorkspaceRunsHandlers(",
+    "async function onWorkspaceRunsClick(",
+    "function attachWorkspaceOverridesHandlers(",
+    "async function onWorkspaceOverridesClick(",
+    "function attachWorkspaceSlotsHandlers(",
+    "async function onWorkspaceSlotsClick(",
+    "function attachWorkspaceActivityHandlers(",
+    "async function onWorkspaceActivityClick(",
+    "function attachRunSessionsPopoverHandlers(",
+    "function attachWorkspaceDangerHandlers(",
+    "async function onWorkspaceDangerClick(",
+    "function attachSessionMaintenanceHandlers(",
+  ].forEach((signature) => {
+    assert.ok(workspaceSource.includes(signature), `${signature} should be defined`);
+  });
+
+  assert.ok(
+    workspaceSource.includes("attachWorkspaceHandlers();"),
+    "workspace settings should call attachWorkspaceHandlers",
+  );
+
+  [
+    "runsSection.addEventListener('click', async (e) => {",
+    "overridesSection.addEventListener('click', async (e) => {",
+    "slotsSection.addEventListener('click', async (e) => {",
+    "activitySection.addEventListener('click', async (e) => {",
+    "_runsForSessions.addEventListener('click', (e) => {",
+    "dangerSection.addEventListener('click', async (e) => {",
+    "$('.tw-btn-session-prune', overlay).addEventListener('click', () => {",
+  ].forEach((inlinePattern) => {
+    assert.ok(!workspaceSource.includes(inlinePattern), `workspace settings should not inline ${inlinePattern}`);
   });
 });

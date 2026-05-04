@@ -2,6 +2,22 @@
     // ========================================================================
     // §20 시스템 프롬프트 설정 패널
     // ========================================================================
+    function attachSettingsTabHandlers(overlay, options) {
+        const { tabButtons, promptsTab, categoriesTab, sessionsTab, refreshSessions, refreshCategories } = options;
+        tabButtons.forEach(btn => {
+            btn.addEventListener('click', () => {
+                tabButtons.forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                const tab = btn.dataset.tab;
+                promptsTab.style.display = tab === 'prompts' ? 'flex' : 'none';
+                if (categoriesTab) categoriesTab.style.display = tab === 'categories' ? 'flex' : 'none';
+                sessionsTab.style.display = tab === 'sessions' ? 'flex' : 'none';
+                if (tab === 'sessions') refreshSessions();
+                if (tab === 'categories') refreshCategories();
+            });
+        });
+    }
+
     function showSettingsPanel() {
         if ($('.tw-settings-overlay', modalEl)) return;
 
@@ -191,25 +207,23 @@
         const promptsTab = $('.tw-settings-tab-prompts', overlay);
         const categoriesTab = $('.tw-settings-tab-categories', overlay);
         const sessionsTab = $('.tw-settings-tab-sessions', overlay);
-        tabButtons.forEach(btn => {
-            btn.addEventListener('click', () => {
-                tabButtons.forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-                const tab = btn.dataset.tab;
-                promptsTab.style.display = tab === 'prompts' ? 'flex' : 'none';
-                if (categoriesTab) categoriesTab.style.display = tab === 'categories' ? 'flex' : 'none';
-                sessionsTab.style.display = tab === 'sessions' ? 'flex' : 'none';
-                if (tab === 'sessions') {
-                    if (typeof refreshWorkspaceUi === 'function') refreshWorkspaceUi();
-                    else refreshSessionStats();
-                }
-                if (tab === 'categories' && typeof refreshCategoryGuidelines === 'function') {
+        attachSettingsTabHandlers(overlay, {
+            tabButtons,
+            promptsTab,
+            categoriesTab,
+            sessionsTab,
+            refreshSessions: () => {
+                if (typeof refreshWorkspaceUi === 'function') refreshWorkspaceUi();
+                else refreshSessionStats();
+            },
+            refreshCategories: () => {
+                if (typeof refreshCategoryGuidelines === 'function') {
                     refreshCategoryGuidelines();
                 }
-                if (tab === 'categories' && typeof refreshPhasePromptSlots === 'function') {
+                if (typeof refreshPhasePromptSlots === 'function') {
                     refreshPhasePromptSlots();
                 }
-            });
+            },
         });
 
         // v0.7.38 (#D12): 카테고리 가이드라인 탭 렌더 + 저장.

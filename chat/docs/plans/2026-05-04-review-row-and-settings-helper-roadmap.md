@@ -163,3 +163,89 @@ v0.8.5는 설정 패널을 같은 방식으로 정리한다.
 - 설정 스키마 변경
 - UI 레이아웃 재설계
 - 카테고리/프롬프트 저장 포맷 변경
+
+---
+
+## v0.8.5 Task List
+
+### Task 1: 구조 테스트 추가
+
+**Files:**
+- Modify: `tools/source-layout.tests.js`
+
+- [x] **Step 1: settings source reader 추가**
+
+`sections/20-settings/01-shell-and-tabs.js`와 `sections/20-settings/05-workspace.js`를 읽는 path/helper를 추가한다.
+
+- [x] **Step 2: failing structure test 추가**
+
+검증할 항목:
+- `attachSettingsTabHandlers`
+- `attachWorkspaceHandlers`
+- `onWorkspaceRunsClick`
+- `onWorkspaceOverridesClick`
+- `onWorkspaceSlotsClick`
+- `onWorkspaceActivityClick`
+- `onRunSessionsPopoverClick`
+- `onWorkspaceDangerClick`
+- `onSessionPruneClick`
+
+기대:
+- `showSettingsPanel()`은 탭 전환을 직접 inline 하지 않고 `attachSettingsTabHandlers`에 위임한다.
+- 워크스페이스 섹션은 각 클릭 이벤트를 직접 inline 하지 않고 named helper로 위임한다.
+
+- [x] **Step 3: RED/GREEN 확인**
+
+Run: `npm test`
+
+Expected:
+- helper 추가 전에는 구조 테스트 실패.
+- helper 분리 후 전체 구조 테스트 통과.
+
+### Task 2: workspace handler helper 구현
+
+**Files:**
+- Modify: `src/cat-tool-chat/sections/20-settings/01-shell-and-tabs.js`
+- Modify: `src/cat-tool-chat/sections/20-settings/05-workspace.js`
+
+- [x] **Step 1: settings tab helper 추가**
+
+`attachSettingsTabHandlers`가 탭 active/display 전환과 sessions/categories 진입 refresh callback을 맡는다.
+
+- [x] **Step 2: workspace attach 묶음 추가**
+
+`attachWorkspaceHandlers`가 run/override/slot/activity/session popover/danger/session prune attach helper를 순서대로 호출한다.
+
+- [x] **Step 3: workspace click handler 분리**
+
+각 섹션의 기존 동작은 유지하되 아래 named handler로 이동한다.
+- `onWorkspaceRunsClick`
+- `onWorkspaceOverridesClick`
+- `onWorkspaceSlotsClick`
+- `onWorkspaceActivityClick`
+- `onRunSessionsPopoverClick`
+- `onWorkspaceDangerClick`
+- `onSessionPruneClick`
+
+### Task 3: 문서와 버전 갱신
+
+**Files:**
+- Modify: `src/cat-tool-chat/00-userscript-header.js`
+- Modify: `src/cat-tool-chat/01-iife-open.js`
+- Modify: `src/cat-tool-chat/sections/01-constants.js`
+- Modify: `chat/docs/source-navigation.md`
+- Modify: `chat/docs/section-reference.md`
+- Modify: `chat/docs/known-issues.md`
+- Modify: `chat/docs/architecture-overview.md`
+
+- [x] **Step 1: version bump**
+
+`0.8.4`를 `0.8.5`로 올린다.
+
+- [x] **Step 2: docs update**
+
+`source-navigation.md`와 `section-reference.md`에 v0.8.5 settings helper 지도를 추가한다.
+
+- [x] **Step 3: known issue update**
+
+`§20` high severity 행을 남은 category/system prompt helper 분리로 좁히고, 해결됨에 v0.8.5 행을 추가한다.

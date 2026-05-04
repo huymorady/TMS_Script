@@ -169,218 +169,238 @@
             refreshSlotsTable().catch(e => dwarn('slots refresh 실패', e));
         }
 
+        // v0.8.5: 워크스페이스 탭 이벤트 wiring을 named helper로 분리.
+        function attachWorkspaceHandlers() {
+            attachWorkspaceRunsHandlers();
+            attachWorkspaceOverridesHandlers();
+            attachWorkspaceSlotsHandlers();
+            attachWorkspaceActivityHandlers();
+            attachRunSessionsPopoverHandlers();
+            attachWorkspaceDangerHandlers();
+            attachSessionMaintenanceHandlers();
+        }
+
         // v0.7.9: Batch Run 섹션 이벤트 위임
-        const runsSection = $('.tw-ws-runs-section', overlay);
-        if (runsSection) {
-            runsSection.addEventListener('click', async (e) => {
-                const refresh = e.target.closest('.tw-btn-ws-runs-refresh');
-                if (refresh) { refreshRunsTable(); refreshSessionStats(); return; }
-                const prune = e.target.closest('.tw-btn-ws-runs-prune');
-                if (prune) {
-                    const dry = pruneOldRuns({ keepRecent: 10, maxAgeDays: 30, dryRun: true });
-                    if (!dry.candidates.length) {
-                        toast('정리 대상 run이 없습니다 (정책: 최근 10개 유지 / 30일 초과 / 활성·실행중 보호).', 'info');
-                        return;
-                    }
-                    const sample = dry.candidates.slice(0, 5).map(c => `• ${c.id} (${c.status}, ${c.ageDays}일)`).join('\n');
-                    const more = dry.candidates.length > 5 ? `\n…외 ${dry.candidates.length - 5}개` : '';
-                    const ok = await twConfirm({
-                        title: '오래된 run 정리',
-                        message: `정책: 최근 10개 유지 / 30일 초과 / 활성·실행중 run 보호\n\n` +
-                            `정리 대상 ${dry.candidates.length}개:\n${sample}${more}\n\n` +
-                            `짝 override + 세션의 importedFromRunId도 함께 정리됩니다.\n계속하시겠습니까?`,
-                        danger: true,
-                    });
-                    if (!ok) return;
-                    const r = pruneOldRuns({ keepRecent: 10, maxAgeDays: 30, dryRun: false });
-                    logActivity('prune', `오래된 run 정리`, { runs: r.removed, overrideRuns: r.removedOverrideRuns, nullifiedSessions: r.nullifiedSessions });
-                    toast(`정리 완료: run ${r.removed} / override run ${r.removedOverrideRuns} / 세션 nullify ${r.nullifiedSessions}`, 'success');
-                    refreshWorkspaceUi();
+        function attachWorkspaceRunsHandlers() {
+            const runsSection = $('.tw-ws-runs-section', overlay);
+            if (!runsSection) return;
+            runsSection.addEventListener('click', onWorkspaceRunsClick);
+        }
+
+        async function onWorkspaceRunsClick(e) {
+            const refresh = e.target.closest('.tw-btn-ws-runs-refresh');
+            if (refresh) { refreshRunsTable(); refreshSessionStats(); return; }
+            const prune = e.target.closest('.tw-btn-ws-runs-prune');
+            if (prune) {
+                const dry = pruneOldRuns({ keepRecent: 10, maxAgeDays: 30, dryRun: true });
+                if (!dry.candidates.length) {
+                    toast('정리 대상 run이 없습니다 (정책: 최근 10개 유지 / 30일 초과 / 활성·실행중 보호).', 'info');
                     return;
                 }
-                const act = e.target.closest('.tw-btn-ws-run-activate');
-                if (act) {
-                    const rid = act.getAttribute('data-run-id');
-                    setActiveBatchRunId(rid);
-                    syncBatchRunFromLs();
-                    logActivity('config', `활성 run 변경`, { runId: rid });
-                    toast(`run ${rid} 활성화`, 'success');
-                    refreshRunsTable();
-                    return;
-                }
-                const exp = e.target.closest('.tw-btn-ws-run-export');
-                if (exp) {
-                    const rid = exp.getAttribute('data-run-id');
-                    const runs = loadBatchRuns();
-                    const overrides = loadReviewOverrides();
-                    const single = {
-                        version: 3,
-                        exported: new Date().toISOString(),
-                        schemaVersion: CURRENT_SCHEMA_VERSION,
-                        batchRuns: { [rid]: _stripRunForBackup(runs[rid] || {}) },
-                        overrides: overrides[rid] ? { [rid]: overrides[rid] } : {},
-                    };
-                    downloadJson(JSON.stringify(single, null, 2), `tms_run_${rid}_${new Date().toISOString().slice(0,10)}.json`);
-                    toast(`run ${rid} export 완료`, 'success');
-                    return;
-                }
-                const del = e.target.closest('.tw-btn-ws-run-delete');
-                if (del) {
-                    const rid = del.getAttribute('data-run-id');
-                    await onDeleteRun(rid);
-                    logActivity('prune', `run 삭제`, { runId: rid });
-                    refreshWorkspaceUi();
-                    return;
-                }
-            });
+                const sample = dry.candidates.slice(0, 5).map(c => `• ${c.id} (${c.status}, ${c.ageDays}일)`).join('\n');
+                const more = dry.candidates.length > 5 ? `\n…외 ${dry.candidates.length - 5}개` : '';
+                const ok = await twConfirm({
+                    title: '오래된 run 정리',
+                    message: `정책: 최근 10개 유지 / 30일 초과 / 활성·실행중 run 보호\n\n` +
+                        `정리 대상 ${dry.candidates.length}개:\n${sample}${more}\n\n` +
+                        `짝 override + 세션의 importedFromRunId도 함께 정리됩니다.\n계속하시겠습니까?`,
+                    danger: true,
+                });
+                if (!ok) return;
+                const r = pruneOldRuns({ keepRecent: 10, maxAgeDays: 30, dryRun: false });
+                logActivity('prune', `오래된 run 정리`, { runs: r.removed, overrideRuns: r.removedOverrideRuns, nullifiedSessions: r.nullifiedSessions });
+                toast(`정리 완료: run ${r.removed} / override run ${r.removedOverrideRuns} / 세션 nullify ${r.nullifiedSessions}`, 'success');
+                refreshWorkspaceUi();
+                return;
+            }
+            const act = e.target.closest('.tw-btn-ws-run-activate');
+            if (act) {
+                const rid = act.getAttribute('data-run-id');
+                setActiveBatchRunId(rid);
+                syncBatchRunFromLs();
+                logActivity('config', `활성 run 변경`, { runId: rid });
+                toast(`run ${rid} 활성화`, 'success');
+                refreshRunsTable();
+                return;
+            }
+            const exp = e.target.closest('.tw-btn-ws-run-export');
+            if (exp) {
+                const rid = exp.getAttribute('data-run-id');
+                const runs = loadBatchRuns();
+                const overrides = loadReviewOverrides();
+                const single = {
+                    version: 3,
+                    exported: new Date().toISOString(),
+                    schemaVersion: CURRENT_SCHEMA_VERSION,
+                    batchRuns: { [rid]: _stripRunForBackup(runs[rid] || {}) },
+                    overrides: overrides[rid] ? { [rid]: overrides[rid] } : {},
+                };
+                downloadJson(JSON.stringify(single, null, 2), `tms_run_${rid}_${new Date().toISOString().slice(0,10)}.json`);
+                toast(`run ${rid} export 완료`, 'success');
+                return;
+            }
+            const del = e.target.closest('.tw-btn-ws-run-delete');
+            if (del) {
+                const rid = del.getAttribute('data-run-id');
+                await onDeleteRun(rid);
+                logActivity('prune', `run 삭제`, { runId: rid });
+                refreshWorkspaceUi();
+                return;
+            }
         }
 
         // v0.7.9: Override 섹션 이벤트 위임
-        const overridesSection = $('.tw-ws-overrides-section', overlay);
-        if (overridesSection) {
-            overridesSection.addEventListener('click', async (e) => {
-                const prune = e.target.closest('.tw-btn-ws-overrides-prune');
-                if (prune) {
-                    const ws = getWorkspaceStats();
-                    if (ws.orphanOverrideRunCount === 0) {
-                        toast('고아 override가 없습니다.', 'info');
-                        return;
-                    }
-                    const ok = await twConfirm({
-                        title: '고아 override 정리',
-                        message: `run이 없는 override를 정리합니다.\n\nrun ${ws.orphanOverrideRunCount}개 / override ${ws.orphanOverrideEntryCount}개\n\n계속하시겠습니까?`,
-                        danger: true,
-                    });
-                    if (!ok) return;
-                    const r = pruneOrphanOverrides();
-                    logActivity('prune', `고아 override 정리`, { runs: r.removedRuns, entries: r.removedEntries });
-                    toast(`정리 완료: run ${r.removedRuns}개 / override ${r.removedEntries}개`, 'success');
-                    refreshOverridesTable();
-                    refreshSessionStats();
+        function attachWorkspaceOverridesHandlers() {
+            const overridesSection = $('.tw-ws-overrides-section', overlay);
+            if (!overridesSection) return;
+            overridesSection.addEventListener('click', onWorkspaceOverridesClick);
+        }
+
+        async function onWorkspaceOverridesClick(e) {
+            const prune = e.target.closest('.tw-btn-ws-overrides-prune');
+            if (prune) {
+                const ws = getWorkspaceStats();
+                if (ws.orphanOverrideRunCount === 0) {
+                    toast('고아 override가 없습니다.', 'info');
                     return;
                 }
-                const clr = e.target.closest('.tw-btn-ws-override-clear');
-                if (clr) {
-                    const rid = clr.getAttribute('data-run-id');
-                    const ok = await twConfirm({
-                        title: 'override 비우기',
-                        message: `run ${rid} 의 override를 모두 삭제합니다.\n\n계속하시겠습니까?`,
-                        danger: true,
-                    });
-                    if (!ok) return;
-                    const n = clearOverridesForRun(rid);
-                    logActivity('prune', `override 비우기`, { runId: rid, count: n });
-                    toast(`override ${n}개 삭제됨`, 'success');
-                    refreshOverridesTable();
-                    refreshSessionStats();
-                    // review 패널 열려 있으면 갱신
-                    if (typeof renderReviewTable === 'function' && currentMainTab === 'review') {
-                        try { renderReviewTable(); } catch {}
-                    }
-                    return;
+                const ok = await twConfirm({
+                    title: '고아 override 정리',
+                    message: `run이 없는 override를 정리합니다.\n\nrun ${ws.orphanOverrideRunCount}개 / override ${ws.orphanOverrideEntryCount}개\n\n계속하시겠습니까?`,
+                    danger: true,
+                });
+                if (!ok) return;
+                const r = pruneOrphanOverrides();
+                logActivity('prune', `고아 override 정리`, { runs: r.removedRuns, entries: r.removedEntries });
+                toast(`정리 완료: run ${r.removedRuns}개 / override ${r.removedEntries}개`, 'success');
+                refreshOverridesTable();
+                refreshSessionStats();
+                return;
+            }
+            const clr = e.target.closest('.tw-btn-ws-override-clear');
+            if (clr) {
+                const rid = clr.getAttribute('data-run-id');
+                const ok = await twConfirm({
+                    title: 'override 비우기',
+                    message: `run ${rid} 의 override를 모두 삭제합니다.\n\n계속하시겠습니까?`,
+                    danger: true,
+                });
+                if (!ok) return;
+                const n = clearOverridesForRun(rid);
+                logActivity('prune', `override 비우기`, { runId: rid, count: n });
+                toast(`override ${n}개 삭제됨`, 'success');
+                refreshOverridesTable();
+                refreshSessionStats();
+                // review 패널 열려 있으면 갱신
+                if (typeof renderReviewTable === 'function' && currentMainTab === 'review') {
+                    try { renderReviewTable(); } catch {}
                 }
-            });
+                return;
+            }
         }
 
         // v0.7.9: IDB 슬롯 섹션 이벤트 위임
-        const slotsSection = $('.tw-ws-slots-section', overlay);
-        if (slotsSection) {
-            slotsSection.addEventListener('click', async (e) => {
-                const refresh = e.target.closest('.tw-btn-ws-slots-refresh');
-                if (refresh) { refreshSlotsTable(); return; }
-                const snap = e.target.closest('.tw-btn-ws-slots-snapshot');
-                if (snap) {
-                    triggerBackupAsync('manual');
-                    toast('IDB 백업을 시작했습니다 (백그라운드).', 'info');
-                    setTimeout(() => refreshSlotsTable(), 400);
-                    return;
-                }
-                const dl = e.target.closest('.tw-btn-ws-slot-download');
-                if (dl) {
-                    const slot = Number(dl.getAttribute('data-slot'));
+        function attachWorkspaceSlotsHandlers() {
+            const slotsSection = $('.tw-ws-slots-section', overlay);
+            if (!slotsSection) return;
+            slotsSection.addEventListener('click', onWorkspaceSlotsClick);
+        }
+
+        async function onWorkspaceSlotsClick(e) {
+            const refresh = e.target.closest('.tw-btn-ws-slots-refresh');
+            if (refresh) { refreshSlotsTable(); return; }
+            const snap = e.target.closest('.tw-btn-ws-slots-snapshot');
+            if (snap) {
+                triggerBackupAsync('manual');
+                toast('IDB 백업을 시작했습니다 (백그라운드).', 'info');
+                setTimeout(() => refreshSlotsTable(), 400);
+                return;
+            }
+            const dl = e.target.closest('.tw-btn-ws-slot-download');
+            if (dl) {
+                const slot = Number(dl.getAttribute('data-slot'));
+                try {
+                    const all = await readAllBackupSlots();
+                    const s = all.find(x => x && x.slot === slot);
+                    if (!s) { toast(`slot ${slot} 비어 있음`, 'warn'); return; }
+                    downloadJson(JSON.stringify(s, null, 2), `tms_idb_slot${slot}_${(s.savedAt || '').slice(0,10)}.json`);
+                    toast(`slot ${slot} 다운로드`, 'success');
+                } catch (err) { toast(`다운로드 실패: ${err.message}`, 'error'); }
+                return;
+            }
+            const rs = e.target.closest('.tw-btn-ws-slot-restore');
+            if (rs && !e.target.closest('.tw-btn-ws-slot-restore-partial')) {
+                const slot = Number(rs.getAttribute('data-slot'));
+                const ok = await twConfirm({
+                    title: 'IDB 슬롯 복원',
+                    message: `slot ${slot} 의 스냅샷으로 LS의 sessions / overrides / batchRuns 를 통째 덮어씁니다.\n\n현재 데이터는 사라집니다 (복원 직전 IDB에 자동 1회 백업 후 진행).\n\n계속하시겠습니까?`,
+                    danger: true,
+                });
+                if (!ok) return;
+                try {
+                    // v0.7.30 (#D4-P1-5): triggerBackupAsync + 200ms sleep 대신 createBackupNow await —
+                    //   실제로 모듄 backup이 끝난 뒤에만 복원을 진행해서 safety net이 실제로 동작하게 만든다.
+                    // v0.7.35 (#D9-P1-7): pre-restore backup 실패는 조용히 삼키지 않고 사용자 confirm으로 승격.
                     try {
-                        const all = await readAllBackupSlots();
-                        const s = all.find(x => x && x.slot === slot);
-                        if (!s) { toast(`slot ${slot} 비어 있음`, 'warn'); return; }
-                        downloadJson(JSON.stringify(s, null, 2), `tms_idb_slot${slot}_${(s.savedAt || '').slice(0,10)}.json`);
-                        toast(`slot ${slot} 다운로드`, 'success');
-                    } catch (err) { toast(`다운로드 실패: ${err.message}`, 'error'); }
-                    return;
-                }
-                const rs = e.target.closest('.tw-btn-ws-slot-restore');
-                if (rs && !e.target.closest('.tw-btn-ws-slot-restore-partial')) {
-                    const slot = Number(rs.getAttribute('data-slot'));
-                    const ok = await twConfirm({
-                        title: 'IDB 슬롯 복원',
-                        message: `slot ${slot} 의 스냅샷으로 LS의 sessions / overrides / batchRuns 를 통째 덮어씁니다.\n\n현재 데이터는 사라집니다 (복원 직전 IDB에 자동 1회 백업 후 진행).\n\n계속하시겠습니까?`,
-                        danger: true,
-                    });
-                    if (!ok) return;
+                        await createBackupNow('pre-restore');
+                    } catch (be) {
+                        dwarn('pre-restore backup 실패', be);
+                        const proceed = await twConfirm({
+                            title: 'pre-restore 백업 실패',
+                            message: `복원 직전 자동 백업을 만들지 못했습니다 (${be.message || be}).\n\nsafety net 없이 그대로 복원을 진행하면 현재 데이터는 되돌릴 수 없습니다.\n\n그래도 계속하시겠습니까?`,
+                            danger: true,
+                        });
+                        if (!proceed) { toast('복원 취소됨 (pre-restore 백업 실패)', 'warn'); return; }
+                    }
+                    const r = await restoreFromBackupSlot(slot, 'overwrite');
+                    logActivity('restore', `IDB 슬롯 복원`, { slot, sessions: r.sessions, runs: r.runs, overrides: r.overrides });
+                    toast(`복원 완료: 세션 ${r.sessions} / run ${r.runs} / override ${r.overrides}`, 'success');
+                    refreshWorkspaceUi();
+                    // 활성 run 메모리 동기화
+                    try { syncBatchRunFromLs(); renderBatchRun(); } catch {}
+                } catch (err) { toast(`복원 실패: ${err.message}`, 'error'); }
+                return;
+            }
+            // v0.7.24 (#C3-P1-14): 부분 복원 — 범위 선택 다이얼로그 후 제한된 scope만 덮어씀.
+            const rsp = e.target.closest('.tw-btn-ws-slot-restore-partial');
+            if (rsp) {
+                const slot = Number(rsp.getAttribute('data-slot'));
+                let counts = null;
+                try {
+                    const all = await readAllBackupSlots();
+                    const s = all.find(x => x && x.slot === slot);
+                    if (!s) { toast(`slot ${slot} 비어 있음`, 'warn'); return; }
+                    counts = {
+                        sessions: Object.keys(s.sessions || {}).length,
+                        runs: Object.keys(s.runs || {}).length,
+                        overrides: Object.values(s.overrides || {}).reduce((acc, b) => acc + Object.keys(b || {}).length, 0),
+                    };
+                } catch (_) { /* counts 없이도 다이얼로그는 열 수 있음 */ }
+                const scope = await twChooseRestoreScope({ slot, counts });
+                if (!scope) return;
+                try {
+                    // v0.7.30 (#D4-P1-5): 부분 복원도 동일하게 사전 백업 await.
+                    // v0.7.35 (#D9-P1-7): 부분 복원도 pre-restore backup 실패를 사용자 confirm으로 승격.
                     try {
-                        // v0.7.30 (#D4-P1-5): triggerBackupAsync + 200ms sleep 대신 createBackupNow await —
-                        //   실제로 모듄 backup이 끝난 뒤에만 복원을 진행해서 safety net이 실제로 동작하게 만든다.
-                        // v0.7.35 (#D9-P1-7): pre-restore backup 실패는 조용히 삼키지 않고 사용자 confirm으로 승격.
-                        try {
-                            await createBackupNow('pre-restore');
-                        } catch (be) {
-                            dwarn('pre-restore backup 실패', be);
-                            const proceed = await twConfirm({
-                                title: 'pre-restore 백업 실패',
-                                message: `복원 직전 자동 백업을 만들지 못했습니다 (${be.message || be}).\n\nsafety net 없이 그대로 복원을 진행하면 현재 데이터는 되돌릴 수 없습니다.\n\n그래도 계속하시겠습니까?`,
-                                danger: true,
-                            });
-                            if (!proceed) { toast('복원 취소됨 (pre-restore 백업 실패)', 'warn'); return; }
-                        }
-                        const r = await restoreFromBackupSlot(slot, 'overwrite');
-                        logActivity('restore', `IDB 슬롯 복원`, { slot, sessions: r.sessions, runs: r.runs, overrides: r.overrides });
-                        toast(`복원 완료: 세션 ${r.sessions} / run ${r.runs} / override ${r.overrides}`, 'success');
-                        refreshWorkspaceUi();
-                        // 활성 run 메모리 동기화
-                        try { syncBatchRunFromLs(); renderBatchRun(); } catch {}
-                    } catch (err) { toast(`복원 실패: ${err.message}`, 'error'); }
-                    return;
-                }
-                // v0.7.24 (#C3-P1-14): 부분 복원 — 범위 선택 다이얼로그 후 제한된 scope만 덮어씀.
-                const rsp = e.target.closest('.tw-btn-ws-slot-restore-partial');
-                if (rsp) {
-                    const slot = Number(rsp.getAttribute('data-slot'));
-                    let counts = null;
-                    try {
-                        const all = await readAllBackupSlots();
-                        const s = all.find(x => x && x.slot === slot);
-                        if (!s) { toast(`slot ${slot} 비어 있음`, 'warn'); return; }
-                        counts = {
-                            sessions: Object.keys(s.sessions || {}).length,
-                            runs: Object.keys(s.runs || {}).length,
-                            overrides: Object.values(s.overrides || {}).reduce((acc, b) => acc + Object.keys(b || {}).length, 0),
-                        };
-                    } catch (_) { /* counts 없이도 다이얼로그는 열 수 있음 */ }
-                    const scope = await twChooseRestoreScope({ slot, counts });
-                    if (!scope) return;
-                    try {
-                        // v0.7.30 (#D4-P1-5): 부분 복원도 동일하게 사전 백업 await.
-                        // v0.7.35 (#D9-P1-7): 부분 복원도 pre-restore backup 실패를 사용자 confirm으로 승격.
-                        try {
-                            await createBackupNow('pre-restore');
-                        } catch (be) {
-                            dwarn('pre-restore backup 실패', be);
-                            const proceed = await twConfirm({
-                                title: 'pre-restore 백업 실패',
-                                message: `부분 복원 직전 자동 백업을 만들지 못했습니다 (${be.message || be}).\n\nsafety net 없이 계속하시겠습니다?`,
-                                danger: true,
-                            });
-                            if (!proceed) { toast('부분 복원 취소됨 (pre-restore 백업 실패)', 'warn'); return; }
-                        }
-                        const r = await restoreFromBackupSlot(slot, 'overwrite', scope);
-                        const picked = [scope.sessions && '세션', scope.runs && 'run', scope.overrides && 'override'].filter(Boolean).join(' / ');
-                        logActivity('restore', `IDB 슬롯 부분 복원`, { slot, picked, sessions: r.sessions, runs: r.runs, overrides: r.overrides });
-                        toast(`부분 복원 완료(${picked}): 세션 ${r.sessions} / run ${r.runs} / override ${r.overrides}`, 'success');
-                        refreshWorkspaceUi();
-                        try { syncBatchRunFromLs(); renderBatchRun(); } catch {}
-                    } catch (err) { toast(`부분 복원 실패: ${err.message}`, 'error'); }
-                    return;
-                }
-            });
+                        await createBackupNow('pre-restore');
+                    } catch (be) {
+                        dwarn('pre-restore backup 실패', be);
+                        const proceed = await twConfirm({
+                            title: 'pre-restore 백업 실패',
+                            message: `부분 복원 직전 자동 백업을 만들지 못했습니다 (${be.message || be}).\n\nsafety net 없이 계속하시겠습니다?`,
+                            danger: true,
+                        });
+                        if (!proceed) { toast('부분 복원 취소됨 (pre-restore 백업 실패)', 'warn'); return; }
+                    }
+                    const r = await restoreFromBackupSlot(slot, 'overwrite', scope);
+                    const picked = [scope.sessions && '세션', scope.runs && 'run', scope.overrides && 'override'].filter(Boolean).join(' / ');
+                    logActivity('restore', `IDB 슬롯 부분 복원`, { slot, picked, sessions: r.sessions, runs: r.runs, overrides: r.overrides });
+                    toast(`부분 복원 완료(${picked}): 세션 ${r.sessions} / run ${r.runs} / override ${r.overrides}`, 'success');
+                    refreshWorkspaceUi();
+                    try { syncBatchRunFromLs(); renderBatchRun(); } catch {}
+                } catch (err) { toast(`부분 복원 실패: ${err.message}`, 'error'); }
+                return;
+            }
         }
 
         // v0.7.11: Activity / 감사 로그 섹션 + 콘솔 로그 레벨 토글
@@ -417,35 +437,38 @@
                 </div>`;
             }).join('');
         }
-        if (activitySection) {
-            activitySection.addEventListener('click', async (e) => {
-                const lv = e.target.closest('.tw-btn-ws-log-level');
-                if (lv) {
-                    const level = lv.getAttribute('data-level');
-                    if (level && LOG_LEVEL_RANK[level] != null) {
-                        try { localStorage.setItem('tms_workflow_log_level', level); } catch {}
-                        LOG_RANK = LOG_LEVEL_RANK[level];
-                        refreshLogLevelButtons();
-                        toast(`콘솔 로그 레벨 → ${level}`, 'info');
-                        logActivity('config', `로그 레벨 변경 → ${level}`);
-                        refreshActivityTable();
-                    }
-                    return;
-                }
-                if (e.target.closest('.tw-btn-ws-activity-refresh')) { refreshActivityTable(); return; }
-                if (e.target.closest('.tw-btn-ws-activity-clear')) {
-                    const ok = await twConfirm({
-                        title: '감사 로그 비우기',
-                        message: `메모리·LS 의 activity 로그를 모두 지웁니다.\n\n계속하시겠습니까?`,
-                        danger: true,
-                    });
-                    if (!ok) return;
-                    clearActivityLog();
+        function attachWorkspaceActivityHandlers() {
+            if (!activitySection) return;
+            activitySection.addEventListener('click', onWorkspaceActivityClick);
+        }
+
+        async function onWorkspaceActivityClick(e) {
+            const lv = e.target.closest('.tw-btn-ws-log-level');
+            if (lv) {
+                const level = lv.getAttribute('data-level');
+                if (level && LOG_LEVEL_RANK[level] != null) {
+                    try { localStorage.setItem('tms_workflow_log_level', level); } catch {}
+                    LOG_RANK = LOG_LEVEL_RANK[level];
+                    refreshLogLevelButtons();
+                    toast(`콘솔 로그 레벨 → ${level}`, 'info');
+                    logActivity('config', `로그 레벨 변경 → ${level}`);
                     refreshActivityTable();
-                    toast('감사 로그를 비웠습니다.', 'success');
-                    return;
                 }
-            });
+                return;
+            }
+            if (e.target.closest('.tw-btn-ws-activity-refresh')) { refreshActivityTable(); return; }
+            if (e.target.closest('.tw-btn-ws-activity-clear')) {
+                const ok = await twConfirm({
+                    title: '감사 로그 비우기',
+                    message: `메모리·LS 의 activity 로그를 모두 지웁니다.\n\n계속하시겠습니까?`,
+                    danger: true,
+                });
+                if (!ok) return;
+                clearActivityLog();
+                refreshActivityTable();
+                toast('감사 로그를 비웠습니다.', 'success');
+                return;
+            }
         }
 
         // v0.7.11: Run 행 → 채팅 세션 역방향 점프 popover
@@ -506,50 +529,62 @@
             }, 0);
         }
         // runs 섹션에 sessions 버튼 클릭 위임 (capture)
-        const _runsForSessions = $('.tw-ws-runs-section', overlay);
-        if (_runsForSessions) {
-            _runsForSessions.addEventListener('click', (e) => {
-                const btn = e.target.closest('.tw-btn-ws-run-sessions');
-                if (!btn || btn.disabled) return;
-                e.stopPropagation();
-                const rid = btn.getAttribute('data-run-id');
-                openRunSessionsPopover(btn, rid);
-            });
+        function attachRunSessionsPopoverHandlers() {
+            const runsForSessions = $('.tw-ws-runs-section', overlay);
+            if (!runsForSessions) return;
+            runsForSessions.addEventListener('click', onRunSessionsPopoverClick);
+        }
+
+        function onRunSessionsPopoverClick(e) {
+            const btn = e.target.closest('.tw-btn-ws-run-sessions');
+            if (!btn || btn.disabled) return;
+            e.stopPropagation();
+            const rid = btn.getAttribute('data-run-id');
+            openRunSessionsPopover(btn, rid);
         }
 
         // v0.7.11: 위험 영역 (Factory Reset)
-        const dangerSection = $('.tw-ws-danger-section', overlay);
-        if (dangerSection) {
-            dangerSection.addEventListener('click', async (e) => {
-                const isFull = !!e.target.closest('.tw-btn-ws-danger-reset-full');
-                const isWs = !isFull && !!e.target.closest('.tw-btn-ws-danger-reset');
-                if (!isFull && !isWs) return;
-                const label = isFull ? '전체 초기화 (프롬프트 포함)' : '워크스페이스 초기화';
-                const ok = await twConfirm({
-                    title: `🚨 ${label}`,
-                    message: `워크스페이스 LS 키${isFull ? ' + 시스템 프롬프트' : ''} 를 모두 삭제합니다.\n\n` +
-                        `직전에 IDB 슬롯에 자동 1회 백업되며, 이후 IDB 슬롯의 [♻ 복원] 으로 되돌릴 수 있습니다.\n\n` +
-                        `정말 진행하시겠습니까?`,
-                    danger: true,
-                });
-                if (!ok) return;
-                try {
-                    await preActionBackup(label);
-                    const r = factoryResetWorkspace({ includePrompts: isFull });
-                    logActivity('reset', `${label} 완료`, { keys: r.clearedKeys.length, includePrompts: r.promptsCleared });
-                    toast(`초기화 완료: ${r.clearedKeys.length} 개 LS 키 삭제`, 'success');
-                    refreshWorkspaceUi();
-                    // 메모리 동기화
-                    try { syncBatchRunFromLs(); } catch {}
-                    try { if (typeof renderBatchRun === 'function') renderBatchRun(); } catch {}
-                } catch (err) {
-                    logActivity('error', `${label} 실패`, { msg: String(err && err.message || err) });
-                    toast(`초기화 실패: ${err.message || err}`, 'error');
-                }
-            });
+        function attachWorkspaceDangerHandlers() {
+            const dangerSection = $('.tw-ws-danger-section', overlay);
+            if (!dangerSection) return;
+            dangerSection.addEventListener('click', onWorkspaceDangerClick);
         }
 
-        $('.tw-btn-session-prune', overlay).addEventListener('click', () => {
+        async function onWorkspaceDangerClick(e) {
+            const isFull = !!e.target.closest('.tw-btn-ws-danger-reset-full');
+            const isWs = !isFull && !!e.target.closest('.tw-btn-ws-danger-reset');
+            if (!isFull && !isWs) return;
+            const label = isFull ? '전체 초기화 (프롬프트 포함)' : '워크스페이스 초기화';
+            const ok = await twConfirm({
+                title: `🚨 ${label}`,
+                message: `워크스페이스 LS 키${isFull ? ' + 시스템 프롬프트' : ''} 를 모두 삭제합니다.\n\n` +
+                    `직전에 IDB 슬롯에 자동 1회 백업되며, 이후 IDB 슬롯의 [♻ 복원] 으로 되돌릴 수 있습니다.\n\n` +
+                    `정말 진행하시겠습니까?`,
+                danger: true,
+            });
+            if (!ok) return;
+            try {
+                await preActionBackup(label);
+                const r = factoryResetWorkspace({ includePrompts: isFull });
+                logActivity('reset', `${label} 완료`, { keys: r.clearedKeys.length, includePrompts: r.promptsCleared });
+                toast(`초기화 완료: ${r.clearedKeys.length} 개 LS 키 삭제`, 'success');
+                refreshWorkspaceUi();
+                // 메모리 동기화
+                try { syncBatchRunFromLs(); } catch {}
+                try { if (typeof renderBatchRun === 'function') renderBatchRun(); } catch {}
+            } catch (err) {
+                logActivity('error', `${label} 실패`, { msg: String(err && err.message || err) });
+                toast(`초기화 실패: ${err.message || err}`, 'error');
+            }
+        }
+
+        function attachSessionMaintenanceHandlers() {
+            const pruneButton = $('.tw-btn-session-prune', overlay);
+            if (!pruneButton) return;
+            pruneButton.addEventListener('click', onSessionPruneClick);
+        }
+
+        function onSessionPruneClick() {
             const removed = pruneExpiredSessions();
             if (removed > 0) {
                 toast(`오래된 세션 ${removed}개 삭제됨`, 'success');
@@ -557,7 +592,9 @@
                 toast(`${SESSION_TTL_DAYS}일 이상 된 세션이 없습니다.`, 'info');
             }
             refreshSessionStats();
-        });
+        }
+
+        attachWorkspaceHandlers();
 
         // v0.7.10: export 체크박스 매트릭스 + 프리셋
         const exportMatrix = $('.tw-ws-export-matrix', overlay);

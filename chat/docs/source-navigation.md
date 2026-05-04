@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.4)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.5)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -88,6 +88,39 @@
 | §21 | `sections/21-hotkeys-debug.js` | Alt+Z, public debug surface, load banner |
 
 ---
+
+## v0.8.5 settings helper 지도
+
+위치:
+- `src/cat-tool-chat/sections/20-settings/01-shell-and-tabs.js`
+- `src/cat-tool-chat/sections/20-settings/05-workspace.js`
+
+| 함수 | 현재 위치 | 역할 |
+|---|---:|---|
+| `attachSettingsTabHandlers` | `01-shell-and-tabs.js` | 설정 상단 탭 전환과 탭 진입 시 갱신 콜백 실행 |
+| `attachWorkspaceHandlers` | `05-workspace.js` | 워크스페이스 탭의 run/override/slot/activity/danger/session handler를 한 번에 연결 |
+| `onWorkspaceRunsClick` | `05-workspace.js` | run 새로고침, 오래된 run 정리, 활성화, 단일 export, 삭제 처리 |
+| `onWorkspaceOverridesClick` | `05-workspace.js` | 고아 override 정리와 run별 override 비우기 처리 |
+| `onWorkspaceSlotsClick` | `05-workspace.js` | IDB 슬롯 새로고침, 수동 백업, 다운로드, 전체/부분 복원 처리 |
+| `onWorkspaceActivityClick` | `05-workspace.js` | 로그 레벨 변경, activity 새로고침/비우기 처리 |
+| `onRunSessionsPopoverClick` | `05-workspace.js` | run과 연결된 채팅 세션 popover 열기 |
+| `onWorkspaceDangerClick` | `05-workspace.js` | 워크스페이스/전체 초기화 confirm과 백업 후 reset 처리 |
+| `onSessionPruneClick` | `05-workspace.js` | TTL 만료 채팅 세션 수동 정리 |
+
+현재 연결:
+
+```text
+showSettingsPanel
+-> attachSettingsTabHandlers
+-> attachWorkspaceHandlers
+   -> attachWorkspaceRunsHandlers -> onWorkspaceRunsClick
+   -> attachWorkspaceOverridesHandlers -> onWorkspaceOverridesClick
+   -> attachWorkspaceSlotsHandlers -> onWorkspaceSlotsClick
+   -> attachWorkspaceActivityHandlers -> onWorkspaceActivityClick
+   -> attachRunSessionsPopoverHandlers -> onRunSessionsPopoverClick
+   -> attachWorkspaceDangerHandlers -> onWorkspaceDangerClick
+   -> attachSessionMaintenanceHandlers -> onSessionPruneClick
+```
 
 ## v0.8.4 review row helper 지도
 

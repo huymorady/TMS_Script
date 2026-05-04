@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.4)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.5)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -488,11 +488,25 @@ run = {
 - `sections/20-settings/06-export-import.js`
 
 **주요 entry point.**
-- `showSettingsPanel()` (overlay 생성 + handler attach)
+- `showSettingsPanel()` (overlay 생성 + `attachSettingsTabHandlers`, `attachWorkspaceHandlers` 경유 handler attach)
 - `refreshSystemPrompts()`, `refreshPhasePromptSlots()`, `refreshCategoryGuidelines()`, `refreshWorkspaceUi()`
 - `refreshCategoryTokenMeter()` (v0.7.47)
 - 카테고리: search, single-expand 카드 그리드, inline editor (400ms debounce save)
 - 워크스페이스: 세션 prune/clear, run GC, override GC, IDB 슬롯, backup/restore, export/import, danger zone (factory reset)
+
+**Settings helper 역할 (v0.8.5).**
+
+| 함수 | 현재 위치 | 역할 | 주요 상태/호출 | 실패 처리 |
+|---|---:|---|---|---|
+| `attachSettingsTabHandlers` | `01-shell-and-tabs.js` | 설정 탭 버튼 click 연결과 탭별 refresh callback 실행 | `.tw-settings-tab`, `refreshWorkspaceUi`, `refreshCategoryGuidelines`, `refreshPhasePromptSlots` | 콜백 내부 함수가 없으면 기존 가드로 무시 |
+| `attachWorkspaceHandlers` | `05-workspace.js` | 워크스페이스 탭 handler 묶음 연결 | run/override/slot/activity/danger/session attach helper | 각 attach helper가 대상 DOM 없으면 return |
+| `onWorkspaceRunsClick` | `05-workspace.js` | run refresh/prune/activate/export/delete 분기 | `pruneOldRuns`, `setActiveBatchRunId`, `onDeleteRun`, `downloadJson` | confirm 취소 또는 대상 없음이면 return |
+| `onWorkspaceOverridesClick` | `05-workspace.js` | 고아 override 정리와 run별 override clear | `getWorkspaceStats`, `pruneOrphanOverrides`, `clearOverridesForRun` | 대상 없음/confirm 취소면 return |
+| `onWorkspaceSlotsClick` | `05-workspace.js` | IDB 슬롯 snapshot/download/restore/partial restore | `readAllBackupSlots`, `createBackupNow`, `restoreFromBackupSlot` | 슬롯 없음, confirm 취소, restore 실패는 toast |
+| `onWorkspaceActivityClick` | `05-workspace.js` | console log level과 activity refresh/clear 처리 | `LOG_LEVEL_RANK`, `refreshLogLevelButtons`, `clearActivityLog` | level invalid면 무시 |
+| `onRunSessionsPopoverClick` | `05-workspace.js` | run별 연결 세션 popover 열기 | `.tw-btn-ws-run-sessions`, `openRunSessionsPopover` | disabled/대상 없음이면 return |
+| `onWorkspaceDangerClick` | `05-workspace.js` | workspace/full reset confirm, pre-backup, reset 실행 | `preActionBackup`, `factoryResetWorkspace`, `syncBatchRunFromLs` | 실패 시 activity error + toast |
+| `onSessionPruneClick` | `05-workspace.js` | TTL 만료 chat session 수동 정리 | `pruneExpiredSessions`, `refreshSessionStats` | 제거 대상 없으면 info toast |
 
 **주의사항.**
 - v0.7.40: enable toggle UI
