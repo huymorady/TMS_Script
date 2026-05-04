@@ -1,6 +1,23 @@
-        function refreshSessionStats() {
-            const ws = getWorkspaceStats();
-            const sStats = getSessionStats(); // 가장 오래된 세션 정보용
+        let _workspaceStatsCache = null;
+        function invalidateWorkspaceStatsCache(reason = 'manual') {
+            _workspaceStatsCache = null;
+            dverbose('workspace stats cache invalidated:', reason);
+        }
+        function getCachedWorkspaceStats(options = {}) {
+            const force = options.force === true;
+            if (!force && _workspaceStatsCache) return _workspaceStatsCache;
+            const value = {
+                ws: getWorkspaceStats(),
+                sStats: getSessionStats(), // 가장 오래된 세션 정보용
+                cachedAt: Date.now(),
+                reason: String(options.reason || (force ? 'forced' : 'initial')),
+            };
+            _workspaceStatsCache = value;
+            return value;
+        }
+
+        function refreshSessionStats(options = {}) {
+            const { ws, sStats } = getCachedWorkspaceStats(options);
             const statBody = $('.tw-stat-body', overlay);
             // LS quota 추정 (브라우저별 5~10MB. 5MB 기준 게이지 표시)
             const lsQuotaBytes = 5 * 1024 * 1024;
@@ -169,8 +186,8 @@
         }
 
         // v0.7.9: 워크스페이스 모든 패널 일괄 갱신
-        function refreshWorkspaceUi() {
-            try { refreshSessionStats(); } catch (e) { dwarn('stats refresh 실패', e); }
+        function refreshWorkspaceUi(options = {}) {
+            try { refreshSessionStats(options); } catch (e) { dwarn('stats refresh 실패', e); }
             try { refreshStorageTuningControls(); } catch (e) { dwarn('tuning refresh 실패', e); }
             try { refreshRunsTable(); } catch (e) { dwarn('runs refresh 실패', e); }
             try { refreshOverridesTable(); } catch (e) { dwarn('overrides refresh 실패', e); }
@@ -229,7 +246,7 @@
                 logActivity('config', '보관/성능 설정 저장', tuning);
                 toast('보관/성능 설정을 저장했습니다.', 'success');
                 refreshStorageTuningControls();
-                refreshSessionStats();
+                refreshSessionStats({ force: true, reason: 'storage-tuning-save' });
                 try { startSegmentWatcher(); } catch (_) {}
                 return;
             }
@@ -244,7 +261,7 @@
                 logActivity('config', '보관/성능 설정 기본값 복원', tuning);
                 toast('보관/성능 설정을 기본값으로 되돌렸습니다.', 'success');
                 refreshStorageTuningControls();
-                refreshSessionStats();
+                refreshSessionStats({ force: true, reason: 'storage-tuning-reset' });
                 try { startSegmentWatcher(); } catch (_) {}
                 return;
             }
@@ -259,7 +276,7 @@
 
         async function onWorkspaceRunsClick(e) {
             const refresh = e.target.closest('.tw-btn-ws-runs-refresh');
-            if (refresh) { refreshRunsTable(); refreshSessionStats(); return; }
+            if (refresh) { refreshRunsTable(); refreshSessionStats({ force: true, reason: 'runs-refresh' }); return; }
             const prune = e.target.closest('.tw-btn-ws-runs-prune');
             if (prune) {
                 const policy = getBatchRunRetentionPolicy();
@@ -281,7 +298,8 @@
                 const r = pruneOldRuns({ ...policy, dryRun: false });
                 logActivity('prune', `오래된 run 정리`, { runs: r.removed, overrideRuns: r.removedOverrideRuns, nullifiedSessions: r.nullifiedSessions });
                 toast(`정리 완료: run ${r.removed} / override run ${r.removedOverrideRuns} / 세션 nullify ${r.nullifiedSessions}`, 'success');
-                refreshWorkspaceUi();
+                invalidateWorkspaceStatsCache('runs-prune');
+                refreshWorkspaceUi({ force: true, reason: 'runs-prune' });
                 return;
             }
             const act = e.target.closest('.tw-btn-ws-run-activate');
@@ -291,7 +309,9 @@
                 syncBatchRunFromLs();
                 logActivity('config', `활성 run 변경`, { runId: rid });
                 toast(`run ${rid} 활성화`, 'success');
+                invalidateWorkspaceStatsCache('active-run-change');
                 refreshRunsTable();
+                refreshSessionStats({ force: true, reason: 'active-run-change' });
                 return;
             }
             const exp = e.target.closest('.tw-btn-ws-run-export');
@@ -315,7 +335,8 @@
                 const rid = del.getAttribute('data-run-id');
                 await onDeleteRun(rid);
                 logActivity('prune', `run 삭제`, { runId: rid });
-                refreshWorkspaceUi();
+                invalidateWorkspaceStatsCache('run-delete');
+                refreshWorkspaceUi({ force: true, reason: 'run-delete' });
                 return;
             }
         }
@@ -330,7 +351,7 @@
         async function onWorkspaceOverridesClick(e) {
             const prune = e.target.closest('.tw-btn-ws-overrides-prune');
             if (prune) {
-                const ws = getWorkspaceStats();
+                const { ws } = getCachedWorkspaceStats({ force: true, reason: 'override-prune-preview' });
                 if (ws.orphanOverrideRunCount === 0) {
                     toast('고아 override가 없습니다.', 'info');
                     return;
@@ -344,8 +365,9 @@
                 const r = pruneOrphanOverrides();
                 logActivity('prune', `고아 override 정리`, { runs: r.removedRuns, entries: r.removedEntries });
                 toast(`정리 완료: run ${r.removedRuns}개 / override ${r.removedEntries}개`, 'success');
+                invalidateWorkspaceStatsCache('override-prune');
                 refreshOverridesTable();
-                refreshSessionStats();
+                refreshSessionStats({ force: true, reason: 'override-prune' });
                 return;
             }
             const clr = e.target.closest('.tw-btn-ws-override-clear');
@@ -360,8 +382,9 @@
                 const n = clearOverridesForRun(rid);
                 logActivity('prune', `override 비우기`, { runId: rid, count: n });
                 toast(`override ${n}개 삭제됨`, 'success');
+                invalidateWorkspaceStatsCache('override-clear');
                 refreshOverridesTable();
-                refreshSessionStats();
+                refreshSessionStats({ force: true, reason: 'override-clear' });
                 // review 패널 열려 있으면 갱신
                 if (typeof renderReviewTable === 'function' && currentMainTab === 'review') {
                     try { renderReviewTable(); } catch {}
@@ -426,7 +449,8 @@
                     const r = await restoreFromBackupSlot(slot, 'overwrite');
                     logActivity('restore', `IDB 슬롯 복원`, { slot, sessions: r.sessions, runs: r.runs, overrides: r.overrides });
                     toast(`복원 완료: 세션 ${r.sessions} / run ${r.runs} / override ${r.overrides}`, 'success');
-                    refreshWorkspaceUi();
+                    invalidateWorkspaceStatsCache('slot-restore');
+                    refreshWorkspaceUi({ force: true, reason: 'slot-restore' });
                     // 활성 run 메모리 동기화
                     try { syncBatchRunFromLs(); renderBatchRun(); } catch {}
                 } catch (err) { toast(`복원 실패: ${err.message}`, 'error'); }
@@ -467,7 +491,8 @@
                     const picked = [scope.sessions && '세션', scope.runs && 'run', scope.overrides && 'override'].filter(Boolean).join(' / ');
                     logActivity('restore', `IDB 슬롯 부분 복원`, { slot, picked, sessions: r.sessions, runs: r.runs, overrides: r.overrides });
                     toast(`부분 복원 완료(${picked}): 세션 ${r.sessions} / run ${r.runs} / override ${r.overrides}`, 'success');
-                    refreshWorkspaceUi();
+                    invalidateWorkspaceStatsCache('slot-partial-restore');
+                    refreshWorkspaceUi({ force: true, reason: 'slot-partial-restore' });
                     try { syncBatchRunFromLs(); renderBatchRun(); } catch {}
                 } catch (err) { toast(`부분 복원 실패: ${err.message}`, 'error'); }
                 return;
@@ -621,6 +646,14 @@
             dangerSection.addEventListener('click', onWorkspaceDangerClick);
         }
 
+        async function createVerifiedPreResetBackup(label) {
+            toast('초기화 전 백업을 만드는 중입니다...', 'info');
+            const ok = await preActionBackup(label);
+            if (!ok) throw new Error('초기화 전 백업을 만들지 못했습니다.');
+            toast('초기화 전 백업 완료. 초기화를 진행합니다.', 'success');
+            return true;
+        }
+
         async function onWorkspaceDangerClick(e) {
             const isFull = !!e.target.closest('.tw-btn-ws-danger-reset-full');
             const isWs = !isFull && !!e.target.closest('.tw-btn-ws-danger-reset');
@@ -629,17 +662,19 @@
             const ok = await twConfirm({
                 title: `🚨 ${label}`,
                 message: `워크스페이스 LS 키${isFull ? ' + 시스템 프롬프트' : ''} 를 모두 삭제합니다.\n\n` +
-                    `직전에 IDB 슬롯에 자동 1회 백업되며, 이후 IDB 슬롯의 [♻ 복원] 으로 되돌릴 수 있습니다.\n\n` +
+                    `초기화 전 백업을 먼저 만들고, 성공이 확인된 뒤에만 초기화를 진행합니다.\n` +
+                    `백업 실패 시 초기화는 중단됩니다. 이후 IDB 슬롯의 [♻ 복원] 으로 되돌릴 수 있습니다.\n\n` +
                     `정말 진행하시겠습니까?`,
                 danger: true,
             });
             if (!ok) return;
             try {
-                await preActionBackup(label);
+                await createVerifiedPreResetBackup(label);
                 const r = factoryResetWorkspace({ includePrompts: isFull });
                 logActivity('reset', `${label} 완료`, { keys: r.clearedKeys.length, includePrompts: r.promptsCleared });
                 toast(`초기화 완료: ${r.clearedKeys.length} 개 LS 키 삭제`, 'success');
-                refreshWorkspaceUi();
+                invalidateWorkspaceStatsCache('workspace-reset');
+                refreshWorkspaceUi({ force: true, reason: 'workspace-reset' });
                 // 메모리 동기화
                 try { syncBatchRunFromLs(); } catch {}
                 try { if (typeof renderBatchRun === 'function') renderBatchRun(); } catch {}
@@ -662,7 +697,8 @@
             } else {
                 toast(`${getStorageTuningValue('sessionTtlDays')}일 이상 된 세션이 없습니다.`, 'info');
             }
-            refreshSessionStats();
+            invalidateWorkspaceStatsCache('session-prune');
+            refreshSessionStats({ force: true, reason: 'session-prune' });
         }
 
         attachWorkspaceHandlers();

@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.19)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.20)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -621,7 +621,11 @@ run = {
 | `onWorkspaceSlotsClick` | `05-workspace.js` | IDB 슬롯 snapshot/download/restore/partial restore | `readAllBackupSlots`, `createBackupNow`, `restoreFromBackupSlot` | 슬롯 없음, confirm 취소, restore 실패는 toast |
 | `onWorkspaceActivityClick` | `05-workspace.js` | console log level과 activity refresh/clear 처리 | `LOG_LEVEL_RANK`, `refreshLogLevelButtons`, `clearActivityLog` | level invalid면 무시 |
 | `onRunSessionsPopoverClick` | `05-workspace.js` | run별 연결 세션 popover 열기 | `.tw-btn-ws-run-sessions`, `openRunSessionsPopover` | disabled/대상 없음이면 return |
-| `onWorkspaceDangerClick` | `05-workspace.js` | workspace/full reset confirm, pre-backup, reset 실행 | `preActionBackup`, `factoryResetWorkspace`, `syncBatchRunFromLs` | 실패 시 activity error + toast |
+| `invalidateWorkspaceStatsCache` | `05-workspace.js` | 저장소 변경 뒤 workspace stats cache 무효화 | run/override/import/session/reset handler | reason 문자열을 verbose log에 남김 |
+| `getCachedWorkspaceStats` | `05-workspace.js` | workspace stats와 session stats를 cache-first로 반환 | `getWorkspaceStats`, `getSessionStats`, `refreshSessionStats` | `{force:true}`면 새로 계산 |
+| `refreshSessionStats(options)` | `05-workspace.js` | 저장 현황 카드 렌더 | `getCachedWorkspaceStats`, `.tw-stat-body` | stats 실패는 `refreshWorkspaceUi`에서 catch |
+| `createVerifiedPreResetBackup` | `05-workspace.js` | reset 전에 IDB 사전 백업 성공을 확인 | `preActionBackup`, `toast` | 백업 실패 시 throw로 reset 중단 |
+| `onWorkspaceDangerClick` | `05-workspace.js` | workspace/full reset confirm, 검증된 pre-backup, reset 실행 | `createVerifiedPreResetBackup`, `factoryResetWorkspace`, `syncBatchRunFromLs` | 실패 시 activity error + toast |
 | `onSessionPruneClick` | `05-workspace.js` | TTL 만료 chat session 수동 정리 | `pruneExpiredSessions`, `refreshSessionStats` | 제거 대상 없으면 info toast |
 | `attachStorageTuningHandlers` | `05-workspace.js` | 보관/성능 설정 save/reset 버튼 연결 | `saveStorageTuning`, `resetStorageTuning`, `refreshStorageTuningControls` | confirm 취소 또는 DOM 없음이면 return |
 | `refreshStorageTuningControls` | `05-workspace.js` | tuning input/label/title을 현재 LS 값으로 동기화 | `loadStorageTuning`, `.tw-ws-tuning-section` | 섹션 없으면 return |
@@ -634,6 +638,8 @@ run = {
 - v0.7.48: 단일 💬 배지 (chat/batch 분리 폐기)
 - v0.8.6: 카테고리 카드/편집/툴바 handler는 `attachCategoryGuidelineHandlers`와 named helper로 분리
 - v0.8.7: 시스템 프롬프트 목록/편집 버튼 handler는 `attachSystemPromptHandlers`와 named helper로 분리
+- v0.8.20: 워크스페이스 stats는 탭 진입 시 cache를 재사용하고, run/override/session/import/reset 변경 직후에만 명시적으로 무효화/강제 갱신한다
+- v0.8.20: danger reset은 `createVerifiedPreResetBackup` 성공 후에만 진행하며, 백업 실패 시 초기화하지 않는다
 
 ---
 
@@ -643,6 +649,8 @@ run = {
 
 **주요 entry point.**
 - 글로벌 keydown 리스너 — Alt+Z (`code === 'KeyZ'`)
+- `HOTKEY_FOCUS_POLICIES` — Alt+Z 포커스 정책 A/B/C 문서화 상수
+- `shouldHandleAltZForTarget(target)` — keydown 대상별 허용/차단 정책 판단 helper
 - `window.tmsWorkflow.open() / close() / version` — 항상 노출
 - 디버그 surface 게이트 (§2 `isDebugSurfaceEnabled({warn:true})`)에서만 노출:
   - `window.tmsWorkflow.getCurrentStringId()` 등
@@ -653,5 +661,5 @@ run = {
 **주의사항.**
 - v0.7.26 #C5-P1-18 → v0.7.36 #D10-P2: opt-out → opt-in 전환
 - v0.8.10: `getDebugSurfaceSetting`/`isDebugSurfaceEnabled`를 테스트 export에 포함해 on/off/오타 분기를 고정
-- INPUT 포커스 시 차단, TEXTAREA는 허용
+- v0.8.20: Alt+Z 포커스 정책은 A(모달 내부/일반 페이지 허용), B(INPUT/contentEditable 차단), C(TEXTAREA 허용)로 명시한다
 - showModal 실패 시 `notifyModalOpenFailure()`가 toast와 Activity 로그로 보고

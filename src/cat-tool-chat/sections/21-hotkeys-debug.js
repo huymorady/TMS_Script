@@ -7,6 +7,23 @@
         toast(msg, 'error');
         try { logActivity('error', msg); } catch (_) {}
     }
+    const HOTKEY_FOCUS_POLICIES = Object.freeze({
+        A: '모달 내부 또는 일반 페이지 포커스에서는 Alt+Z를 허용한다.',
+        B: '모달 밖 INPUT/contentEditable 포커스에서는 사용자의 입력을 보호하기 위해 차단한다.',
+        C: '모달 밖 TEXTAREA 포커스는 TMS 번역 입력창으로 간주해 허용한다.',
+    });
+    function shouldHandleAltZForTarget(target) {
+        const inOwnModal = !!(modalEl && target && target.nodeType && modalEl.contains(target));
+        if (inOwnModal) return { ok: true, policy: 'A', reason: 'own-modal' };
+        const tagName = String(target && target.tagName || '').toUpperCase();
+        if (tagName === 'INPUT' || !!(target && target.isContentEditable)) {
+            return { ok: false, policy: 'B', reason: 'input-or-contenteditable' };
+        }
+        if (tagName === 'TEXTAREA') {
+            return { ok: true, policy: 'C', reason: 'textarea' };
+        }
+        return { ok: true, policy: 'A', reason: 'page' };
+    }
     document.addEventListener('keydown', (e) => {
         // Alt+Z (Mac에선 Option+Z). e.code 기준으로 키보드 레이아웃 영향을 줄인다.
         const isAltZ = e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
@@ -14,22 +31,13 @@
         if (!isAltZ) return;
 
         const tgt = e.target;
-        const inOwnModal = modalEl && modalEl.contains(tgt);
-
-        // 정책 C: 번역 입력창(textarea)은 허용, 다른 입력 필드는 차단
-        if (!inOwnModal) {
-            const isInput = tgt.tagName === 'INPUT' || tgt.isContentEditable;
-            const isOtherTextarea = tgt.tagName === 'TEXTAREA';
-            // INPUT이면 차단 (검색창 등)
-            if (isInput) {
-                dverbose('Alt+Z - INPUT/contentEditable이라 무시:', tgt.tagName);
-                return;
-            }
-            // TEXTAREA는 허용 (번역 입력창에서 바로 호출 가능)
-            // 우리 모달 안의 textarea도 이 경로로 들어오지 않음 (inOwnModal=true라 위에서 걸림)
-            if (isOtherTextarea) {
-                dverbose('Alt+Z - TEXTAREA에서 호출 허용');
-            }
+        const hotkeyDecision = shouldHandleAltZForTarget(tgt);
+        if (!hotkeyDecision.ok) {
+            dverbose(`Alt+Z - 정책 ${hotkeyDecision.policy} 차단:`, hotkeyDecision.reason);
+            return;
+        }
+        if (hotkeyDecision.policy === 'C') {
+            dverbose('Alt+Z - 정책 C 허용:', hotkeyDecision.reason);
         }
 
         e.preventDefault();
@@ -115,6 +123,7 @@
             normalizeBatchPhasePromptConfig, loadBatchPhasePromptConfig, saveBatchPhasePromptConfig,
             migrateBatchPhasePromptConfigStorage, getBatchPhaseFrame, getBatchPhasePromptDefault,
             createCategorySnapshotMeta, normalizeActiveCategoryIdsWithMeta,
+            HOTKEY_FOCUS_POLICIES, shouldHandleAltZForTarget,
         };
     }
 

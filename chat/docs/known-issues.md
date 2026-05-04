@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.19 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.20 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -80,9 +80,7 @@
 ### §20 / §21 (설정 · 단축키)
 | 라인 | 분류 | 내용 | 권장 |
 |---|---|---|---|
-| §20 L9200–9250 | 성능 | 워크스페이스 stats 매 탭 전환마다 재계산 | 캐시 + 변경 시만 무효화 |
-| §20 L9300+ | 신뢰 | "사전 백업 자동" 문구 — 실제 코드 미확인 | reset 전 명시적 backup flush + 토스트 확인 |
-| §21 L10165–10175 | 문서 | "정책 C" 언급, 정책 A/B 미가시 | 모든 정책 문서화 |
+| - | - | 현재 활성 이슈 없음 | - |
 
 ---
 
@@ -125,6 +123,7 @@
 | §6/§10/§16 0.8.17 | DOM/반응형/렌더 | 번역 textarea 탐색을 `TRANSLATION_TEXTAREA_SELECTORS` + depth 기반 선택으로 바꾸고, visible segment fallback은 `rect.left` tie-break를 사용한다. 숨은 review 탭 렌더는 `requestReviewRender`로 지연하며, 좁은 모달에서 `tw-seg-info`를 2줄 clamp로 접는다 |
 | §1/§11/§12 0.8.18 | 저장소 마이그레이션 | `CURRENT_SCHEMA_VERSION=2`와 `SCHEMA_MIGRATIONS[2]`를 추가하고 applied/override 레거시 데이터를 one-time writeback한다. applied는 full text 대신 `hash+textLength` signature만 저장하며, override GC는 실제 `BATCH_RUNS` 키와 stale activeRunId를 같은 index helper로 판정한다 |
 | §9/§13/§14 0.8.19 | 프롬프트/카테고리 계약 | `CURRENT_SCHEMA_VERSION=3`과 `BATCH_PHASE_PROMPT_CONFIG`를 추가해 Phase frame/default seed를 LS-backed config로 정규화한다. Phase category snapshot은 catalog version/droppedIds를 남기며, batch-to-chat import는 `allowFallback` 기본 허용, prefix prompt는 explicit `isWorkflowMode` 옵션을 지원한다 |
+| §20/§21 0.8.20 | 성능/신뢰/문서 | 워크스페이스 stats 캐시와 명시적 무효화, 초기화 전 백업 성공 확인 toast, Alt+Z 정책 A/B/C helper 문서화를 추가 |
 
 ---
 

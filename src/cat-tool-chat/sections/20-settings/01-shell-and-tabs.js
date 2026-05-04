@@ -204,10 +204,10 @@
                 <div class="tw-stat-title">🚨 위험 영역</div>
             </div>
             <div class="tw-ws-danger-buttons">
-                <button class="tw-btn tw-btn-danger-zone tw-btn-ws-danger-reset" title="LS의 워크스페이스 키 전체 초기화 (사전 백업 자동)">🚨 워크스페이스 초기화</button>
-                <button class="tw-btn tw-btn-danger-zone tw-btn-ws-danger-reset-full" title="시스템 프롬프트까지 포함해서 전체 초기화 (사전 백업 자동)">🚨 전체 초기화 (프롬프트 포함)</button>
+                <button class="tw-btn tw-btn-danger-zone tw-btn-ws-danger-reset" title="초기화 전 백업 성공 확인 후 진행">🚨 워크스페이스 초기화</button>
+                <button class="tw-btn tw-btn-danger-zone tw-btn-ws-danger-reset-full" title="초기화 전 백업 성공 확인 후 진행">🚨 전체 초기화 (프롬프트 포함)</button>
             </div>
-            <div class="tw-stat-hint">💡 초기화 직전에 IDB 슬롯에 자동 백업이 1회 저장됩니다. 백업 슬롯 카드의 [♻ 복원] 으로 되돌릴 수 있습니다.</div>
+            <div class="tw-stat-hint">💡 초기화 전에 IDB 슬롯 백업을 먼저 만들고, 성공이 확인된 뒤에만 초기화를 진행합니다. 백업 슬롯 카드의 [♻ 복원] 으로 되돌릴 수 있습니다.</div>
         </div>
         <div class="tw-session-info">
             <div class="tw-stat-title">ℹ️ 자동 정리 정책</div>

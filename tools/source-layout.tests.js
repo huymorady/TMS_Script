@@ -220,6 +220,13 @@ const batchToChatPath = path.join(
   "sections",
   "13-batch-to-chat.js",
 );
+const hotkeysPath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "21-hotkeys-debug.js",
+);
 
 function readManifestFiles() {
   return JSON.parse(fs.readFileSync(manifestPath, "utf8")).files;
@@ -335,6 +342,10 @@ function readPromptsSource() {
 
 function readBatchToChatSource() {
   return fs.readFileSync(batchToChatPath, "utf8");
+}
+
+function readHotkeysSource() {
+  return fs.readFileSync(hotkeysPath, "utf8");
 }
 
 function extractOnRunBatchPhase(source) {
@@ -836,6 +847,53 @@ test("storage tuning controls drive retention and polling constants", () => {
       workspace.includes("resetStorageTuning()"),
     "workspace settings should wire save/reset tuning handlers",
   );
+});
+
+test("workspace stats reset and hotkey policies are explicit", () => {
+  const shell = readSettingsShellSource();
+  const workspace = readSettingsWorkspaceSource();
+  const hotkeys = readHotkeysSource();
+
+  [
+    "let _workspaceStatsCache = null",
+    "function invalidateWorkspaceStatsCache(",
+    "function getCachedWorkspaceStats(",
+    "function refreshSessionStats(options = {})",
+    "getCachedWorkspaceStats(options)",
+  ].forEach((snippet) => {
+    assert.ok(workspace.includes(snippet), `workspace stats cache should include ${snippet}`);
+  });
+
+  [
+    "refreshSessionStats({ force: true",
+    "invalidateWorkspaceStatsCache('",
+  ].forEach((snippet) => {
+    assert.ok(workspace.includes(snippet), `workspace mutation paths should include ${snippet}`);
+  });
+
+  [
+    "function createVerifiedPreResetBackup(",
+    "await createVerifiedPreResetBackup(label)",
+  ].forEach((snippet) => {
+    assert.ok(workspace.includes(snippet), `verified reset backup should include ${snippet}`);
+  });
+  assert.ok(
+    workspace.includes("초기화 전 백업") && shell.includes("초기화 전 백업"),
+    "verified reset backup copy should mention pre-reset backup",
+  );
+  assert.ok(
+    !shell.includes("사전 백업 자동"),
+    "danger zone copy should not imply an unchecked automatic backup",
+  );
+
+  [
+    "const HOTKEY_FOCUS_POLICIES = Object.freeze",
+    "function shouldHandleAltZForTarget(",
+    "const hotkeyDecision = shouldHandleAltZForTarget(tgt)",
+    "HOTKEY_FOCUS_POLICIES, shouldHandleAltZForTarget",
+  ].forEach((snippet) => {
+    assert.ok(hotkeys.includes(snippet), `hotkey policy code should include ${snippet}`);
+  });
 });
 
 test("batch API retry contracts are explicit", () => {

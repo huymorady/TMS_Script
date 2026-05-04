@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.19 기준)
+# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.20 기준)
 
 대상 파일: `cat-tool-chat.user.js` (배포용 단일 IIFE), `src/cat-tool-chat/` (manifest 기반 원본).
 관련 문서:
@@ -32,7 +32,7 @@
 | §4 | API 래퍼 | L567 | `apiJson`, `callPrefixPromptTran`, `pollTask`, stale 응답 가드 |
 | §5 | Batch helpers | L736 | 응답 정규화, ID coverage, token pattern builder, placeholder/한자 검증 |
 | §6 | textarea 탐색·주입 | L1406 | selector/depth 기반 `findTranslationTextarea(Strict)`, native setter + Vue 이벤트 |
-| §7 | 세션 관리 | L1496 | 세션 CRUD, 30일 TTL 자동 정리 |
+| §7 | 세션 관리 | L1496 | 세션 CRUD, 30일 TTL 자동 정리, workspace stats 집계 |
 | §8 | IndexedDB ring 백업 | L2098 | 5-슬롯 round-robin, threshold/phase45 trigger, 복원 |
 | §9 | 시스템 프롬프트 | L2444 | chat 프롬프트, Phase 슬롯 3종, config-backed Frame/default seed, 카테고리 가이드라인 |
 | §10/10b/10c | 활성 세그먼트 | L2765 | DOM 기반 ID 추출, visible item fallback, 채팅·배치 통합 상태 |
@@ -45,8 +45,8 @@
 | §17 | 이벤트 핸들러 | L5394 | `attachHandlers` — 버튼/탭/입력 전부 |
 | §18 | Show/Hide + 자동 감지 | L8067 | `showModal`, `loadSegmentInfo`(token+epoch), 0.5s polling watcher |
 | §19 | 채팅 흐름 | L8260 | `onSend` (snapshot + detached DOM 가드), 인라인 액션, `onAdoptTranslation` |
-| §20 | 설정 패널 | L8647 | 3-tab overlay: 시스템 프롬프트 / 카테고리 / 워크스페이스. 시스템 프롬프트/카테고리/워크스페이스 handler는 v0.8.x helper 경유 |
-| §21 | 단축키 + 디버그 surface | L10139 | Alt+Z, `window.tmsWorkflow`, 디버그 게이트 |
+| §20 | 설정 패널 | L8647 | 3-tab overlay: 시스템 프롬프트 / 카테고리 / 워크스페이스. stats cache, verified reset backup, handler helper 경유 |
+| §21 | 단축키 + 디버그 surface | L10139 | Alt+Z, focus policy A/B/C, `window.tmsWorkflow`, 디버그 게이트 |
 
 ---
 
@@ -154,6 +154,8 @@ happy path 한 번을 함수 체인으로 따라가면:
 | `onSend` detached DOM guard | §19 | v0.8.10 |
 | Applied/override schema migration v2 | §1/§11/§12 | v0.8.18 |
 | Phase prompt config migration v3 + category snapshot meta | §1/§9/§15/§17 | v0.8.19 |
+| Workspace stats cache + verified reset backup | §20 | v0.8.20 |
+| Alt+Z focus policy A/B/C | §21 | v0.8.20 |
 
 ---
 

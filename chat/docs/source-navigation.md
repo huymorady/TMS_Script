@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.19)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.20)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -234,6 +234,48 @@ getWorkflowBasePrompt
 storePhaseResult(Phase 1)
 -> normalizeActiveCategoryIdsWithMeta
 -> run.activeCategoryIds / run.activeCategoryMeta
+```
+
+## v0.8.20 workspace stats / reset / hotkey policy helper 지도
+
+위치:
+- `src/cat-tool-chat/sections/20-settings/05-workspace.js`
+- `src/cat-tool-chat/sections/20-settings/06-export-import.js`
+- `src/cat-tool-chat/sections/21-hotkeys-debug.js`
+
+| 함수/상태 | 현재 위치 | 역할 |
+|---|---:|---|
+| `_workspaceStatsCache` | `05-workspace.js` | 워크스페이스 탭에서 같은 통계를 반복 계산하지 않도록 최근 `getWorkspaceStats/getSessionStats` 결과를 보관 |
+| `invalidateWorkspaceStatsCache` | `05-workspace.js` | run/override/session/import/reset처럼 저장소가 바뀐 직후 stats cache를 명시적으로 무효화 |
+| `getCachedWorkspaceStats` | `05-workspace.js` | 기본은 cache를 재사용하고, `{force:true}` 호출에서만 stats를 새로 계산 |
+| `refreshSessionStats(options)` | `05-workspace.js` | 저장 현황 카드 렌더. `options.force`를 받아 변경 직후만 강제 갱신 |
+| `createVerifiedPreResetBackup` | `05-workspace.js` | 워크스페이스/전체 초기화 전에 `preActionBackup` 성공을 확인하고 실패 시 reset을 중단 |
+| `HOTKEY_FOCUS_POLICIES` | `21-hotkeys-debug.js` | Alt+Z 포커스 정책 A/B/C를 코드에서 바로 확인할 수 있는 문서화 상수 |
+| `shouldHandleAltZForTarget` | `21-hotkeys-debug.js` | keydown 대상 DOM을 보고 Alt+Z 허용/차단과 적용 정책을 반환 |
+
+현재 연결:
+
+```text
+Settings > Workspace tab
+-> refreshWorkspaceUi
+   -> refreshSessionStats
+      -> getCachedWorkspaceStats
+
+workspace mutation
+-> invalidateWorkspaceStatsCache
+-> refreshSessionStats({ force: true, reason })
+
+Danger reset
+-> onWorkspaceDangerClick
+   -> createVerifiedPreResetBackup
+      -> preActionBackup
+   -> factoryResetWorkspace
+
+document keydown Alt+Z
+-> shouldHandleAltZForTarget
+   -> 정책 A: 모달 내부/일반 페이지 허용
+   -> 정책 B: INPUT/contentEditable 차단
+   -> 정책 C: TEXTAREA 허용
 ```
 
 ---
@@ -529,8 +571,11 @@ refreshCategoryGuidelines
 | `onWorkspaceSlotsClick` | `05-workspace.js` | IDB 슬롯 새로고침, 수동 백업, 다운로드, 전체/부분 복원 처리 |
 | `onWorkspaceActivityClick` | `05-workspace.js` | 로그 레벨 변경, activity 새로고침/비우기 처리 |
 | `onRunSessionsPopoverClick` | `05-workspace.js` | run과 연결된 채팅 세션 popover 열기 |
-| `onWorkspaceDangerClick` | `05-workspace.js` | 워크스페이스/전체 초기화 confirm과 백업 후 reset 처리 |
+| `onWorkspaceDangerClick` | `05-workspace.js` | 워크스페이스/전체 초기화 confirm, 검증된 백업, reset 처리 |
 | `onSessionPruneClick` | `05-workspace.js` | TTL 만료 채팅 세션 수동 정리 |
+| `invalidateWorkspaceStatsCache` | `05-workspace.js` | 저장소 변경 후 워크스페이스 통계 cache 무효화 |
+| `getCachedWorkspaceStats` | `05-workspace.js` | 탭 진입 시 통계 재사용, 변경 직후 강제 갱신 |
+| `createVerifiedPreResetBackup` | `05-workspace.js` | reset 전에 IDB 백업 성공을 toast로 확인하고 실패 시 중단 |
 
 현재 연결:
 

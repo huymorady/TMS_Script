@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.19
+// @version      0.8.20
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,7 +14,7 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.19)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.20)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~48
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............ ~151
@@ -48,7 +48,7 @@
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.19';
+    const SCRIPT_VERSION = '0.8.20';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -9907,10 +9907,10 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 <div class="tw-stat-title">🚨 위험 영역</div>
             </div>
             <div class="tw-ws-danger-buttons">
-                <button class="tw-btn tw-btn-danger-zone tw-btn-ws-danger-reset" title="LS의 워크스페이스 키 전체 초기화 (사전 백업 자동)">🚨 워크스페이스 초기화</button>
-                <button class="tw-btn tw-btn-danger-zone tw-btn-ws-danger-reset-full" title="시스템 프롬프트까지 포함해서 전체 초기화 (사전 백업 자동)">🚨 전체 초기화 (프롬프트 포함)</button>
+                <button class="tw-btn tw-btn-danger-zone tw-btn-ws-danger-reset" title="초기화 전 백업 성공 확인 후 진행">🚨 워크스페이스 초기화</button>
+                <button class="tw-btn tw-btn-danger-zone tw-btn-ws-danger-reset-full" title="초기화 전 백업 성공 확인 후 진행">🚨 전체 초기화 (프롬프트 포함)</button>
             </div>
-            <div class="tw-stat-hint">💡 초기화 직전에 IDB 슬롯에 자동 백업이 1회 저장됩니다. 백업 슬롯 카드의 [♻ 복원] 으로 되돌릴 수 있습니다.</div>
+            <div class="tw-stat-hint">💡 초기화 전에 IDB 슬롯 백업을 먼저 만들고, 성공이 확인된 뒤에만 초기화를 진행합니다. 백업 슬롯 카드의 [♻ 복원] 으로 되돌릴 수 있습니다.</div>
         </div>
         <div class="tw-session-info">
             <div class="tw-stat-title">ℹ️ 자동 정리 정책</div>
@@ -10487,9 +10487,26 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         attachSystemPromptHandlers();
 
         // ==== 세션 관리 탭 ====
-        function refreshSessionStats() {
-            const ws = getWorkspaceStats();
-            const sStats = getSessionStats(); // 가장 오래된 세션 정보용
+        let _workspaceStatsCache = null;
+        function invalidateWorkspaceStatsCache(reason = 'manual') {
+            _workspaceStatsCache = null;
+            dverbose('workspace stats cache invalidated:', reason);
+        }
+        function getCachedWorkspaceStats(options = {}) {
+            const force = options.force === true;
+            if (!force && _workspaceStatsCache) return _workspaceStatsCache;
+            const value = {
+                ws: getWorkspaceStats(),
+                sStats: getSessionStats(), // 가장 오래된 세션 정보용
+                cachedAt: Date.now(),
+                reason: String(options.reason || (force ? 'forced' : 'initial')),
+            };
+            _workspaceStatsCache = value;
+            return value;
+        }
+
+        function refreshSessionStats(options = {}) {
+            const { ws, sStats } = getCachedWorkspaceStats(options);
             const statBody = $('.tw-stat-body', overlay);
             // LS quota 추정 (브라우저별 5~10MB. 5MB 기준 게이지 표시)
             const lsQuotaBytes = 5 * 1024 * 1024;
@@ -10658,8 +10675,8 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         }
 
         // v0.7.9: 워크스페이스 모든 패널 일괄 갱신
-        function refreshWorkspaceUi() {
-            try { refreshSessionStats(); } catch (e) { dwarn('stats refresh 실패', e); }
+        function refreshWorkspaceUi(options = {}) {
+            try { refreshSessionStats(options); } catch (e) { dwarn('stats refresh 실패', e); }
             try { refreshStorageTuningControls(); } catch (e) { dwarn('tuning refresh 실패', e); }
             try { refreshRunsTable(); } catch (e) { dwarn('runs refresh 실패', e); }
             try { refreshOverridesTable(); } catch (e) { dwarn('overrides refresh 실패', e); }
@@ -10718,7 +10735,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 logActivity('config', '보관/성능 설정 저장', tuning);
                 toast('보관/성능 설정을 저장했습니다.', 'success');
                 refreshStorageTuningControls();
-                refreshSessionStats();
+                refreshSessionStats({ force: true, reason: 'storage-tuning-save' });
                 try { startSegmentWatcher(); } catch (_) {}
                 return;
             }
@@ -10733,7 +10750,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 logActivity('config', '보관/성능 설정 기본값 복원', tuning);
                 toast('보관/성능 설정을 기본값으로 되돌렸습니다.', 'success');
                 refreshStorageTuningControls();
-                refreshSessionStats();
+                refreshSessionStats({ force: true, reason: 'storage-tuning-reset' });
                 try { startSegmentWatcher(); } catch (_) {}
                 return;
             }
@@ -10748,7 +10765,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
 
         async function onWorkspaceRunsClick(e) {
             const refresh = e.target.closest('.tw-btn-ws-runs-refresh');
-            if (refresh) { refreshRunsTable(); refreshSessionStats(); return; }
+            if (refresh) { refreshRunsTable(); refreshSessionStats({ force: true, reason: 'runs-refresh' }); return; }
             const prune = e.target.closest('.tw-btn-ws-runs-prune');
             if (prune) {
                 const policy = getBatchRunRetentionPolicy();
@@ -10770,7 +10787,8 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 const r = pruneOldRuns({ ...policy, dryRun: false });
                 logActivity('prune', `오래된 run 정리`, { runs: r.removed, overrideRuns: r.removedOverrideRuns, nullifiedSessions: r.nullifiedSessions });
                 toast(`정리 완료: run ${r.removed} / override run ${r.removedOverrideRuns} / 세션 nullify ${r.nullifiedSessions}`, 'success');
-                refreshWorkspaceUi();
+                invalidateWorkspaceStatsCache('runs-prune');
+                refreshWorkspaceUi({ force: true, reason: 'runs-prune' });
                 return;
             }
             const act = e.target.closest('.tw-btn-ws-run-activate');
@@ -10780,7 +10798,9 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 syncBatchRunFromLs();
                 logActivity('config', `활성 run 변경`, { runId: rid });
                 toast(`run ${rid} 활성화`, 'success');
+                invalidateWorkspaceStatsCache('active-run-change');
                 refreshRunsTable();
+                refreshSessionStats({ force: true, reason: 'active-run-change' });
                 return;
             }
             const exp = e.target.closest('.tw-btn-ws-run-export');
@@ -10804,7 +10824,8 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 const rid = del.getAttribute('data-run-id');
                 await onDeleteRun(rid);
                 logActivity('prune', `run 삭제`, { runId: rid });
-                refreshWorkspaceUi();
+                invalidateWorkspaceStatsCache('run-delete');
+                refreshWorkspaceUi({ force: true, reason: 'run-delete' });
                 return;
             }
         }
@@ -10819,7 +10840,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         async function onWorkspaceOverridesClick(e) {
             const prune = e.target.closest('.tw-btn-ws-overrides-prune');
             if (prune) {
-                const ws = getWorkspaceStats();
+                const { ws } = getCachedWorkspaceStats({ force: true, reason: 'override-prune-preview' });
                 if (ws.orphanOverrideRunCount === 0) {
                     toast('고아 override가 없습니다.', 'info');
                     return;
@@ -10833,8 +10854,9 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 const r = pruneOrphanOverrides();
                 logActivity('prune', `고아 override 정리`, { runs: r.removedRuns, entries: r.removedEntries });
                 toast(`정리 완료: run ${r.removedRuns}개 / override ${r.removedEntries}개`, 'success');
+                invalidateWorkspaceStatsCache('override-prune');
                 refreshOverridesTable();
-                refreshSessionStats();
+                refreshSessionStats({ force: true, reason: 'override-prune' });
                 return;
             }
             const clr = e.target.closest('.tw-btn-ws-override-clear');
@@ -10849,8 +10871,9 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 const n = clearOverridesForRun(rid);
                 logActivity('prune', `override 비우기`, { runId: rid, count: n });
                 toast(`override ${n}개 삭제됨`, 'success');
+                invalidateWorkspaceStatsCache('override-clear');
                 refreshOverridesTable();
-                refreshSessionStats();
+                refreshSessionStats({ force: true, reason: 'override-clear' });
                 // review 패널 열려 있으면 갱신
                 if (typeof renderReviewTable === 'function' && currentMainTab === 'review') {
                     try { renderReviewTable(); } catch {}
@@ -10915,7 +10938,8 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                     const r = await restoreFromBackupSlot(slot, 'overwrite');
                     logActivity('restore', `IDB 슬롯 복원`, { slot, sessions: r.sessions, runs: r.runs, overrides: r.overrides });
                     toast(`복원 완료: 세션 ${r.sessions} / run ${r.runs} / override ${r.overrides}`, 'success');
-                    refreshWorkspaceUi();
+                    invalidateWorkspaceStatsCache('slot-restore');
+                    refreshWorkspaceUi({ force: true, reason: 'slot-restore' });
                     // 활성 run 메모리 동기화
                     try { syncBatchRunFromLs(); renderBatchRun(); } catch {}
                 } catch (err) { toast(`복원 실패: ${err.message}`, 'error'); }
@@ -10956,7 +10980,8 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                     const picked = [scope.sessions && '세션', scope.runs && 'run', scope.overrides && 'override'].filter(Boolean).join(' / ');
                     logActivity('restore', `IDB 슬롯 부분 복원`, { slot, picked, sessions: r.sessions, runs: r.runs, overrides: r.overrides });
                     toast(`부분 복원 완료(${picked}): 세션 ${r.sessions} / run ${r.runs} / override ${r.overrides}`, 'success');
-                    refreshWorkspaceUi();
+                    invalidateWorkspaceStatsCache('slot-partial-restore');
+                    refreshWorkspaceUi({ force: true, reason: 'slot-partial-restore' });
                     try { syncBatchRunFromLs(); renderBatchRun(); } catch {}
                 } catch (err) { toast(`부분 복원 실패: ${err.message}`, 'error'); }
                 return;
@@ -11110,6 +11135,14 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             dangerSection.addEventListener('click', onWorkspaceDangerClick);
         }
 
+        async function createVerifiedPreResetBackup(label) {
+            toast('초기화 전 백업을 만드는 중입니다...', 'info');
+            const ok = await preActionBackup(label);
+            if (!ok) throw new Error('초기화 전 백업을 만들지 못했습니다.');
+            toast('초기화 전 백업 완료. 초기화를 진행합니다.', 'success');
+            return true;
+        }
+
         async function onWorkspaceDangerClick(e) {
             const isFull = !!e.target.closest('.tw-btn-ws-danger-reset-full');
             const isWs = !isFull && !!e.target.closest('.tw-btn-ws-danger-reset');
@@ -11118,17 +11151,19 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             const ok = await twConfirm({
                 title: `🚨 ${label}`,
                 message: `워크스페이스 LS 키${isFull ? ' + 시스템 프롬프트' : ''} 를 모두 삭제합니다.\n\n` +
-                    `직전에 IDB 슬롯에 자동 1회 백업되며, 이후 IDB 슬롯의 [♻ 복원] 으로 되돌릴 수 있습니다.\n\n` +
+                    `초기화 전 백업을 먼저 만들고, 성공이 확인된 뒤에만 초기화를 진행합니다.\n` +
+                    `백업 실패 시 초기화는 중단됩니다. 이후 IDB 슬롯의 [♻ 복원] 으로 되돌릴 수 있습니다.\n\n` +
                     `정말 진행하시겠습니까?`,
                 danger: true,
             });
             if (!ok) return;
             try {
-                await preActionBackup(label);
+                await createVerifiedPreResetBackup(label);
                 const r = factoryResetWorkspace({ includePrompts: isFull });
                 logActivity('reset', `${label} 완료`, { keys: r.clearedKeys.length, includePrompts: r.promptsCleared });
                 toast(`초기화 완료: ${r.clearedKeys.length} 개 LS 키 삭제`, 'success');
-                refreshWorkspaceUi();
+                invalidateWorkspaceStatsCache('workspace-reset');
+                refreshWorkspaceUi({ force: true, reason: 'workspace-reset' });
                 // 메모리 동기화
                 try { syncBatchRunFromLs(); } catch {}
                 try { if (typeof renderBatchRun === 'function') renderBatchRun(); } catch {}
@@ -11151,7 +11186,8 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             } else {
                 toast(`${getStorageTuningValue('sessionTtlDays')}일 이상 된 세션이 없습니다.`, 'info');
             }
-            refreshSessionStats();
+            invalidateWorkspaceStatsCache('session-prune');
+            refreshSessionStats({ force: true, reason: 'session-prune' });
         }
 
         attachWorkspaceHandlers();
@@ -11181,7 +11217,12 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         }
         function refreshExportMatrixCounts() {
             if (!exportMatrix) return;
-            const ws = (() => { try { return getWorkspaceStats(); } catch { return null; } })();
+            const ws = (() => {
+                try {
+                    if (typeof getCachedWorkspaceStats === 'function') return getCachedWorkspaceStats().ws;
+                    return getWorkspaceStats();
+                } catch { return null; }
+            })();
             if (!ws) return;
             let cgCount = 0;
             try {
@@ -11203,8 +11244,8 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         refreshExportMatrixCounts();
         // 매트릭스 카운트는 워크스페이스 진입 시 한 번 더 갱신되도록 refreshWorkspaceUi에 hook
         const _origRefreshWs = refreshWorkspaceUi;
-        refreshWorkspaceUi = function patchedRefreshWorkspaceUi() {
-            try { _origRefreshWs(); } catch (e) { dwarn('ws refresh 실패', e); }
+        refreshWorkspaceUi = function patchedRefreshWorkspaceUi(options = {}) {
+            try { _origRefreshWs(options); } catch (e) { dwarn('ws refresh 실패', e); }
             try { refreshExportMatrixCounts(); } catch {}
             try { refreshActivityTable(); } catch (e) { dwarn('activity refresh 실패', e); }
             try { refreshLogLevelButtons(); } catch (e) { dwarn('log btn refresh 실패', e); }
@@ -11389,7 +11430,8 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 if (result.overridesCount > 0) parts.push(`override ${result.overridesCount}개`);
                 toast(`복원 완료: ${parts.join(', ')}`, 'success');
 
-                refreshSessionStats();
+                invalidateWorkspaceStatsCache('json-import');
+                refreshSessionStats({ force: true, reason: 'json-import' });
                 // 프롬프트도 복원됐으면 드롭다운 갱신
                 if (result.promptsCount > 0) {
                     renderAllPromptSelects(modalEl);
@@ -11420,7 +11462,8 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             if (!ok) return;
             clearAllSessions();
             toast('모든 세션이 삭제되었습니다. (프롬프트는 보존됨)', 'success');
-            refreshSessionStats();
+            invalidateWorkspaceStatsCache('session-clear-all');
+            refreshSessionStats({ force: true, reason: 'session-clear-all' });
             if (currentStringId) renderChatHistory();
         });
 
@@ -11436,6 +11479,23 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         toast(msg, 'error');
         try { logActivity('error', msg); } catch (_) {}
     }
+    const HOTKEY_FOCUS_POLICIES = Object.freeze({
+        A: '모달 내부 또는 일반 페이지 포커스에서는 Alt+Z를 허용한다.',
+        B: '모달 밖 INPUT/contentEditable 포커스에서는 사용자의 입력을 보호하기 위해 차단한다.',
+        C: '모달 밖 TEXTAREA 포커스는 TMS 번역 입력창으로 간주해 허용한다.',
+    });
+    function shouldHandleAltZForTarget(target) {
+        const inOwnModal = !!(modalEl && target && target.nodeType && modalEl.contains(target));
+        if (inOwnModal) return { ok: true, policy: 'A', reason: 'own-modal' };
+        const tagName = String(target && target.tagName || '').toUpperCase();
+        if (tagName === 'INPUT' || !!(target && target.isContentEditable)) {
+            return { ok: false, policy: 'B', reason: 'input-or-contenteditable' };
+        }
+        if (tagName === 'TEXTAREA') {
+            return { ok: true, policy: 'C', reason: 'textarea' };
+        }
+        return { ok: true, policy: 'A', reason: 'page' };
+    }
     document.addEventListener('keydown', (e) => {
         // Alt+Z (Mac에선 Option+Z). e.code 기준으로 키보드 레이아웃 영향을 줄인다.
         const isAltZ = e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
@@ -11443,22 +11503,13 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         if (!isAltZ) return;
 
         const tgt = e.target;
-        const inOwnModal = modalEl && modalEl.contains(tgt);
-
-        // 정책 C: 번역 입력창(textarea)은 허용, 다른 입력 필드는 차단
-        if (!inOwnModal) {
-            const isInput = tgt.tagName === 'INPUT' || tgt.isContentEditable;
-            const isOtherTextarea = tgt.tagName === 'TEXTAREA';
-            // INPUT이면 차단 (검색창 등)
-            if (isInput) {
-                dverbose('Alt+Z - INPUT/contentEditable이라 무시:', tgt.tagName);
-                return;
-            }
-            // TEXTAREA는 허용 (번역 입력창에서 바로 호출 가능)
-            // 우리 모달 안의 textarea도 이 경로로 들어오지 않음 (inOwnModal=true라 위에서 걸림)
-            if (isOtherTextarea) {
-                dverbose('Alt+Z - TEXTAREA에서 호출 허용');
-            }
+        const hotkeyDecision = shouldHandleAltZForTarget(tgt);
+        if (!hotkeyDecision.ok) {
+            dverbose(`Alt+Z - 정책 ${hotkeyDecision.policy} 차단:`, hotkeyDecision.reason);
+            return;
+        }
+        if (hotkeyDecision.policy === 'C') {
+            dverbose('Alt+Z - 정책 C 허용:', hotkeyDecision.reason);
         }
 
         e.preventDefault();
@@ -11544,6 +11595,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             normalizeBatchPhasePromptConfig, loadBatchPhasePromptConfig, saveBatchPhasePromptConfig,
             migrateBatchPhasePromptConfigStorage, getBatchPhaseFrame, getBatchPhasePromptDefault,
             createCategorySnapshotMeta, normalizeActiveCategoryIdsWithMeta,
+            HOTKEY_FOCUS_POLICIES, shouldHandleAltZForTarget,
         };
     }
 

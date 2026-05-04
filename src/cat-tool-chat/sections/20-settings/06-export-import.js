@@ -21,7 +21,12 @@
         }
         function refreshExportMatrixCounts() {
             if (!exportMatrix) return;
-            const ws = (() => { try { return getWorkspaceStats(); } catch { return null; } })();
+            const ws = (() => {
+                try {
+                    if (typeof getCachedWorkspaceStats === 'function') return getCachedWorkspaceStats().ws;
+                    return getWorkspaceStats();
+                } catch { return null; }
+            })();
             if (!ws) return;
             let cgCount = 0;
             try {
@@ -43,8 +48,8 @@
         refreshExportMatrixCounts();
         // 매트릭스 카운트는 워크스페이스 진입 시 한 번 더 갱신되도록 refreshWorkspaceUi에 hook
         const _origRefreshWs = refreshWorkspaceUi;
-        refreshWorkspaceUi = function patchedRefreshWorkspaceUi() {
-            try { _origRefreshWs(); } catch (e) { dwarn('ws refresh 실패', e); }
+        refreshWorkspaceUi = function patchedRefreshWorkspaceUi(options = {}) {
+            try { _origRefreshWs(options); } catch (e) { dwarn('ws refresh 실패', e); }
             try { refreshExportMatrixCounts(); } catch {}
             try { refreshActivityTable(); } catch (e) { dwarn('activity refresh 실패', e); }
             try { refreshLogLevelButtons(); } catch (e) { dwarn('log btn refresh 실패', e); }
@@ -229,7 +234,8 @@
                 if (result.overridesCount > 0) parts.push(`override ${result.overridesCount}개`);
                 toast(`복원 완료: ${parts.join(', ')}`, 'success');
 
-                refreshSessionStats();
+                invalidateWorkspaceStatsCache('json-import');
+                refreshSessionStats({ force: true, reason: 'json-import' });
                 // 프롬프트도 복원됐으면 드롭다운 갱신
                 if (result.promptsCount > 0) {
                     renderAllPromptSelects(modalEl);
@@ -260,7 +266,8 @@
             if (!ok) return;
             clearAllSessions();
             toast('모든 세션이 삭제되었습니다. (프롬프트는 보존됨)', 'success');
-            refreshSessionStats();
+            invalidateWorkspaceStatsCache('session-clear-all');
+            refreshSessionStats({ force: true, reason: 'session-clear-all' });
             if (currentStringId) renderChatHistory();
         });
 

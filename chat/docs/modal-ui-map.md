@@ -7,7 +7,7 @@
 - 버튼/탭/렌더 함수/상태 저장소의 연결고리를 한눈에 본다.
 - 새 패치 전에 어느 범위를 건드려야 하는지 빠르게 판단한다.
 
-기준 버전: `v0.8.19`
+기준 버전: `v0.8.20`
 
 주요 소스:
 - 모달 HTML: `src/cat-tool-chat/sections/16-modal/01-template.js`
@@ -396,14 +396,15 @@ flowchart TD
 
 | UI | handler/render | 상태/저장소 | 파일 |
 |---|---|---|---|
-| 전체 갱신 | `refreshWorkspaceUi` | sessions/runs/overrides/slots/activity | `20-settings/05-workspace.js` |
+| 전체 갱신 | `refreshWorkspaceUi` | sessions/runs/overrides/slots/activity, stats cache | `20-settings/05-workspace.js` |
+| 저장 현황 | `refreshSessionStats` | `getCachedWorkspaceStats`, `invalidateWorkspaceStatsCache` | `20-settings/05-workspace.js` |
 | handler 묶음 | `attachWorkspaceHandlers` | 하위 section click 위임 | `20-settings/05-workspace.js` |
 | Run 관리 | `onWorkspaceRunsClick` | `BATCH_RUNS`, active run | `20-settings/05-workspace.js` |
 | Override 관리 | `onWorkspaceOverridesClick` | `REVIEW_OVERRIDES` | `20-settings/05-workspace.js` |
 | IDB 슬롯 | `onWorkspaceSlotsClick` | IndexedDB backup slots | `20-settings/05-workspace.js` |
 | 보관/성능 설정 | `onStorageTuningClick` | `STORAGE_TUNING` | `20-settings/05-workspace.js` |
 | Activity | `onWorkspaceActivityClick` | `ACTIVITY_LOG`, log level | `20-settings/05-workspace.js` |
-| Danger | `onWorkspaceDangerClick` | workspace reset, pre-action backup | `20-settings/05-workspace.js` |
+| Danger | `onWorkspaceDangerClick` | workspace reset, verified pre-reset backup | `20-settings/05-workspace.js` |
 | Session prune | `onSessionPruneClick` | `SESSIONS` | `20-settings/05-workspace.js` |
 | Export/import | export/import handlers | selected backup payload | `20-settings/06-export-import.js` |
 

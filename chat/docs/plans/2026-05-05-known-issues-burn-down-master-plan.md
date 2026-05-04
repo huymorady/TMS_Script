@@ -48,10 +48,11 @@ Run `npm run verify`, targeted local tests, and `git diff --check`.
 | `v0.8.17` | DOM targeting and responsive UI | `§6 textarea data attribute`, `§6 nested editor fallback`, `§10 grid fallback`, `§16 mobile header`, `§16 lazy tab render` | Completed: selector/depth textarea lookup, visible item top/left fallback, lazy review render, narrow header clamp |
 | `v0.8.18` | Applied/override migrations | `§11 legacy migration`, `§11 pruneOrphans Set`, `§11 rid null`, `§12 migration`, `§12 GC cross-check`, `§12 stale activeRunId`, `§12 re-run guard`, `§1 schema step` | Completed: schema migration v2, applied signature-only records, review override v2 entries, stale activeRunId-aware GC |
 | `v0.8.19` | Prompt/config externalization | High `§9 BATCH_PHASE_FRAME`, `§9 category ID version`, `§14 workflow mode flag`, `§13 allowFallback` | Completed: schema migration v3, LS-backed prompt config, category catalog snapshot meta, allowFallback import, explicit workflow flag |
-| `v0.8.20` | Remaining debug/docs polish | `§20 backup flush wording`, `§21 policy A/B/C`, any newly discovered rows | Final documentation and UI trust fixes |
+| `v0.8.20` | Workspace trust + hotkey policy | `§20 stats recompute`, `§20 backup flush wording`, `§21 policy A/B/C` | Completed: workspace stats cache/invalidation, verified pre-reset backup toast, Alt+Z focus policy helper |
+| `v0.8.21` | Chat lifecycle safety | `§18 watcher token overflow`, `§18 segment context render`, `§19 runId DOM tag`, `§19 requestStringId snapshot comment` | Planned: remaining chat/lifecycle low-severity cleanup |
 
 ## Current Patch Pointer
 
-Completed through `chat/docs/plans/completed/2026-05-05-known-issues-v0819-prompt-config-plan.md`.
+Completed through `chat/docs/plans/completed/2026-05-05-known-issues-v0820-workspace-policy-plan.md`.
 
-Next planned wave: `v0.8.20` remaining debug/docs polish.
+Next planned wave: `v0.8.21` chat lifecycle safety.
