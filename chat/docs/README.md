@@ -20,6 +20,8 @@
 
 ## 참고 자료
 - API와 프롬프트 원문은 [../reference/](../reference/)에 둔다.
+- 서버 API 사실 레퍼런스는 [../reference/TMS CAT 툴 API 레퍼런스](../reference/TMS%20CAT%20툴%20API%20레퍼런스)를 기준으로 본다.
+- `cat-tool-chat`의 API 호출/응답 해석 계약은 [../reference/cat-tool-chat-api-contract.md](../reference/cat-tool-chat-api-contract.md)를 기준으로 본다.
 - TMS API 검증 백로그는 [../reference/tms-api-verification-backlog.md](../reference/tms-api-verification-backlog.md)에 둔다.
 - API 레퍼런스에 통합하기 전의 추출 원본은 [../reference/source-notes/](../reference/source-notes/)에 보관한다.
 

@@ -4,8 +4,8 @@
 > **인증**: `sessionid` 쿠키 + `X-CSRFToken` 헤더 (double-submit)
 > **백엔드**: Django + gunicorn + Celery (비동기 작업), CloudFront 프록시
 > **프론트엔드**: Vue 3 + Naive UI + TailwindCSS (SPA, hash 기반 라우팅)
-> **최종 업데이트**: 2026-05-05 (cat-tool-tb v5.0~v5.1 + v9 + v0.7.48 코드 계약 보강)
-> **테스트 진행 상태**: A-1, B-1, B-2 전체 완료 / 워크플로우 스크립트 실측 보강 / 프로젝트 워크플로우 사전 조사 완료 / cat-tool-tb v5.0~v5.1 API 실측 반영 / v9 보강 7항목 통합 / v0.7.48 코드 역추출 계약 반영 / A-2, A-3, A-4, B-3~5, C-* 진행 중
+> **최종 업데이트**: 2026-05-05 (cat-tool-tb v5.0~v5.1 + v9 + chat API 계약 분리)
+> **테스트 진행 상태**: A-1, B-1, B-2 전체 완료 / 워크플로우 스크립트 실측 보강 / 프로젝트 워크플로우 사전 조사 완료 / cat-tool-tb v5.0~v5.1 API 실측 반영 / v9 보강 7항목 통합 / chat API 사용 계약 분리 / A-2, A-3, A-4, B-3~5, C-* 진행 중
 
 ## 📋 목차
 
@@ -39,20 +39,18 @@
 - `translator_type`은 `1`(수동 입력 또는 TM 적용 추정), `2`(AI 번역)가 관찰됨. 전체 매핑은 아직 B-3로 남김.
 - v9 보강: 25개 배치 + 17,813자 prompt가 약 20초에 SUCCESS. 단, 길이 한계는 이후 22,563자까지 추가 확인됨.
 - v9 보강: task SUCCESS 직후 `strings/?id=...` 재조회가 오래된 raw를 반환할 수 있으므로, 호출 전 raw와 비교하는 재조회 폴링이 필요함.
-- v9/v0.7.48 보강: `strings/` 목록 응답은 `data` 배열, `data.items`, `data.results` 형태가 모두 가능하므로 클라이언트가 세 형태를 처리해야 함.
-- v0.7.48 코드 역추출: API 래퍼는 JSON content-type을 먼저 검사하고, HTML 로그인 리다이렉트나 서버 오류 본문은 민감 정보 마스킹 후 노출함.
-- v0.7.48 코드 역추출: 세그먼트 목록은 `data[]`, `data.items[]`, `data.results[]` 3가지 형태를 모두 처리해야 함.
-- v0.7.48 코드 역추출: 배치 경로는 `fetchOk`로 조회 실패와 빈 번역 칸을 구분하고, `string_notes/`는 100개 chunk + `note.id` dedupe로 조회함.
+- v9/chat 계약 보강: `strings/` 목록 응답은 `data` 배열, `data.items`, `data.results` 형태가 모두 가능하므로 클라이언트가 세 형태를 처리해야 함.
+- `cat-tool-chat`의 API 래퍼, 결과 정규화, `string_notes/` 청크 조회 계약은 [cat-tool-chat-api-contract.md](cat-tool-chat-api-contract.md)로 분리함.
 
 ## 통합 출처 원본
 
-이 문서는 실측 레퍼런스와 코드 역추출 노트를 합친 공식 기준이다. 아래 source note는 근거 보관용이며, 최신 판단은 이 문서를 우선한다.
+이 문서는 서버 API 실측 레퍼런스의 공식 기준이다. 아래 source note는 근거 보관용이며, 최신 서버 API 판단은 이 문서를 우선한다. `cat-tool-chat`이 API를 쓰는 클라이언트 구현 계약은 [cat-tool-chat-api-contract.md](cat-tool-chat-api-contract.md)를 우선한다.
 
 | 원본 | 성격 | 현재 반영 |
 |---|---|---|
 | [tms-api-reference-v5.0-v5.1-cat-tool-tb.md](source-notes/tms-api-reference-v5.0-v5.1-cat-tool-tb.md) | `cat-tool-tb` v5.0~v5.1 실측 | 자유 프롬프트, `is_associated:false`, 더미 복원, 모델 목록, `translator_type:1` |
 | [tms-api-reference-v9.md](source-notes/tms-api-reference-v9.md) | v0.4.0~v0.5.0 패치 시리즈 추출 | 25개 배치, 17,813자 prompt, stale raw, `strings/` 응답 변형, JSON 추출 |
-| [tms-api-reference-v0.7.48-code-contract.md](source-notes/tms-api-reference-v0.7.48-code-contract.md) | `cat-tool-chat` v0.7.48 코드 역추출 | content-type 가드, `data.results[]`, `fetchOk`, `string_notes` chunk/dedupe |
+| [tms-api-reference-v0.7.48-code-contract.md](source-notes/tms-api-reference-v0.7.48-code-contract.md) | `cat-tool-chat` v0.7.48 코드 역추출 | 서버 응답 변형은 이 문서에 반영, 구현 계약은 [cat-tool-chat-api-contract.md](cat-tool-chat-api-contract.md)로 분리 |
 
 ## 엔드포인트 요약표
 
@@ -99,16 +97,9 @@ X-Requested-With: XMLHttpRequest
 credentials: same-origin (fetch 옵션)
 ```
 
-### 응답 content-type 가드 (v0.7.48 코드 계약)
+### 클라이언트 API 래퍼 주의
 
-스크립트의 API 래퍼는 `res.json()`을 바로 호출하지 않고, 먼저 `content-type`이 `application/json` 또는 `+json`인지 확인한다.
-
-- JSON이 아니면 HTML 로그인 리다이렉트, CloudFront 오류 페이지, 서버 에러 페이지로 본다.
-- 본문에 `login`, `sign in`, `csrf`, `登录`, `로그인` 패턴이 있으면 세션 만료 가능성을 사용자 메시지에 붙인다.
-- 에러 본문과 서버 메시지는 그대로 노출하지 않고 `maskSensitive` 형식으로 길이, djb2 해시, 짧은 head만 남긴다.
-- verbose 로그 모드에서만 원문 디버깅을 허용한다.
-
-이 가드는 TMS가 세션 만료 시 JSON 대신 HTML을 반환하는 경우를 SyntaxError가 아니라 원인 있는 API 오류로 보여주기 위한 안전장치다.
+TMS는 세션 만료나 서버 오류 때 JSON 대신 HTML을 반환할 수 있다. `cat-tool-chat`의 JSON content-type 검사, 로그인 HTML 감지, 오류 본문 마스킹 계약은 [cat-tool-chat-api-contract.md](cat-tool-chat-api-contract.md#1-공통-api-호출-계약)에 둔다.
 
 ### 공통 응답 구조
 모든 API는 아래 envelope로 감싸져 있음:
@@ -704,11 +695,9 @@ const r = await fetch(
 const translation = r.data[0]?.active_result?.result || '';
 ```
 
-**ID 불일치 가드 (v0.7.48 코드 계약)**
-- 단건 조회 후 응답 세그먼트의 `id`, `string_id`, `stringId` 중 하나를 요청한 `stringId`와 비교한다.
-- 값이 다르면 stale 응답 또는 cross-response로 보고 결과를 폐기한다.
-- nonce echo가 없는 환경에서 잘못된 세그먼트 번역을 현재 UI에 적용하지 않기 위한 1차 방어선이다.
-- 숫자/문자열 혼용이 있으므로 비교 전 `normalizeId` 또는 문자열 비교로 맞춘다.
+**클라이언트 ID 검증 주의**
+
+단건 조회 후 응답 세그먼트의 ID가 요청 ID와 다르면 오래된 응답 또는 다른 세그먼트 응답일 수 있다. `cat-tool-chat`의 ID 불일치 폐기 규칙은 [cat-tool-chat-api-contract.md](cat-tool-chat-api-contract.md#3-세그먼트-상세-조회-계약)에 둔다.
 
 **`strings/` 목록 응답 형태 주의 (v9 보강)**
 
@@ -742,16 +731,7 @@ const translation = r.data[0]?.active_result?.result || '';
 
 단일 ID 조회(`?id=...`)는 배열 형태가 안정적이지만, 페이지 단위 조회는 `data.items` 또는 `data.results` 형태도 처리해야 함.
 
-```javascript
-function extractStringItems(response) {
-  if (Array.isArray(response?.data)) return response.data;
-  if (Array.isArray(response?.data?.items)) return response.data.items;
-  if (Array.isArray(response?.data?.results)) return response.data.results;
-  return [];
-}
-```
-
-현재 `cat-tool-chat`의 `normalizeSegmentListResponse`는 `data[]`, `data.items[]`, `data.results[]`를 모두 정규화하고, shape/count/page/totalPage 메타를 함께 남김.
+`cat-tool-chat`의 세 형태 정규화 계약은 [cat-tool-chat-api-contract.md](cat-tool-chat-api-contract.md#6-세그먼트-목록-정규화-계약)에 둔다.
 
 #### ⑪ 세그먼트 노트 (备注) — `string_notes/` (2026-04-23 발견)
 
@@ -769,8 +749,7 @@ GET /api/translate/string_notes/?strings=ID1&strings=ID2&strings=ID3...
 - **반복 파라미터** 형식만 지원 (쉼표 구분은 작동 안 함)
 - 세그먼트 6개 조회 시 → 36개 note 반환 확인 (각 세그먼트당 최대 6개 컬럼)
 - URL 길이 제한(약 8KB) 고려 필요. 177개까진 문제없음. 500개+는 분할 필요.
-- 현재 chat 스크립트는 100개 ID 단위로 chunk를 나눠 순차 조회함.
-- 같은 note가 여러 chunk 경계에 걸릴 수 있으므로 `note.id` 기준 dedupe가 필요함.
+- 대량 조회 시에는 ID 단위 분할과 `note.id` 기준 중복 제거가 필요함. `cat-tool-chat`의 구현 계약은 [cat-tool-chat-api-contract.md](cat-tool-chat-api-contract.md#7-string_notes-조회-계약)에 둠.
 
 **파일 단위 조회**: `?file=...` 쿼리는 불안정 (응답 안 옴, 혹은 502). 실제 구현은 세그먼트 ID 배열 방식으로.
 
@@ -829,32 +808,11 @@ Body: { "content": "새 내용" }
 - 다른 필드(`row`, `col`, `strings`)는 변경 불가로 보임
 
 **클라이언트 활용 패턴 (프로젝트 워크플로우 분석 단계)**
-```javascript
-// 1. 파일의 모든 세그먼트 ID 수집
-const segmentIds = [/* ... */];
 
-// 2. note 배치 조회 (반복 파라미터)
-const url = '/api/translate/string_notes/?' +
-            segmentIds.map(id => `strings=${id}`).join('&');
-const notes = (await fetch(url).then(r => r.json())).data;
-
-// 3. 세그먼트별로 그룹핑
-const byString = {};
-for (const n of notes) {
-  for (const sid of n.strings) {
-    (byString[sid] ||= []).push({ col: n.col, content: n.content });
-  }
-}
-
-// 4. 프롬프트에 주입
-const prompt = segmentIds.map(id => {
-  const segNotes = (byString[id] || [])
-    .sort((a, b) => a.col - b.col)
-    .map(n => `[col${n.col}] ${n.content}`)
-    .join(' | ');
-  return `#${id}  원문: "..."  ${segNotes ? '备注: ' + segNotes : ''}`;
-}).join('\n');
-```
+1. 파일의 세그먼트 ID를 수집한다.
+2. `string_notes/?strings=...` 반복 파라미터로 note를 배치 조회한다.
+3. `strings[]` 배열을 기준으로 세그먼트별 note를 그룹핑한다.
+4. `col` 순서로 정렬한 뒤 프롬프트에 필요한 컬럼만 주입한다.
 
 **워크플로우 통합 시 응답 크기 가늠 (v9 보강)**
 - 25개 세그먼트 배치 조회에서 100개 note 반환 관찰.
@@ -862,26 +820,6 @@ const prompt = segmentIds.map(id => {
 - note 1개를 약 150 byte로 보면 25개 세그먼트는 약 15KB, 100개 세그먼트는 약 60KB 응답으로 예상.
 - 25개 세그먼트 + 100 notes + TB 용어 46개 + v3.1 시스템 프롬프트 조합에서 최종 prompt 17,813자 정상 처리 확인.
 - prompt 효율이 중요하면 배치명, 담당자, Excel Key처럼 번역 판단과 직접 관련이 낮은 col은 분석 단계에서 제외하는 것도 고려.
-
-**chunk + dedupe 구현 패턴 (v0.7.48 코드 계약)**
-```javascript
-const CHUNK_SIZE = 100;
-const uniqueIds = Array.from(new Set(segmentIds.map(id => String(id))));
-const notesByStringId = {};
-
-for (let i = 0; i < uniqueIds.length; i += CHUNK_SIZE) {
-  const chunk = uniqueIds.slice(i, i + CHUNK_SIZE);
-  const query = chunk.map(id => `strings=${encodeURIComponent(id)}`).join('&');
-  const noteData = await apiJson(`/api/translate/string_notes/?${query}`);
-  for (const note of (noteData.data || [])) {
-    for (const sid of (note.strings || [])) {
-      const bucket = (notesByStringId[normalizeId(sid)] ||= []);
-      if (note.id != null && bucket.some(n => n._id === note.id)) continue;
-      bucket.push({ col: note.col, content: note.content, _id: note.id });
-    }
-  }
-}
-```
 
 ### 3.3 TM / 용어집
 
@@ -1131,7 +1069,7 @@ const finished = data.status === 'SUCCESS';
 **폴링 패턴 (B-2-a, B-2-c 실측)**
 - 요청 → 약 **3~5초 뒤** 첫 폴링
 - **폴링 간격 정확히 5초 고정** (backoff 없음, 다수 관찰에서 일관)
-- 현재 chat 스크립트 기본값: 최대 20회 × 5초 = 100초 timeout
+- `cat-tool-chat`의 기본 timeout 계약은 [cat-tool-chat-api-contract.md](cat-tool-chat-api-contract.md#5-task-폴링-계약)에 둠
 - 첫 폴링 시 **`STARTED`** 가능성 높음 (작업 진행 중이면)
 - 배치 크기별 처리 시간:
   | task | 배치 크기 | 폴링 횟수 | 총 시간 |
@@ -1503,14 +1441,9 @@ fetch(url, {
 - `FAILURE`: 실패한 수
 - 정상 흐름에서는 `PROCESS = SUCCESS + FAILURE`로 보고 진행률은 `PROCESS / TOTAL`, 성공률은 `SUCCESS / TOTAL`로 분리
 
-#### ㉙ `cat-tool-chat` API 래퍼 방어 계약 (v0.7.48 코드 역추출)
-- JSON content-type을 먼저 검사해 HTML 로그인 리다이렉트와 서버 오류 페이지를 명시적 API 오류로 바꿈
-- API 오류 본문은 `maskSensitive`로 길이, 해시, 짧은 head만 노출
-- 단건 세그먼트 조회는 응답 ID가 요청 ID와 다르면 stale/cross-response로 보고 폐기
-- 세그먼트 목록은 `data[]`, `data.items[]`, `data.results[]`를 모두 정규화
-- 배치 결과 조회는 `{raw, segment, fetchOk}`를 반환해 조회 실패와 빈 번역 칸을 구분
-- `string_notes/`는 100개 chunk로 나누고 `note.id` 기준으로 dedupe
-- URL 숫자 파라미터는 `parseInt` 단독 사용 대신 `/^-?\d+$/` 검증 후 변환
+#### ㉙ `cat-tool-chat` API 사용 계약 문서 분리 (2026-05-05)
+- `cat-tool-chat`의 JSON content-type 검사, 오류 마스킹, ID 불일치 폐기, 목록 정규화, `fetchOk`, `string_notes/` 청크 조회 계약은 [cat-tool-chat-api-contract.md](cat-tool-chat-api-contract.md)에 둠
+- 이 레퍼런스에는 서버 API의 관찰된 응답 형태와 실측 결론만 유지
 
 ### ⚠️ 부분 검증 (샘플 1~2회)
 
@@ -1651,15 +1584,13 @@ fetch(url, {
      }
      ```
 
-14. **chat 단건 번역과 batch JSON 결과는 사니타이즈 방식이 다름**
-     - chat 단건 번역은 `sanitizeChatTranslation`으로 코드펜스, `번역:`, 양끝 마크다운, 양끝 따옴표를 보수적으로 제거
-     - batch 결과는 JSON 원본일 수 있으므로 chat용 사니타이즈를 적용하면 안 됨
-     - batch 구조화 응답은 위 `extractJsonBody` 같은 JSON 추출 경로를 사용
+14. **chat 단건 번역과 batch JSON 결과는 정리 방식이 다름**
+     - 단건 번역은 번역문 정리, batch 구조화 응답은 JSON 본체 추출을 우선한다.
+     - `cat-tool-chat`의 구체 구현 계약은 [cat-tool-chat-api-contract.md](cat-tool-chat-api-contract.md#8-출력-정리-계약)에 둠
 
 15. **빈 번역 칸과 조회 실패를 구분해야 함**
-     - `active_result.result || ''`만 쓰면 "실제로 빈 칸"과 "응답 ID 불일치/조회 실패"가 모두 빈 문자열이 됨
-     - batch 경로는 `{raw, segment, fetchOk}` 형태로 분리해 `fetchOk=false`를 별도 오류로 처리
-     - chat 단건 경로는 현재 문자열만 반환하므로, 더 엄격한 적용 흐름에서는 batch식 snapshot 패턴을 우선 고려
+     - `active_result.result || ''`만 쓰면 "실제로 빈 칸"과 "조회 실패"가 모두 빈 문자열이 될 수 있음
+     - `cat-tool-chat`의 `{raw, segment, fetchOk}` 스냅샷 계약은 [cat-tool-chat-api-contract.md](cat-tool-chat-api-contract.md#3-세그먼트-상세-조회-계약)에 둠
 
 ## 변경 이력
 
@@ -1675,7 +1606,7 @@ fetch(url, {
 | 2026-04-23 | **프로젝트 워크플로우 사전 조사 완료**. 주요 변경: (1) 🆕 **`string_notes/` 엔드포인트 발견**: 세그먼트 备注(엑셀 부가 컬럼) 조회·수정. 스키마(`id`, `content`, `row`, `col`, `strings[]`), 반복 파라미터로 배치 조회, 여러 언어 세그먼트가 하나의 note를 공유하는 `strings` 배열 구조 문서화. 프로젝트 워크플로우 분석 단계에서 LLM에 부가 맥락 주입용으로 활용 가능. (2) **`pre_tran/`은 `prefix_prompt` 무시 확정**: 필드를 보내도 200 OK지만 결과에 반영 안 됨. silently drop. 따라서 프로젝트 워크플로우에서 지시문 주입 시 `pre_tran/` 사용 불가, `prefix_prompt_tran/` 배치 호출로 전략 확정. (3) **`PROCESS` 필드 재해석**: 이전 "`PROCESS = TOTAL`"은 작은 배치(3개) 특성. 177개 실측에서 `PROCESS`가 실시간 완료 카운터임 확정. 진행률 UI는 `PROCESS/TOTAL*100`. (4) **성능 실측**: `pre_tran/` 177 세그먼트 355초 (약 2초/세그먼트), 21 세그먼트 50초. `prefix_prompt_tran/` 대비 2배 빠름, 서버 내부 병렬화 추정. (5) **`pre_tran/` 완료 시 SPA 재마운트 관찰**: `users/me/`, `projects/` 등이 다시 호출됨. 콘솔 휘발성 변수 사라짐. (6) 세그먼트 상세의 `end_of`, `extra_info` 관찰 추가. 엔드포인트 총 25개. |
 | 2026-04-26 | **v9 보강 항목 통합**. 주요 변경: (1) `prefix_prompt_tran/` 25개 배치 실측 추가(17,813자 prompt, 3회 폴링, 약 20초). (2) `task_results.result`의 `TOTAL`/`PROCESS`/`SUCCESS`/`FAILURE` 키 의미 표 추가. (3) task SUCCESS 직후 `strings/?id=...` 재조회가 stale raw를 반환할 수 있는 동기화 갭과 raw 비교 재조회 패턴 추가. (4) `strings/` 목록 응답이 `data` 배열 또는 `data.items` 형태로 올 수 있음을 문서화. (5) `string_notes/` 25세그먼트 100 note 응답 크기와 프롬프트 효율 메모 추가. (6) LLM JSON 응답 후처리용 `extractJsonBody` 패턴 추가. |
 | 2026-05-05 | **cat-tool-tb v5.0~v5.1 실측 보강**. 주요 변경: (1) `prefix_prompt_tran/`을 자유 프롬프트형 LLM 호출 통로로 사용할 수 있음을 명시. (2) `prefix_prompt` 22,563자 정상 처리, 마커/JSON/마크다운 제어 안정성 기록. (3) 서버 자동 주입 컨텍스트가 원문 텍스트뿐이며 TM/용어집/노트/언어쌍은 자동 주입되지 않는 것으로 정리. (4) `is_associated:false`도 저장/덮어쓰기 가능하다는 반례 반영, 더미 세그먼트 백업/복원 패턴 추가. (5) `model_list/`가 문자열 배열임을 재확인. (6) `translator_type:1` 관찰 추가. |
-| 2026-05-05 | **v0.7.48 코드 역추출 API 계약 보강**. 주요 변경: (1) API 래퍼의 JSON content-type 선검사, 로그인 HTML 감지, 민감 본문 마스킹 계약 추가. (2) `strings/` 목록 응답 `data.results[]` variant 추가. (3) 세그먼트 응답 ID 불일치 폐기 규칙 추가. (4) `string_notes/` 100개 chunk 조회와 `note.id` dedupe 패턴 추가. (5) pollTask 기본 20회×5초 timeout 기록. (6) chat 단건 사니타이즈와 batch JSON 추출 경로 분리, `fetchOk`로 빈 칸/조회 실패 구분하는 계약 추가. |
+| 2026-05-05 | **chat API 사용 계약 분리**. 주요 변경: (1) `cat-tool-chat-api-contract.md` 신설. (2) JSON content-type 검사, 오류 마스킹, ID 불일치 폐기, `fetchOk`, `string_notes/` 청크 조회 등 구현 계약을 별도 문서로 이동. (3) 이 레퍼런스에는 서버 응답 변형인 `strings/` 목록 `data.results[]`와 실측 결론만 유지. |
 
 ## 검증 백로그
 

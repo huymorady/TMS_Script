@@ -5,10 +5,11 @@
 ## 기준 문서
 
 - 공식 레퍼런스: [TMS CAT 툴 API 레퍼런스](TMS%20CAT%20툴%20API%20레퍼런스)
+- chat API 사용 계약: [cat-tool-chat-api-contract.md](cat-tool-chat-api-contract.md)
 - 추출 원본 보관: [source-notes/](source-notes/)
-- chat 코드 계약: `src/cat-tool-chat/sections/04-api.js`, `05-batch-compact-helpers.js`, `15-batch-state.js`
+- 관련 코드: `src/cat-tool-chat/sections/04-api.js`, `05-batch-compact-helpers.js`, `15-batch-state.js`, `19-chat-flow.js`, `17-handlers/07-batch-actions.js`
 
-공식 레퍼런스와 source note가 충돌하면 최신 실측 또는 현재 코드로 다시 확인한 뒤 공식 레퍼런스를 우선한다.
+공식 레퍼런스와 source note가 충돌하면 최신 실측 또는 현재 코드로 다시 확인한다. 서버 API 사실은 공식 레퍼런스를, `cat-tool-chat` 구현 계약은 chat API 사용 계약 문서를 우선한다.
 
 ## 공통 안전 규칙
 
