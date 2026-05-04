@@ -5,7 +5,7 @@
 - 모듈별 상세: [section-reference.md](section-reference.md)
 - 소스 위치 / 함수 역할 안내: [source-navigation.md](source-navigation.md)
 - 알려진 이슈 / 개선 후보: [known-issues.md](known-issues.md)
-- 배치 탭 v1 스펙: [plans/chat-modal-batch-tabs-spec-plan.md](plans/chat-modal-batch-tabs-spec-plan.md)
+- 배치 탭 v1 완료 기록: [plans/completed/chat-modal-batch-tabs-spec-plan.md](plans/completed/chat-modal-batch-tabs-spec-plan.md)
 
 ---
 
@@ -40,7 +40,7 @@
 | §12 | 리뷰 override | L2985 | (runId, stringId) 키 override + 백업 카운터 |
 | §13 | batch → chat 시드 | L3236 | 배치 결과 + 형제 세그먼트 + TB 용어로 채팅 시드 |
 | §14a/14b | 컨텍스트·프롬프트 조립 | L3321/L3354 | 세그먼트 메타 → 텍스트, 최종 prefix_prompt 생성 |
-| §15 | Batch workflow state | L3394 | run 객체 lifecycle, Phase 1+2 / 3 / 4+5 실행기 |
+| §15 | Batch workflow state | L3394 | run 객체 lifecycle, Phase 1 / 2 / 3 실행기 (internal `1+2 / 3 / 4+5`) |
 | §16 | 모달 UI | L4006 | HTML 템플릿 + CSS, 4개 메인 탭 |
 | §17 | 이벤트 핸들러 | L5394 | `attachHandlers` — 버튼/탭/입력 전부 |
 | §18 | Show/Hide + 자동 감지 | L8067 | `showModal`, `loadSegmentInfo`(token+epoch), 0.5s polling watcher |
@@ -60,7 +60,7 @@ happy path 한 번을 함수 체인으로 따라가면:
 3. → `fetchCurrentPageSegments(run)` (§15) → `normalizeSegmentListResponse` (§5)
 4. → `fetchBatchNotes(expectedIds)` (§4, 100개 단위 chunking)
 
-### 3.2 Phase 1+2 / 3 / 4+5 실행
+### 3.2 Phase 1 / 2 / 3 실행
 모든 phase는 같은 `onRunBatchPhase(phase)` (§17) 골격을 쓰고, 실제 단계는 헬퍼로 분리되어 있다:
 1. `validateBatchPhaseStart()` — 실행 가능 상태 확인
 2. `confirmBatchStorageOverwrite()` — storage cell overwrite 보호
@@ -156,9 +156,9 @@ happy path 한 번을 함수 체인으로 따라가면:
 
 > **다중 세그먼트 자동 저장은 어떤 단계도 수행하지 않는다.**
 
-(spec [plans/chat-modal-batch-tabs-spec-plan.md](plans/chat-modal-batch-tabs-spec-plan.md) §15 v1 완료 기준 7번)
+(spec [plans/completed/chat-modal-batch-tabs-spec-plan.md](plans/completed/chat-modal-batch-tabs-spec-plan.md) §15 v1 완료 기준 7번)
 
-검토(`결과 검토` 탭)에서 사용자가 명시 클릭한 세그먼트만 textarea로 주입한다. Stage 6(자동 적용)은 별도 설계 후 구현 예정으로, 현재 미착수.
+검토(`결과 검토` 탭)에서 사용자가 명시 클릭한 세그먼트만 textarea로 주입한다. TMS 저장 API 기반 자동 저장은 별도 설계 후 구현 대상으로 남긴다.
 
 ---
 
