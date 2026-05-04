@@ -6,6 +6,7 @@
 - 전체 구조: [architecture-overview.md](architecture-overview.md)
 - 소스 위치와 함수 역할 규칙: [source-navigation.md](source-navigation.md)
 - 모듈별 레퍼런스: [section-reference.md](section-reference.md)
+- 패치 역사 노트: [patch-history.md](patch-history.md)
 - 알려진 이슈와 해결 기록: [known-issues.md](known-issues.md)
 - 빌드와 watch 흐름: [build-workflow.md](build-workflow.md)
 
