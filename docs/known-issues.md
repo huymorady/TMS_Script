@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.7.49 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.7.50 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -15,6 +15,7 @@
 
 | § | 라인 | 분류 | 내용 | 권장 조치 |
 |---|---|---|---|---|
+| §Repo | 전체 | 유지보수 | `src/ + build/watch` 기반은 준비됐지만 원본이 아직 `src/cat-tool-chat.user.js` 단일 파일이라 실제 변경 위치 탐색과 회귀 범위 판단은 계속 어렵다 | 기능 단위 모듈로 `src/`를 분리하고, 빌드 단계에서 루트 배포 파일 하나로 합치기 |
 | §9 | 2540–2600 | 유지보수 | `BATCH_PHASE_FRAME` + `BATCH_PHASE_PROMPT_DEFAULTS`가 코드 하드코드. V3.1 spec 변경 시 재배포 필요 | JSON 외부 설정으로 분리 (서버 또는 LS 폴백). 마이그 step 동반 |
 | §15 | 3550–3570 | 모놀리스 | `onRunBatchPhase`가 ~200줄 단일 함수 (수집+검증+API+poll+parse+에러). 단위 테스트 어렵다 | phase별 sub-함수로 분해 (`collectSegments`, `runPhase12`, `runPhase3`, `runPhase45`, `parseResult`) |
 
@@ -42,7 +43,6 @@
 | 라인 | 분류 | 내용 | 권장 |
 |---|---|---|---|
 | §1 L104 | 매직 넘버 | `SESSION_BACKUP_THRESHOLD=30` 근거 미문서화 | 문서화 또는 settings 노출 |
-| §2 L227–235 | 에러 | `parseRequiredInt` 에러에 param 이름 누락 | 메시지에 이름 포함 |
 | §2 L299–339 | 디자인 | `twConfirm`이 child input의 Enter도 닫음 | 가드 추가 또는 문서화 |
 | §3 L401 | 성능 | `JSON.parse(JSON.stringify(meta))` 매번 호출 | type 분기 후 selective copy |
 | §3 L430 | 게이트 | `debugSurface === 'on'` 정확 일치 — 오타 무음 비활성 | 값 오타 시 toast 경고 |
@@ -60,7 +60,6 @@
 | §6 L1412 | 타입 | `data-key` 정규식이 string 반환 — caller가 `normalizeId` 호출 전제 | internal 화 또는 type assert |
 | §6 L1433 | 안전 | `findTranslationTextarea` fallback이 nested editor에서 오선택 가능 | DOM tree depth 우선 또는 data 속성 |
 | §7 L1526 | 설정 | `SESSION_TTL_DAYS` 하드코드 | settings 튜닝 노출 |
-| §7 L1521–1540 | edge | 시스템 시계 역행 시 TTL 음수 | age<0 가드 |
 | §7 L1567 | 에러 | `getWorkspaceStats` 부분 실패가 silently null | per-call try-catch + error flag |
 
 ### §8 (IDB 백업)
@@ -125,7 +124,6 @@
 ### §20 / §21 (설정 · 단축키)
 | 라인 | 분류 | 내용 | 권장 |
 |---|---|---|---|
-| §20 L8900–8950 | 동기화 | 카테고리 enable 토글이 LS 손상 시 재동기 없음 | save 후 LS 값과 checkbox 일치 확인 |
 | §20 L8995–9005 | race | single-expand 카드 빠른 클릭 race | debounce 또는 expand lock |
 | §20 L9200–9250 | 성능 | 워크스페이스 stats 매 탭 전환마다 재계산 | 캐시 + 변경 시만 무효화 |
 | §20 L9300+ | 신뢰 | "사전 백업 자동" 문구 — 실제 코드 미확인 | reset 전 명시적 backup flush + 토스트 확인 |
@@ -144,6 +142,10 @@
 | §9 L2547 | 저장소 타입 | `loadCategoryGuidelinesEnabled`가 boolean만 신뢰하고 비-boolean 값은 기본값 + 경고로 처리 |
 | §7 L1502 / §9 L2460–2462 | 로깅 | `loadSessions`, `loadPrompts` 타입 폴백 시 `warnStorageFallback`으로 Activity/콘솔 경고를 남김 |
 | §20 L9100–9150 | UX | Phase 프롬프트/카테고리 textarea 입력 대기분을 `blur`와 `pagehide`에서 즉시 flush |
+| §2 L227–235 | 에러 | `parseRequiredInt` 실패 메시지에 실제 현재값을 함께 표시 |
+| §7 L1521–1540 | edge | 세션 TTL/통계 계산에서 시스템 시계 역행으로 생기는 음수 age를 무시 |
+| §20 L8900–8950 | 동기화 | 카테고리 enable 토글 저장 직후 LS 값을 다시 읽어 checkbox를 재동기화 |
+| §Repo 기반 | 유지보수 | `src/cat-tool-chat.user.js` 원본, `tools/build-userscript.js`, `npm run build/watch/build:check`로 배포 파일 최신성 검사 기반 추가 |
 
 ---
 

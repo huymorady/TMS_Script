@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.7.49
+// @version      0.7.50
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,7 +14,7 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.7.49)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
+    // 📑 모듈 ToC (v0.7.50)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~48
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............ ~151
@@ -48,7 +48,7 @@
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.7.49';
+    const SCRIPT_VERSION = '0.7.50';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -265,12 +265,13 @@
     function parseRequiredInt(value, label) {
         // v0.7.21 (#B4): parseInt는 "123abc"도 123으로 통과시킨다. URL param 검증은 엄격하게.
         const s = String(value ?? '').trim();
+        const shown = s ? `"${s.slice(0, 40)}${s.length > 40 ? '…' : ''}"` : '비어 있음';
         if (!/^-?\d+$/.test(s)) {
-            throw new Error(`${label} 값을 URL에서 확인하지 못했습니다.`);
+            throw new Error(`${label} 값을 URL에서 확인하지 못했습니다. 현재값: ${shown}`);
         }
         const n = parseInt(s, 10);
         if (!Number.isFinite(n)) {
-            throw new Error(`${label} 값을 URL에서 확인하지 못했습니다.`);
+            throw new Error(`${label} 값을 URL에서 확인하지 못했습니다. 현재값: ${shown}`);
         }
         return n;
     }
@@ -1585,7 +1586,9 @@
         let removed = 0;
         for (const [id, session] of Object.entries(sessions)) {
             const updated = session.updated || 0;
-            if (now - updated > ttlMs) {
+            const age = now - updated;
+            if (age < 0) continue;
+            if (age > ttlMs) {
                 delete sessions[id];
                 removed++;
             }
@@ -1607,6 +1610,7 @@
         const now = Date.now();
         for (const s of Object.values(sessions)) {
             const age = now - (s.updated || 0);
+            if (age < 0) continue;
             if (age > oldestAge) oldestAge = age;
         }
         const oldestDays = Math.floor(oldestAge / (24 * 60 * 60 * 1000));
@@ -9238,11 +9242,22 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 categoriesTab._toolbarBound = true;
                 if (enableToggle) {
                     enableToggle.addEventListener('change', () => {
-                        saveCategoryGuidelinesEnabled(enableToggle.checked);
-                        if (typeof logActivity === 'function') {
-                            logActivity('config', `카테고리 가이드라인 주입 ${enableToggle.checked ? '활성' : '비활성'}`);
+                        const wanted = enableToggle.checked === true;
+                        const saved = saveCategoryGuidelinesEnabled(wanted);
+                        const persisted = loadCategoryGuidelinesEnabled();
+                        if (!saved || persisted !== wanted) {
+                            enableToggle.checked = persisted;
+                            if (typeof logActivity === 'function') {
+                                logActivity('warn', '카테고리 가이드라인 토글 저장 재동기화', { wanted, persisted, saved });
+                            }
+                            toast('카테고리 가이드라인 설정 저장을 확인하지 못해 저장된 값으로 되돌렸습니다.', 'warn');
+                            refreshCategoryGuidelines();
+                            return;
                         }
-                        toast(enableToggle.checked ? '카테고리 가이드라인 주입을 활성화했습니다.' : '카테고리 가이드라인 주입을 비활성화했습니다. (Phase 2/3에 주입되지 않음)', 'info');
+                        if (typeof logActivity === 'function') {
+                            logActivity('config', `카테고리 가이드라인 주입 ${persisted ? '활성' : '비활성'}`);
+                        }
+                        toast(persisted ? '카테고리 가이드라인 주입을 활성화했습니다.' : '카테고리 가이드라인 주입을 비활성화했습니다. (Phase 2/3에 주입되지 않음)', 'info');
                         refreshCategoryGuidelines();
                     });
                 }
