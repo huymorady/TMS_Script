@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.7.48
+// @version      0.7.49
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,7 +14,7 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.7.48)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
+    // 📑 모듈 ToC (v0.7.49)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~48
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............ ~151
@@ -48,7 +48,7 @@
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.7.48';
+    const SCRIPT_VERSION = '0.7.49';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -145,6 +145,46 @@
 
     const MODELS = ['claude-sonnet-4-6', 'gpt-5.2-chat', 'deepseek-v3'];
 
+    const PHASE_DISPLAY_LABELS = Object.freeze({
+        '1+2': 'Phase 1',
+        '3': 'Phase 2',
+        '4+5': 'Phase 3',
+    });
+    const PHASE_KEY_DISPLAY_LABELS = Object.freeze({
+        phase12: PHASE_DISPLAY_LABELS['1+2'],
+        phase3: PHASE_DISPLAY_LABELS['3'],
+        phase45: PHASE_DISPLAY_LABELS['4+5'],
+    });
+    function phaseDisplayLabel(phaseTag) {
+        const key = String(phaseTag || '');
+        return PHASE_DISPLAY_LABELS[key] || (key ? `Phase ${key}` : 'Phase');
+    }
+    function phaseKeyDisplayLabel(phaseKey) {
+        return PHASE_KEY_DISPLAY_LABELS[phaseKey] || String(phaseKey || '');
+    }
+    function phaseDisplayText(text) {
+        return String(text == null ? '' : text)
+            .replace(/Phase (1\+2|4\+5|3)\b/g, (_, tag) => phaseDisplayLabel(tag))
+            .replace(/phase=(1\+2|4\+5|3)\b/g, (_, tag) => `phase=${phaseDisplayLabel(tag)}`);
+    }
+
+    const _pendingSettingsCommits = new Set();
+    function registerSettingsCommit(commit) {
+        if (typeof commit === 'function') _pendingSettingsCommits.add(commit);
+    }
+    function unregisterSettingsCommit(commit) {
+        _pendingSettingsCommits.delete(commit);
+    }
+    function flushPendingSettingsCommits() {
+        const commits = Array.from(_pendingSettingsCommits);
+        _pendingSettingsCommits.clear();
+        for (const commit of commits) {
+            try { commit(); }
+            catch (e) { try { dwarn('설정 편집 대기분 flush 실패', e); } catch (_) {} }
+        }
+    }
+    window.addEventListener('pagehide', flushPendingSettingsCommits);
+
     // 세션 관리 설정
     const SESSION_TTL_DAYS = 30;        // 30일 지난 세션은 자동 삭제
     const SESSION_CHECK_INTERVAL = 500; // ms, 세그먼트 변경 감지 폴링 주기
@@ -165,12 +205,12 @@
         idle: '대기 중',
         collecting: '수집 중',
         ready: '수집 완료',
-        phase12_running: 'Phase 1+2 실행 중',
-        phase12_ready: 'Phase 1+2 완료',
-        phase3_running: 'Phase 3 실행 중',
-        phase3_ready: 'Phase 3 완료',
-        phase45_running: 'Phase 4+5 실행 중',
-        phase45_ready: 'Phase 4+5 완료',
+        phase12_running: 'Phase 1 실행 중',
+        phase12_ready: 'Phase 1 완료',
+        phase3_running: 'Phase 2 실행 중',
+        phase3_ready: 'Phase 2 완료',
+        phase45_running: 'Phase 3 실행 중',
+        phase45_ready: 'Phase 3 완료',
         failed: '오류',
         stale: '저장본 불일치',
     };
@@ -263,6 +303,14 @@
     function lsSet(key, val) {
         try { localStorage.setItem(key, JSON.stringify(val)); return true; }
         catch (e) { console.error('[TMS Workflow] localStorage write failed', key, e); return false; }
+    }
+    const _storageFallbackWarned = new Set();
+    function warnStorageFallback(key, reason, meta = {}) {
+        const tag = `${key}:${reason}`;
+        if (_storageFallbackWarned.has(tag)) return;
+        _storageFallbackWarned.add(tag);
+        try { logActivity('warn', `LS 기본값 사용: ${key} — ${reason}`, meta); } catch (_) {}
+        try { dwarn('LS 기본값 사용', key, reason, meta); } catch (_) {}
     }
 
     // v0.7.7 (#10): LS 스키마 버전 가드.
@@ -1498,7 +1546,11 @@
     function loadSessions() {
         const v = lsGet(LS_KEYS.SESSIONS, {});
         // v0.7.23 (#C2-P1-28): 타입 가드 — 부패당한 구조 시 기본값으로 폴백.
-        return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+        if (v && typeof v === 'object' && !Array.isArray(v)) return v;
+        warnStorageFallback(LS_KEYS.SESSIONS, 'sessions 구조가 객체가 아님', {
+            type: Array.isArray(v) ? 'array' : typeof v,
+        });
+        return {};
     }
     function saveSessions(sessions) {
         // v0.7.21 (#B2): 저장 성공/실패를 호출부에 전파.
@@ -2444,9 +2496,15 @@
     // §9  시스템 프롬프트 관리
     // ========================================================================
     function loadPrompts() {
-        const prompts = lsGet(LS_KEYS.SYSTEM_PROMPTS);
+        const prompts = lsGet(LS_KEYS.SYSTEM_PROMPTS, null);
         // v0.7.23 (#C2-P1-28): 대상 타입은 배열. 객체/부패당 경우 기본값으로.
         if (!Array.isArray(prompts) || prompts.length === 0) {
+            if (prompts != null) {
+                warnStorageFallback(LS_KEYS.SYSTEM_PROMPTS, 'prompt 목록이 비어 있거나 배열이 아님', {
+                    type: Array.isArray(prompts) ? 'array' : typeof prompts,
+                    length: Array.isArray(prompts) ? prompts.length : undefined,
+                });
+            }
             lsSet(LS_KEYS.SYSTEM_PROMPTS, [DEFAULT_PROMPT]);
             return [DEFAULT_PROMPT];
         }
@@ -2486,10 +2544,15 @@
     // v0.7.40: 카테고리 가이드라인 전역 주입 스위치. 저장되지 않았으면 true로 간주.
     function loadCategoryGuidelinesEnabled() {
         const v = lsGet(LS_KEYS.CATEGORY_GUIDELINES_ENABLED, true);
-        return v !== false;
+        if (typeof v === 'boolean') return v;
+        warnStorageFallback(LS_KEYS.CATEGORY_GUIDELINES_ENABLED, 'boolean이 아닌 활성값', {
+            type: typeof v,
+            value: String(v).slice(0, 80),
+        });
+        return typeof v === 'boolean' ? v : true;
     }
     function saveCategoryGuidelinesEnabled(enabled) {
-        return lsSet(LS_KEYS.CATEGORY_GUIDELINES_ENABLED, !!enabled);
+        return lsSet(LS_KEYS.CATEGORY_GUIDELINES_ENABLED, enabled === true);
     }
     // v0.7.42: verbose prompt 로깅 토글 (테스트/디버깅 전용). default false.
     //   ON 시 phase 실행마다 LLM에게 보낸 prompt 본문 + 메타를 run.promptLog 에 push.
@@ -2712,7 +2775,7 @@
             ]
             : [
                 '# 활성 카테고리별 세부 가이드라인',
-                '아래 가이드라인은 Phase 1+2 분석에서 활성화된 카테고리에 해당합니다.',
+                '아래 가이드라인은 Phase 1 분석에서 활성화된 카테고리에 해당합니다.',
                 '번역/검수 시 시스템 프롬프트와 함께 반드시 준수하세요.',
             ];
         return [
@@ -3213,11 +3276,12 @@
         const q = (query || '').trim().toLowerCase();
         return list
             .filter(log => {
+                const msg = phaseDisplayText(log.message || '');
                 if (lvl !== 'all' && String(log.type || 'info').toLowerCase() !== lvl) return false;
-                if (q && !String(log.message || '').toLowerCase().includes(q)) return false;
+                if (q && !msg.toLowerCase().includes(q)) return false;
                 return true;
             })
-            .map(log => `[${log.at}] ${String(log.type || 'info').toUpperCase()} ${log.message || ''}`);
+            .map(log => `[${log.at}] ${String(log.type || 'info').toUpperCase()} ${phaseDisplayText(log.message || '')}`);
     }
 
     // 클라이언트 다운로드 헬퍼.
@@ -3258,13 +3322,13 @@
         const sysLines = [];
         sysLines.push(`이 세션은 batch run ${run.runId || '?'} 의 ${phase} 결과로 시드되었습니다.`);
         if (segItem?.origin_string) sysLines.push(`원문: ${segItem.origin_string}`);
-        if (phase3Item?.t) sysLines.push(`Phase 3 후보: ${phase3Item.t}`);
+        if (phase3Item?.t) sysLines.push(`Phase 2 후보: ${phase3Item.t}`);
         if (revisionItem) {
             if (revisionItem.t === null) {
-                sysLines.push(`Phase 4+5: 유지 (Phase 3 그대로 사용)`);
+                sysLines.push(`Phase 3: 유지 (Phase 2 그대로 사용)`);
             } else if (revisionItem.t !== undefined) {
                 const reasons = Array.isArray(revisionItem.r) && revisionItem.r.length ? ` [근거: ${revisionItem.r.join(', ')}]` : '';
-                sysLines.push(`Phase 4+5 수정안: ${revisionItem.t}${reasons}`);
+                sysLines.push(`Phase 3 수정안: ${revisionItem.t}${reasons}`);
             }
         }
 
@@ -3800,7 +3864,7 @@
             [
                 '---',
                 '# Compact JSON output contract',
-                '이 UI 실행에서는 상세 Phase 1+2 출력 스키마를 사용하지 않습니다.',
+                '이 UI 실행에서는 상세 Phase 1 출력 스키마를 사용하지 않습니다.',
                 '아래 compact 스키마만 사용하세요. 문자열 설명은 짧게 쓰고, reason/next_step_proposal/긴 문장 필드는 만들지 마세요.',
                 '',
                 '# Allowed IDs',
@@ -3822,7 +3886,7 @@
                 '```',
             ],
             [
-                `${run.segments.length}개 전체 세그먼트에 대해 Phase 1+2 분석을 수행하세요.`,
+                `${run.segments.length}개 전체 세그먼트에 대해 Phase 1 분석을 수행하세요.`,
                 '출력은 compact JSON 한 개만 허용합니다.',
                 '모든 Allowed IDs가 정확히 하나의 groups[].ids에 포함되어야 합니다.',
                 'Allowed IDs 밖의 id는 하나도 출력하지 마세요.',
@@ -3839,13 +3903,13 @@
             run,
             [
                 '---',
-                '# 확정된 Phase 1+2 compact 결과',
+                '# 확정된 Phase 1 compact 결과',
                 '아래 JSON은 직전 단계의 확정 결과입니다. gid, ids, cats, tone, rules를 그대로 사용하세요.',
                 '```json',
                 JSON.stringify(run.phase12.parsed, null, 2),
                 '```',
                 '',
-                '# Phase 3 compact output contract',
+                '# Phase 2 compact output contract',
                 '아래 스키마만 사용하세요. 설명, markdown, summary, warnings, notes 필드는 만들지 마세요.',
                 '번역문 t는 JSON 문자열이어야 하며 줄바꿈은 반드시 \\n으로 이스케이프하세요.',
                 '```json',
@@ -3862,10 +3926,10 @@
                 JSON.stringify(expectedIds),
             ],
             [
-                `${run.segments.length}개 전체 세그먼트에 대해 Phase 3 번역을 수행하세요.`,
-                'Phase 1+2 compact 결과의 그룹 전략을 그대로 따르세요.',
+                `${run.segments.length}개 전체 세그먼트에 대해 Phase 2 번역을 수행하세요.`,
+                'Phase 1 compact 결과의 그룹 전략을 그대로 따르세요.',
                 '모든 Allowed IDs가 정확히 하나의 translations[] 항목에 포함되어야 합니다.',
-                'translations[].gid는 Phase 1+2 groups[].gid와 반드시 일치해야 합니다.',
+                'translations[].gid는 Phase 1 groups[].gid와 반드시 일치해야 합니다.',
                 'Allowed IDs 밖의 id는 하나도 출력하지 마세요.',
                 '번역문에는 한국어 번역만 넣고 설명을 섞지 마세요.',
                 'placeholder와 value token은 원문 그대로 보존하세요.',
@@ -3881,21 +3945,21 @@
             run,
             [
                 '---',
-                '# 확정된 Phase 1+2 compact 결과',
+                '# 확정된 Phase 1 compact 결과',
                 '아래 JSON은 확정된 그룹 전략입니다. 새 분석을 만들지 말고 그대로 따르세요.',
                 '```json',
                 JSON.stringify(run.phase12.parsed, null, 2),
                 '```',
                 '',
-                '# 확정된 Phase 3 compact 결과',
+                '# 확정된 Phase 2 compact 결과',
                 '아래 JSON의 translations[].t를 기준으로 검수하세요.',
                 '```json',
                 JSON.stringify(run.phase3.parsed, null, 2),
                 '```',
                 '',
-                '# Phase 4+5 compact output contract',
+                '# Phase 3 compact output contract',
                 '아래 스키마만 사용하세요. summary, notes, markdown, 긴 설명 필드는 만들지 마세요.',
-                't가 null이면 Phase 3 번역을 그대로 최종안으로 사용한다는 뜻입니다.',
+                't가 null이면 Phase 2 번역을 그대로 최종안으로 사용한다는 뜻입니다.',
                 '수정이 필요할 때만 t에 수정 번역문을 넣으세요.',
                 'r은 짧은 reason code 배열만 허용합니다. 예: "term", "placeholder", "style", "char_limit", "grammar"',
                 '```json',
@@ -3912,10 +3976,10 @@
                 JSON.stringify(expectedIds),
             ],
             [
-                `${run.segments.length}개 전체 세그먼트에 대해 Phase 4+5 검수를 수행하세요.`,
-                'Phase 3 번역을 기준으로 검수만 수행하고, 번역을 처음부터 다시 만들지 마세요.',
+                `${run.segments.length}개 전체 세그먼트에 대해 Phase 3 검수를 수행하세요.`,
+                'Phase 2 번역을 기준으로 검수만 수행하고, 번역을 처음부터 다시 만들지 마세요.',
                 '모든 Allowed IDs가 정확히 하나의 revisions[] 항목에 포함되어야 합니다.',
-                'revisions[].gid는 Phase 3 translations[].gid와 반드시 일치해야 합니다.',
+                'revisions[].gid는 Phase 2 translations[].gid와 반드시 일치해야 합니다.',
                 'Allowed IDs 밖의 id는 하나도 출력하지 마세요.',
                 '문제 없으면 반드시 {"t": null, "r": []} 형태로 유지하세요.',
                 '수정 번역문 t에는 한국어 최종 번역만 넣고 설명을 섞지 마세요.',
@@ -3950,7 +4014,7 @@
 
             const changed = raw !== previousRaw;
             const savedIssue = parsed ? null : classifySavedResult(raw);
-            appendBatchLog(`결과 조회 ${attempt}차: changed=${changed}, phase=${parsed?.phase || '미확인'}, length=${raw.length}, issue=${savedIssue?.type || '-'}`);
+            appendBatchLog(`결과 조회 ${attempt}차: changed=${changed}, phase=${parsed?.phase ? phaseDisplayLabel(parsed.phase) : '미확인'}, length=${raw.length}, issue=${savedIssue?.type || '-'}`);
 
             if (savedIssue) {
                 throw makeWorkflowError(`${expectedPhase} 저장 결과가 ${savedIssue.type}입니다. ${savedIssue.message}`, savedIssue.type);
@@ -4067,15 +4131,15 @@
 <div class="tw-batch-panel tw-tab-content" data-tab-content="batch">
     <div class="tw-batch-sidebar">
         <div class="tw-batch-header-row">
-            <div>
+            <div class="tw-batch-heading">
                 <div class="tw-panel-title">배치 실행</div>
-                <div class="tw-batch-meta tw-muted">현재 페이지를 수집한 뒤 Phase를 순서대로 실행합니다.</div>
+                <div class="tw-batch-meta tw-muted">현재 페이지 수집 후 Phase 1 → 2 → 3 순서로 실행합니다.</div>
             </div>
-            <div class="tw-batch-header-right">
-                <button class="tw-btn tw-btn-ghost tw-btn-toggle-prompt-log" title="ON이면 phase 실행마다 LLM에 전달한 prompt 본문을 run.promptLog에 누적해 로그 탭에서 확인할 수 있고, OFF는 메타만 남김 (테스트/디버깅 전용, LS 용량 주의)" data-prompt-log="0">📅 prompt log OFF</button>
-                <button class="tw-btn tw-btn-ghost tw-btn-toggle-compact" title="Phase stepper와 수집/검증 카드를 접어서 표를 더 빨리 보여줍니다 (localStorage 저장)" data-compact="0">📐 컴팩트</button>
-                <div class="tw-batch-status">대기 중</div>
-            </div>
+            <div class="tw-batch-status">대기 중</div>
+        </div>
+        <div class="tw-batch-header-right">
+            <button class="tw-btn tw-btn-ghost tw-btn-toggle-prompt-log" title="ON이면 Phase 실행마다 LLM에 전달한 prompt 본문을 run.promptLog에 누적해 로그 탭에서 확인할 수 있고, OFF는 메타만 남김 (테스트/디버깅 전용, LS 용량 주의)" data-prompt-log="0">로그 OFF</button>
+            <button class="tw-btn tw-btn-ghost tw-btn-toggle-compact" title="Phase 단계와 수집/검증 카드를 접어서 표를 더 빨리 보여줍니다 (localStorage 저장)" data-compact="0">컴팩트</button>
         </div>
         <!-- 활성 run 헤더 카드 -->
         <div class="tw-batch-run-header tw-hidden"></div>
@@ -4108,9 +4172,9 @@
             </div>
             <div class="tw-batch-actions">
                 <button class="tw-btn tw-btn-primary tw-btn-batch-collect">현재 페이지 수집</button>
-                <button class="tw-btn tw-btn-primary tw-btn-phase12" disabled>Phase 1+2 실행</button>
-                <button class="tw-btn tw-btn-primary tw-btn-phase3" disabled>Phase 3 실행</button>
-                <button class="tw-btn tw-btn-primary tw-btn-phase45" disabled>Phase 4+5 실행</button>
+                <button class="tw-btn tw-btn-primary tw-btn-phase12" disabled>Phase 1 실행</button>
+                <button class="tw-btn tw-btn-primary tw-btn-phase3" disabled>Phase 2 실행</button>
+                <button class="tw-btn tw-btn-primary tw-btn-phase45" disabled>Phase 3 실행</button>
                 <button class="tw-btn tw-btn-ghost tw-btn-batch-refetch" disabled>결과 다시 읽기</button>
                 <button class="tw-btn tw-btn-danger tw-btn-batch-reset">배치 초기화</button>
             </div>
@@ -4126,11 +4190,11 @@
         </label>
         <button class="tw-btn tw-btn-ghost tw-btn-review-compare-exit" title="비교 모드 종료">↩ 검토로 돌아가기</button>
     </div>
-    <div class="tw-review-summary tw-muted">아직 Phase 3 결과가 없습니다.</div>
+    <div class="tw-review-summary tw-muted">아직 Phase 2 결과가 없습니다.</div>
     <div class="tw-review-toolbar">
         <span class="tw-review-toolbar-group" data-group="입력">
             <button class="tw-btn tw-btn-primary tw-btn-review-apply-selected" title="체크된 행만 일괄 입력 (textarea 값 주입까지만 수행)">선택 입력</button>
-            <button class="tw-btn tw-btn-ghost tw-btn-review-apply-edited" title="Phase 4+5에서 수정된 행만 일괄 입력">수정만 입력</button>
+            <button class="tw-btn tw-btn-ghost tw-btn-review-apply-edited" title="Phase 3에서 수정된 행만 일괄 입력">수정만 입력</button>
             <button class="tw-btn tw-btn-ghost tw-btn-review-apply-all" title="모든 행 일괄 입력">전체 입력</button>
         </span>
         <span class="tw-review-toolbar-divider"></span>
@@ -4404,10 +4468,14 @@
     padding: 14px 16px; border-top: 1px solid #3a3a3a;
     background: #252525; flex-shrink: 0;
 }
-.tw-batch-header-row { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.tw-batch-header-row { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.tw-batch-heading { min-width: 0; flex: 1 1 auto; }
+.tw-batch-heading .tw-panel-title { line-height: 1.25; }
+.tw-batch-meta { margin-top: 3px; line-height: 1.35; }
 .tw-batch-status {
     padding: 5px 10px; border: 1px solid #3a3a3a; border-radius: 999px;
     color: #4ade80; background: #1a1a1a; font-size: 12px; white-space: nowrap;
+    flex: 0 0 auto;
 }
 .tw-batch-card { min-width: 0; }
 .tw-batch-file-info, .tw-batch-validation { white-space: pre-wrap; max-height: 150px; overflow: auto; }
@@ -4463,22 +4531,32 @@
     font-size: 12px; line-height: 1.6;
 }
 /* .tw-batch-segments는 v0.6.9 hotfix2부터 overlay-body 안에서만 사용됨 */
-/* 활성 run 헤더 카드 — 사이드바에 맞게 줄당 1~2 항목으로 wrap */
+/* 활성 run 헤더 카드 — 좁은 사이드바에서도 정보 묶음이 섞이지 않게 정리 */
 .tw-batch-run-header {
-    display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap;
-    padding: 8px 10px; border: 1px solid var(--tw-border); border-radius: 8px;
+    display: flex; flex-direction: column; gap: 8px;
+    padding: 10px 12px; border: 1px solid var(--tw-border); border-radius: 8px;
     background: linear-gradient(135deg, rgba(74,222,128,0.06) 0%, var(--tw-bg-2) 70%);
     font-size: 11px; line-height: 1.4;
 }
+.tw-batch-run-main {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0;
+}
+.tw-batch-run-meta-row, .tw-batch-run-badges {
+    display: flex; flex-wrap: wrap; gap: 6px 10px; min-width: 0;
+}
+.tw-batch-run-badges:empty { display: none; }
 .tw-batch-run-header .tw-batch-run-id {
     font-family: monospace; color: var(--tw-accent); font-weight: 600;
     background: rgba(74,222,128,0.1); padding: 2px 8px; border-radius: 4px;
-    white-space: nowrap;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
 }
 .tw-batch-run-header .tw-batch-run-meta { color: var(--tw-muted); }
 .tw-batch-run-header .tw-batch-run-meta b { color: var(--tw-fg); font-weight: 500; }
 .tw-batch-run-header .tw-batch-run-stamp {
     margin-left: auto; color: var(--tw-muted); font-size: 10px; white-space: nowrap;
+}
+.tw-batch-run-header .tw-run-categories-badge {
+    background:#2a3a4a; color:#9ec1e6; padding:2px 6px; border-radius:3px; font-size:11px;
 }
 /* v0.7.16 (#4): run.page와 현재 URL의 page가 다를 때 경고 배지 */
 .tw-batch-run-header .tw-run-page-mismatch {
@@ -5107,12 +5185,17 @@
 
 /* v0.7.6 (#4): 컴팩트 모드 — Phase stepper와 수집/검증 카드 접기 */
 .tw-batch-header-right {
-    display: flex; align-items: center; gap: 8px;
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
 }
-.tw-btn-toggle-compact {
-    font-size: 11px; padding: 4px 8px; white-space: nowrap;
+.tw-batch-header-right .tw-btn {
+    width: 100%; justify-content: center; min-width: 0;
 }
-.tw-btn-toggle-compact[data-compact="1"] {
+.tw-btn-toggle-compact,
+.tw-btn-toggle-prompt-log {
+    font-size: 11px; padding: 5px 8px; white-space: nowrap;
+}
+.tw-btn-toggle-compact[data-compact="1"],
+.tw-btn-toggle-prompt-log[data-prompt-log="1"] {
     background: rgba(74,222,128,0.15); border-color: rgba(74,222,128,0.5); color: #4ade80;
 }
 .tw-batch-panel.tw-compact .tw-batch-stepper,
@@ -5468,7 +5551,7 @@
             const applyCompact = (on) => {
                 batchPanel.classList.toggle('tw-compact', !!on);
                 compactBtn.dataset.compact = on ? '1' : '0';
-                compactBtn.textContent = on ? '📐 컴팩트 ✓' : '📐 컴팩트';
+                compactBtn.textContent = on ? '컴팩트 ON' : '컴팩트';
                 compactBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
             };
             applyCompact(lsGet(LS_KEYS.COMPACT_MODE) === '1');
@@ -5483,7 +5566,7 @@
         if (promptLogBtn) {
             const applyPromptLog = (on) => {
                 promptLogBtn.dataset.promptLog = on ? '1' : '0';
-                promptLogBtn.textContent = on ? '📅 prompt log ON' : '📅 prompt log OFF';
+                promptLogBtn.textContent = on ? '로그 ON' : '로그 OFF';
                 promptLogBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
             };
             applyPromptLog(loadVerbosePromptLogEnabled());
@@ -5492,9 +5575,9 @@
                 saveVerbosePromptLogEnabled(next);
                 applyPromptLog(next);
                 if (next) {
-                    toast('📅 prompt log ON — 다음 phase 실행부터 LLM 입력이 로그 탭에 기록됩니다. (LS 평문 저장, 테스트 후 OFF 권장)', 'info', 6000);
+                    toast('프롬프트 로그 ON — 다음 Phase 실행부터 LLM 입력이 로그 탭에 기록됩니다. (LS 평문 저장, 테스트 후 OFF 권장)', 'info', 6000);
                 } else {
-                    toast('prompt log OFF — 기존 항목은 보존되며 새 phase는 메타만 남깁니다.', 'info', 4000);
+                    toast('프롬프트 로그 OFF — 기존 항목은 보존되며 새 Phase는 메타만 남깁니다.', 'info', 4000);
                 }
                 renderLogOutput();
             });
@@ -5571,7 +5654,7 @@
                 const step = e.target.closest('.tw-batch-step.tw-step-actionable');
                 if (!step) return;
                 const key = step.getAttribute('data-phase-key');
-                const PHASE_LOG_QUERY = { collect: '수집', phase12: 'Phase 1+2', phase3: 'Phase 3', phase45: 'Phase 4+5' };
+                const PHASE_LOG_QUERY = { collect: '수집', phase12: phaseKeyDisplayLabel('phase12'), phase3: phaseKeyDisplayLabel('phase3'), phase45: phaseKeyDisplayLabel('phase45') };
                 const q = PHASE_LOG_QUERY[key];
                 if (!q) return;
                 logView.query = q;
@@ -6218,18 +6301,26 @@
             if (ids.length) {
                 const tooltip = ids.map(id => `[${id}] ${getCategoryName(id)}`).join('\n');
                 const chips = ids.map(id => `#${id}`).join(' ');
-                categoriesBadge = `<span class="tw-run-categories-badge" title="${escapeHtml(tooltip)}" style="background:#2a3a4a; color:#9ec1e6; padding:2px 6px; border-radius:3px; font-size:11px;">🎨 활성 카테고리: ${escapeHtml(chips)}</span>`;
+                categoriesBadge = `<span class="tw-run-categories-badge" title="${escapeHtml(tooltip)}">활성 카테고리: ${escapeHtml(chips)}</span>`;
             }
         } catch (_) { /* 배지 생략 */ }
         el.innerHTML = `
-            <span class="tw-batch-run-id" title="runId: ${escapeHtml(String(run.runId || ''))}${run.label ? `\n라벨: ${escapeHtml(String(run.label))}` : ''}">🏃 ${escapeHtml(run.label || runIdShort)}</span>
-            <span class="tw-batch-run-meta">project <b>${escapeHtml(String(run.projectId || '?'))}</b> / file <b>${escapeHtml(String(run.fileId || '?'))}</b> / lang <b>${escapeHtml(String(run.languageId || '?'))}</b></span>
-            <span class="tw-batch-run-meta">override <b>${overrides}</b></span>
-            ${pageBadge}
-            ${restoredBadge}
-            ${storageBadge}
-            ${categoriesBadge}
-            <span class="tw-batch-run-stamp">${escapeHtml(stamp)}</span>
+            <div class="tw-batch-run-main">
+                <span class="tw-batch-run-id" title="runId: ${escapeHtml(String(run.runId || ''))}${run.label ? `\n라벨: ${escapeHtml(String(run.label))}` : ''}">${escapeHtml(run.label || runIdShort)}</span>
+                <span class="tw-batch-run-stamp">${escapeHtml(stamp)}</span>
+            </div>
+            <div class="tw-batch-run-meta-row">
+                <span class="tw-batch-run-meta">project <b>${escapeHtml(String(run.projectId || '?'))}</b></span>
+                <span class="tw-batch-run-meta">file <b>${escapeHtml(String(run.fileId || '?'))}</b></span>
+                <span class="tw-batch-run-meta">lang <b>${escapeHtml(String(run.languageId || '?'))}</b></span>
+                <span class="tw-batch-run-meta">override <b>${overrides}</b></span>
+            </div>
+            <div class="tw-batch-run-badges">
+                ${pageBadge}
+                ${restoredBadge}
+                ${storageBadge}
+                ${categoriesBadge}
+            </div>
         `;
     }
 
@@ -6246,24 +6337,24 @@
                 detail: run.segments?.length ? `${run.segments.length}개` : '',
             },
             {
-                key: 'phase12', name: 'Phase 1+2',
+                key: 'phase12', name: phaseKeyDisplayLabel('phase12'),
                 state: phaseStateFor(run.phase12),
                 detail: phaseStateDetail(run.phase12),
             },
             {
-                key: 'phase3', name: 'Phase 3',
+                key: 'phase3', name: phaseKeyDisplayLabel('phase3'),
                 state: phaseStateFor(run.phase3),
                 detail: phaseStateDetail(run.phase3),
             },
             {
-                key: 'phase45', name: 'Phase 4+5',
+                key: 'phase45', name: phaseKeyDisplayLabel('phase45'),
                 state: phaseStateFor(run.phase45),
                 detail: phaseStateDetail(run.phase45),
             },
         ];
         const ICON = { idle: '⭕', busy: '◐', done: '✅', warn: '⚠', fail: '❌' };
         // v0.7.0 G1-b 보강: fail/warn step 클릭 → 로그 탭 + phase 이름으로 필터
-        const PHASE_LOG_QUERY = { collect: '수집', phase12: 'Phase 1+2', phase3: 'Phase 3', phase45: 'Phase 4+5' };
+        const PHASE_LOG_QUERY = { collect: '수집', phase12: phaseKeyDisplayLabel('phase12'), phase3: phaseKeyDisplayLabel('phase3'), phase45: phaseKeyDisplayLabel('phase45') };
         // v0.7.1: 현재 실행 중인 phase는 busy 상태로 표시 (icon이 회전)
         const RUNNING_KEY_FOR_STATUS = {
             collecting: 'collect',
@@ -6326,21 +6417,21 @@
             value: `${stats.segments}개`,
             sub: stats.segments ? '수집 OK' : '미수집',
         });
-        // Phase 3
+        // Phase 2
         if (stats.phase3.state !== 'pending') {
             const okCls = stats.phase3.state === 'ok' ? 'tw-summary-ok' : 'tw-summary-fail';
             cards.push({
                 cls: okCls,
-                label: 'Phase 3',
+                label: phaseKeyDisplayLabel('phase3'),
                 value: `${stats.phase3.actual}/${stats.phase3.expected}`,
                 sub: stats.phase3.state === 'ok' ? '검증 통과' : '검증 실패',
             });
         }
-        // Phase 4+5 — changed/kept 클릭 가능
+        // Phase 3 — changed/kept 클릭 가능
         if (stats.phase45.state !== 'pending') {
             cards.push({
                 cls: stats.phase45.state === 'ok' ? 'tw-summary-ok' : 'tw-summary-warn',
-                label: 'Phase 4+5 변경',
+                label: `${phaseKeyDisplayLabel('phase45')} 변경`,
                 value: `${stats.phase45.changed}`,
                 sub: `유지 ${stats.phase45.kept} · 합 ${stats.phase45.total}`,
                 clickFilter: 'edited',
@@ -6462,10 +6553,11 @@
         timelineEl.innerHTML = logs.map(log => {
             const type = ['success', 'warn', 'error'].includes(log.type) ? log.type : 'info';
             const time = log.at ? new Date(log.at).toLocaleTimeString('ko-KR', { hour12: false }) : '';
+            const message = phaseDisplayText(log.message || '');
             return `
 <div class="tw-msg tw-msg-ai tw-batch-event tw-batch-event-${type}">
     <div class="tw-msg-role">배치 이벤트${time ? ` · ${escapeHtml(time)}` : ''}</div>
-    <div class="tw-msg-content">${escapeHtml(log.message)}</div>
+    <div class="tw-msg-content">${escapeHtml(message)}</div>
 </div>`;
         }).join('');
         timelineEl.scrollTop = timelineEl.scrollHeight;
@@ -6524,9 +6616,9 @@
         if (run.validations && Object.keys(run.validations).length) {
             jsonBlocks.push(`\n\n=== Validation object ===\n${JSON.stringify(run.validations, null, 2)}`);
         }
-        if (run.phase12?.raw) jsonBlocks.push(`\n\n=== Phase 1+2 raw ===\n${run.phase12.raw}`);
-        if (run.phase3?.raw) jsonBlocks.push(`\n\n=== Phase 3 raw ===\n${run.phase3.raw}`);
-        if (run.phase45?.raw) jsonBlocks.push(`\n\n=== Phase 4+5 raw ===\n${run.phase45.raw}`);
+        if (run.phase12?.raw) jsonBlocks.push(`\n\n=== ${phaseKeyDisplayLabel('phase12')} raw ===\n${run.phase12.raw}`);
+        if (run.phase3?.raw) jsonBlocks.push(`\n\n=== ${phaseKeyDisplayLabel('phase3')} raw ===\n${run.phase3.raw}`);
+        if (run.phase45?.raw) jsonBlocks.push(`\n\n=== ${phaseKeyDisplayLabel('phase45')} raw ===\n${run.phase45.raw}`);
         // v0.7.42: verbose prompt log — 시간순으로 LLM에 전달한 prompt 본문(또는 redact 안내)을 dump.
         const promptLog = Array.isArray(run.promptLog) ? run.promptLog : [];
         if (promptLog.length) {
@@ -6534,7 +6626,7 @@
             jsonBlocks.push(`\n\n=== Prompt log (${promptLog.length}건, 본문 합 ${totalBytes}자) ===`);
             for (const e of promptLog) {
                 const t = e.at ? new Date(e.at).toLocaleTimeString('ko-KR', { hour12: false }) : '';
-                const head = `--- Phase ${e.phase} · ${t} · model=${e.model || '-'} · attemptId=${e.attemptId || '-'} · len=${e.promptLength ?? (e.prompt || '').length}`
+                const head = `--- ${phaseDisplayLabel(e.phase)} · ${t} · model=${e.model || '-'} · attemptId=${e.attemptId || '-'} · len=${e.promptLength ?? (e.prompt || '').length}`
                     + (Array.isArray(e.activeCategoryIds) && e.activeCategoryIds.length ? ` · cats=[${e.activeCategoryIds.join(',')}]` : '')
                     + (e.promptRedacted ? ' · [redacted]' : '')
                     + ' ---';
@@ -7027,11 +7119,11 @@
                 <div class="tw-final-edit-section-body${sourceText ? '' : ' tw-empty'}">${sourceText ? escapeHtml(sourceText) : '(없음)'}</div>
             </div>
             <div class="tw-final-edit-section">
-                <span class="tw-final-edit-section-label">Phase 3 결과</span>
+                <span class="tw-final-edit-section-label">Phase 2 결과</span>
                 <div class="tw-final-edit-section-body${phase3Text ? '' : ' tw-empty'}">${phase3Text ? escapeHtml(phase3Text) : '(없음)'}</div>
             </div>
             <div class="tw-final-edit-section">
-                <span class="tw-final-edit-section-label">Phase 4+5 수정</span>
+                <span class="tw-final-edit-section-label">Phase 3 수정</span>
                 <div class="tw-final-edit-section-body${phase45Text ? '' : ' tw-empty'}">${phase45Text ? escapeHtml(phase45Text) : '(수정 없음 / Phase4+5 미실행)'}</div>
             </div>
         </div>
@@ -7417,13 +7509,13 @@
 
         if (!run?.phase3?.parsed) {
             summaryEl.classList.remove('tw-review-summary-chips');
-            summaryEl.textContent = '아직 Phase 3 결과가 없습니다.';
+            summaryEl.textContent = '아직 Phase 2 결과가 없습니다.';
             tableEl.innerHTML = '';
             return;
         }
         if (!run.phase3.validation?.ok) {
             summaryEl.classList.remove('tw-review-summary-chips');
-            summaryEl.textContent = 'Phase 3 검증이 실패해 결과 검토를 표시하지 않습니다. JSON/로그 탭에서 세부 오류를 확인하세요.';
+            summaryEl.textContent = 'Phase 2 검증이 실패해 결과 검토를 표시하지 않습니다. JSON/로그 탭에서 세부 오류를 확인하세요.';
             tableEl.innerHTML = '';
             return;
         }
@@ -7556,12 +7648,12 @@
         const shownCount = filtered.length;
         // v0.7.3: 요약을 챕으로 시각화 (색상별 등급: ok/edit/warn/info/fail/muted)
         const chips = [];
-        chips.push(`<span class="tw-summary-chip tw-summary-chip-info" title="Phase 3 번역 총 개수"><span class="tw-summary-chip-label">번역</span> <b>${translations.length}</b></span>`);
+        chips.push(`<span class="tw-summary-chip tw-summary-chip-info" title="Phase 2 번역 총 개수"><span class="tw-summary-chip-label">번역</span> <b>${translations.length}</b></span>`);
         if (usePhase45) {
             const phase45Cls = changedCount > 0 ? 'tw-summary-chip-edit' : 'tw-summary-chip-ok';
-            chips.push(`<span class="tw-summary-chip ${phase45Cls}" title="Phase 4+5 검수에서 수정된 개수"><span class="tw-summary-chip-label">Phase 4+5</span> <b>수정 ${changedCount}</b></span>`);
+            chips.push(`<span class="tw-summary-chip ${phase45Cls}" title="Phase 3 검수에서 수정된 개수"><span class="tw-summary-chip-label">Phase 3</span> <b>수정 ${changedCount}</b></span>`);
         } else {
-            chips.push(`<span class="tw-summary-chip tw-summary-chip-muted" title="Phase 4+5 미적용 또는 검증 실패"><span class="tw-summary-chip-label">Phase 4+5</span> <b>—</b></span>`);
+            chips.push(`<span class="tw-summary-chip tw-summary-chip-muted" title="Phase 3 미적용 또는 검증 실패"><span class="tw-summary-chip-label">Phase 3</span> <b>—</b></span>`);
         }
         if (appliedCount) {
             const appliedCls = driftedCount > 0 ? 'tw-summary-chip-warn' : 'tw-summary-chip-ok';
@@ -7600,14 +7692,14 @@
             const finalText = getBatchFinalText(id);
             const isEffectiveKeep = d.isEffectiveKeep;
             const revisionText = revision && !isEffectiveKeep ? String(revision.t || '') : '';
-            // flag chip (action 셀에서 분리, Phase 4+5 셀로 이동)
+            // flag chip (action 셀에서 분리, Phase 3 셀로 이동)
             let flagChipClass = 'tw-review-flag-chip';
             let flagChipText;
             if (revision) {
                 if (isEffectiveKeep) { flagChipClass += ' tw-review-flag-keep'; flagChipText = '유지'; }
                 else { flagChipClass += ' tw-review-flag-edit'; flagChipText = `수정: ${(revision.r || []).join(', ') || 'reason 없음'}`; }
             } else {
-                flagChipText = 'Phase3';
+                flagChipText = 'Phase 2';
             }
             // override 적용 여부
             const hasOverride = d.hasOverride;
@@ -7627,9 +7719,9 @@
                 const icon = d.appliedState === 'drifted' ? '🤖→✏️' : d.appliedState === 'unknown' ? '🤖❓' : '🤖';
                 appliedBadge = ` <span class="tw-review-applied-badge" title="${escapeHtml(tip)}">${icon}</span>`;
             }
-            // revisionText가 있으면 phase3 ↔ revision diff로 렌더
+            // revisionText가 있으면 Phase 2 ↔ revision diff로 렌더
             const revisionHtml = revisionText
-                ? `<div class="tw-review-text" title="phase3 대비 변경: 초록=추가, 빨강=삭제">${renderDiffHtml(diffWords(item.t || '', revisionText))}</div>`
+                ? `<div class="tw-review-text" title="Phase 2 대비 변경: 초록=추가, 빨강=삭제">${renderDiffHtml(diffWords(item.t || '', revisionText))}</div>`
                 : '';
             // warn-only chip들 (final 셀에 부착)
             const warnChips = [];
@@ -7655,8 +7747,8 @@
     <div class="tw-review-cell" data-label="ID">#${escapeHtml(id)}${chatBadge}${appliedBadge}</div>
     <div class="tw-review-cell" data-label="그룹">${escapeHtml(item.gid || '')}</div>
     <div class="tw-review-cell tw-review-source tw-review-text" data-label="원문">${escapeHtml(seg?.origin_string || '')}</div>
-    <div class="tw-review-cell tw-review-text" data-label="Phase 3">${escapeHtml(item.t || '')}</div>
-    <div class="tw-review-cell" data-label="Phase 4+5">${revisionHtml}<span class="${flagChipClass}">${escapeHtml(flagChipText)}</span></div>
+    <div class="tw-review-cell tw-review-text" data-label="Phase 2">${escapeHtml(item.t || '')}</div>
+    <div class="tw-review-cell" data-label="Phase 3">${revisionHtml}<span class="${flagChipClass}">${escapeHtml(flagChipText)}</span></div>
     <div class="tw-review-cell" data-label="최종 후보"><div class="tw-review-final-wrap" data-final-id="${escapeHtml(id)}"><div class="tw-review-final-view tw-review-text">${escapeHtml(finalText)}</div>${overrideChip}${warnChipsHtml}</div></div>
     <div class="tw-review-cell tw-review-actions" data-label="동작"><button class="tw-btn tw-btn-primary tw-btn-apply-final" data-id="${escapeHtml(id)}" title="현재 textarea에 입력">입력</button><button class="tw-btn tw-btn-ghost tw-btn-edit-final" data-id="${escapeHtml(id)}" title="최종 후보를 직접 수정">✏️</button><button class="tw-btn tw-btn-ghost tw-btn-copy-final" data-id="${escapeHtml(id)}" title="최종 후보 복사">📋</button><button class="tw-btn tw-btn-ghost tw-btn-chat-refine" data-id="${escapeHtml(id)}" title="chat 탭에서 다듬기">💬</button>${hasOverride ? `<button class="tw-btn tw-btn-ghost tw-btn-revert-final" data-id="${escapeHtml(id)}" title="직접 수정 되돌리기">↺</button>` : ''}</div>
 </div>`;
@@ -7664,7 +7756,7 @@
 
         const headHtml = `
 <div class="tw-review-row tw-review-head">
-    <div><input class="tw-review-select-all" type="checkbox" title="전체 선택"></div><div>ID</div><div>그룹</div><div>원문</div><div>Phase 3</div><div>Phase 4+5</div><div>최종 후보</div><div>동작</div>
+    <div><input class="tw-review-select-all" type="checkbox" title="전체 선택"></div><div>ID</div><div>그룹</div><div>원문</div><div>Phase 2</div><div>Phase 3</div><div>최종 후보</div><div>동작</div>
 </div>`;
 
         // 첫 청크는 동기 렌더 (50행 또는 전체) — 이전 토큰의 비동기 청크를 무효화
@@ -7876,6 +7968,7 @@
     async function onRunBatchPhase(phaseTag) {
         return withBatchLock(`phase ${phaseTag}`, async () => {
         const run = ensureBatchRun();
+        const phaseLabel = phaseDisplayLabel(phaseTag);
         // v0.7.20 (#A1): 진입 시 한 번 더 방어. UI 비활성화가 어긋났더라도
         //   동시 실행을 막아 storageStringId race를 차단.
         if (run && isBatchBusy(run.status)) {
@@ -7887,11 +7980,11 @@
             return;
         }
         if (phaseTag === '3' && !run.phase12?.validation?.ok) {
-            toast('Phase 1+2 검증 통과 후 실행할 수 있습니다.', 'error');
+            toast('Phase 1 검증 통과 후 실행할 수 있습니다.', 'error');
             return;
         }
         if (phaseTag === '4+5' && !run.phase3?.validation?.ok) {
-            toast('Phase 3 검증 통과 후 실행할 수 있습니다.', 'error');
+            toast('Phase 2 검증 통과 후 실행할 수 있습니다.', 'error');
             return;
         }
 
@@ -7905,8 +7998,8 @@
         try {
             const cellSnapshot = await fetchSavedResultSnapshot(run.storageStringId);
             if (!cellSnapshot.fetchOk) {
-                appendBatchLog(`Phase ${phaseTag} 실행 중단 — storage cell 조회 실패 (segment id 불일치 가능성). 페이지 새로고침 후 다시 시도하세요.`, 'error');
-                toast(`storage cell 조회 실패로 ${phaseTag} 실행 중단`, 'error', 5000);
+                appendBatchLog(`${phaseLabel} 실행 중단 — storage cell 조회 실패 (segment id 불일치 가능성). 페이지 새로고침 후 다시 시도하세요.`, 'error');
+                toast(`storage cell 조회 실패로 ${phaseLabel} 실행 중단`, 'error', 5000);
                 return;
             }
             const looksWorkflowJson = (() => {
@@ -7919,19 +8012,19 @@
             if (cellSnapshot.raw && !looksWorkflowJson) {
                 const ok = await twConfirm({
                     title: 'storageStringId 기존 번역 덼어쓰기',
-                    message: `#${run.storageStringId} 칸에 워크플로우 JSON이 아닌 기존 번역(${cellSnapshot.raw.length}자)이 있습니다.\nPhase ${phaseTag} 실행 결과가 이 칸을 덼어씁니다.\n\n계속할까요?`,
+                    message: `#${run.storageStringId} 칸에 워크플로우 JSON이 아닌 기존 번역(${cellSnapshot.raw.length}자)이 있습니다.\n${phaseLabel} 실행 결과가 이 칸을 덼어씁니다.\n\n계속할까요?`,
                     danger: true,
                 });
                 if (!ok) {
-                    appendBatchLog(`Phase ${phaseTag} 실행 취소됨 — storage cell 덼어쓰기 거부`, 'info');
+                    appendBatchLog(`${phaseLabel} 실행 취소됨 — storage cell 덼어쓰기 거부`, 'info');
                     return;
                 }
-                appendBatchLog(`Phase ${phaseTag}: storage cell 덼어쓰기 수락 (기존 내용 ${cellSnapshot.raw.length}자)`, 'warn');
+                appendBatchLog(`${phaseLabel}: storage cell 덼어쓰기 수락 (기존 내용 ${cellSnapshot.raw.length}자)`, 'warn');
             }
         } catch (e) {
             // v0.7.33 (#D7-P1-3): snapshot 조회 자체 실패도 fail-closed.
-            appendBatchLog(`Phase ${phaseTag} 실행 중단 — storage cell snapshot 조회 실패: ${e.message}`, 'error');
-            toast(`storage cell 조회 실패로 ${phaseTag} 실행 중단: ${e.message}`, 'error', 5000);
+            appendBatchLog(`${phaseLabel} 실행 중단 — storage cell snapshot 조회 실패: ${e.message}`, 'error');
+            toast(`storage cell 조회 실패로 ${phaseLabel} 실행 중단: ${e.message}`, 'error', 5000);
             return;
         }
 
@@ -7940,16 +8033,16 @@
             const overrideCount = countReviewOverridesForRun(run.runId);
             if (overrideCount > 0) {
                 const ok = await twConfirm({
-                    title: `Phase ${phaseTag} 재실행 — 직접 수정 보존`,
+                    title: `${phaseLabel} 재실행 — 직접 수정 보존`,
                     message: `이 run에 직접 수정한 최종 후보가 ${overrideCount}개 있습니다.\n` +
-                        `Phase ${phaseTag}을(를) 다시 실행하면 새 결과가 표시되지만 직접 수정값은 유지되어 우선 적용됩니다.\n\n` +
+                        `${phaseLabel}을(를) 다시 실행하면 새 결과가 표시되지만 직접 수정값은 유지되어 우선 적용됩니다.\n\n` +
                         `계속하시겠습니까? (취소하면 실행이 중단됩니다)`,
                 });
                 if (!ok) {
-                    appendBatchLog(`Phase ${phaseTag} 재실행 취소됨 (직접 수정 ${overrideCount}개 유지)`, 'info');
+                    appendBatchLog(`${phaseLabel} 재실행 취소됨 (직접 수정 ${overrideCount}개 유지)`, 'info');
                     return;
                 }
-                appendBatchLog(`Phase ${phaseTag} 재실행 — 직접 수정 ${overrideCount}개는 유지됨`, 'warn');
+                appendBatchLog(`${phaseLabel} 재실행 — 직접 수정 ${overrideCount}개는 유지됨`, 'warn');
             }
         }
 
@@ -7966,7 +8059,7 @@
             //   응답 JSON의 attempt_id가 echo되지 않거나 다르면 stale로 처리.
             const attemptId = makeAttemptId();
             const prompt = buildPromptForPhase(run, phaseTag, attemptId);
-            appendBatchLog(`Phase ${phaseTag} 실행 시작, prompt length=${prompt.length}, attemptId=${attemptId}`);
+            appendBatchLog(`${phaseLabel} 실행 시작, prompt length=${prompt.length}, attemptId=${attemptId}`);
             // v0.7.42: verbose prompt 로깅 ON일 때만 LLM에 전달한 prompt 본문을 run.promptLog 에 누적.
             //   용량 cap과 phase당 건수 cap은 _gcPromptLog 가 처리.
             try {
@@ -7990,7 +8083,7 @@
             // v0.7.33 (#D7-P1-3): snapshot 조회 실패는 fail-closed.
             const beforeSnapshot = await fetchSavedResultSnapshot(run.storageStringId);
             if (!beforeSnapshot.fetchOk) {
-                throw makeWorkflowError(`Phase ${phaseTag} 실행 직전 storage cell snapshot 조회 실패 — segment id 불일치 가능성. 페이지 새로고침 후 재시도하세요.`, 'SNAPSHOT_FAIL');
+                throw makeWorkflowError(`${phaseLabel} 실행 직전 storage cell snapshot 조회 실패 — segment id 불일치 가능성. 페이지 새로고침 후 재시도하세요.`, 'SNAPSHOT_FAIL');
             }
             const previousRaw = beforeSnapshot.raw;
             const taskId = await callPrefixPromptTran(run.projectId, run.storageStringId, prompt, run.model);
@@ -8001,7 +8094,7 @@
                 interval: BATCH_POLL_INTERVAL_MS,
                 onProgress: (n, status, progress) => {
                     const tail = progress ? ` (${formatTaskProgress(progress)})` : '';
-                    appendBatchLog(`Phase ${phaseTag} 폴링 ${n}차: ${status}${tail}`);
+                    appendBatchLog(`${phaseLabel} 폴링 ${n}차: ${status}${tail}`);
                 },
             });
 
@@ -8009,12 +8102,12 @@
             const validation = validateParsedPhase(run, phaseTag, parsed);
             storePhaseResult(run, phaseTag, raw, parsed, validation);
             appendBatchLog(
-                `Phase ${phaseTag} 검증: ${formatPhaseValidation(validation)}`,
+                `${phaseLabel} 검증: ${formatPhaseValidation(validation)}`,
                 validation.ok ? 'success' : 'warn'
             );
             persistBatchRun(run);
             renderBatchRun();
-            if (validation.ok) toast(`Phase ${phaseTag} 완료`, 'success');
+            if (validation.ok) toast(`${phaseLabel} 완료`, 'success');
         } catch (error) {
             const statusByCode = {
                 STALE_RESULT: 'stale',
@@ -8023,7 +8116,7 @@
             };
             run.status = statusByCode[error.workflowCode] || 'failed';
             run.lastError = error.message;
-            appendBatchLog(`Phase ${phaseTag} 실패: ${error.message}`, 'error');
+            appendBatchLog(`${phaseLabel} 실패: ${error.message}`, 'error');
             persistBatchRun(run);
             renderBatchRun();
             toast(error.message, 'error', 5000);
@@ -8253,16 +8346,16 @@
                     lines.push(`<div><b>그룹:</b> ${escapeHtml(workState.batch.groupId)}</div>`);
                 }
                 if (workState.batch.phase3Text) {
-                    lines.push(`<div><b>Phase 3:</b> ${escapeHtml(workState.batch.phase3Text)}</div>`);
+                    lines.push(`<div><b>Phase 2:</b> ${escapeHtml(workState.batch.phase3Text)}</div>`);
                 }
                 if (workState.batch.hasRevision) {
                     if (workState.batch.changed && workState.batch.revisionText) {
                         const reasons = workState.batch.reasons.length
                             ? ` <span class="tw-muted">(${escapeHtml(workState.batch.reasons.join(', '))})</span>`
                             : '';
-                        lines.push(`<div><b>Phase 4+5:</b> ${escapeHtml(workState.batch.revisionText)}${reasons}</div>`);
+                        lines.push(`<div><b>Phase 3:</b> ${escapeHtml(workState.batch.revisionText)}${reasons}</div>`);
                     } else {
-                        lines.push(`<div><b>Phase 4+5:</b> <span class="tw-muted">유지 (Phase 3 그대로)</span></div>`);
+                        lines.push(`<div><b>Phase 3:</b> <span class="tw-muted">유지 (Phase 2 그대로)</span></div>`);
                     }
                 }
                 sections.push(`
@@ -8715,7 +8808,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         <div class="tw-phase-prompts-divider"></div>
         <div class="tw-stat-title">🏷️ 카테고리 가이드라인 (22 슬롯)</div>
         <div class="tw-category-toolbar">
-            <label class="tw-category-master-toggle" title="끄면 Phase 3/4+5 프롬프트에 카테고리 가이드라인 블록이 주입되지 않습니다.">
+            <label class="tw-category-master-toggle" title="끄면 Phase 2/3 프롬프트에 카테고리 가이드라인 블록이 주입되지 않습니다.">
                 <input type="checkbox" class="tw-category-enable-toggle" checked>
                 <span class="tw-category-enable-text">⚡ 카테고리 가이드라인 주입 활성</span>
             </label>
@@ -8730,15 +8823,15 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         <!-- v0.7.47: Phase별 토큰/글자수 라이브 미터 (현재 활성 카테고리 + 슬롯 본문 + Frame 합산 추정치) -->
         <div class="tw-category-token-meter">
             <span class="tw-token-meter-label">📊 다음 호출 추정치 (자):</span>
-            <span class="tw-token-meter-cell" data-phase="1+2">P1+2 <b class="tw-token-meter-val">–</b></span>
-            <span class="tw-token-meter-cell" data-phase="3">P3 <b class="tw-token-meter-val">–</b></span>
-            <span class="tw-token-meter-cell" data-phase="4+5">P4+5 <b class="tw-token-meter-val">–</b></span>
+            <span class="tw-token-meter-cell" data-phase="1+2">P1 <b class="tw-token-meter-val">–</b></span>
+            <span class="tw-token-meter-cell" data-phase="3">P2 <b class="tw-token-meter-val">–</b></span>
+            <span class="tw-token-meter-cell" data-phase="4+5">P3 <b class="tw-token-meter-val">–</b></span>
         </div>
         <div class="tw-stat-hint tw-category-disabled-banner" style="display:none;">
-            ⚠ 카테고리 가이드라인 주입이 <b>꺼져 있습니다</b>. Phase 3/4+5 프롬프트에 본문이 추가되지 않습니다.
+            ⚠ 카테고리 가이드라인 주입이 <b>꺼져 있습니다</b>. Phase 2/3 프롬프트에 본문이 추가되지 않습니다.
         </div>
         <div class="tw-stat-hint" style="margin-bottom:4px;">
-            💡 Phase 1+2 분석에서 활성으로 분류된 카테고리는 <b>컬러 테두리</b>로 표시됩니다. 카드를 클릭하면 본문 편집 패널이 열립니다.<br>
+            💡 Phase 1 분석에서 활성으로 분류된 카테고리는 <b>컬러 테두리</b>로 표시됩니다. 카드를 클릭하면 본문 편집 패널이 열립니다.<br>
             카테고리 0(공통)은 항상 활성으로 취급됩니다.
         </div>
         <div class="tw-category-list"></div>
@@ -8921,6 +9014,8 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             $$('.tw-phase-prompt-content', listEl).forEach(ta => {
                 let saveTimer = null;
                 const commit = () => {
+                    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+                    unregisterSettingsCommit(commit);
                     const slot = ta.dataset.slot;
                     if (!BATCH_PHASE_SLOT_KEYS.includes(slot)) return;
                     setBatchPhasePrompt(slot, ta.value);
@@ -8938,10 +9033,13 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 };
                 ta.addEventListener('input', () => {
                     if (saveTimer) clearTimeout(saveTimer);
-                    saveTimer = setTimeout(commit, 400);
+                    registerSettingsCommit(commit);
+                    saveTimer = setTimeout(() => {
+                        saveTimer = null;
+                        commit();
+                    }, 400);
                 });
                 ta.addEventListener('blur', () => {
-                    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
                     commit();
                 });
             });
@@ -9090,6 +9188,8 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 if (ta) {
                     let saveTimer = null;
                     const commit = () => {
+                        if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+                        unregisterSettingsCommit(commit);
                         const id = Number(ta.dataset.id);
                         if (!CATEGORY_ID_SET.has(id)) return;
                         const cur = loadCategoryGuidelines();
@@ -9112,10 +9212,13 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                     };
                     ta.addEventListener('input', () => {
                         if (saveTimer) clearTimeout(saveTimer);
-                        saveTimer = setTimeout(commit, 400);
+                        registerSettingsCommit(commit);
+                        saveTimer = setTimeout(() => {
+                            saveTimer = null;
+                            commit();
+                        }, 400);
                     });
                     ta.addEventListener('blur', () => {
-                        if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
                         commit();
                     });
                 }
@@ -9139,7 +9242,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                         if (typeof logActivity === 'function') {
                             logActivity('config', `카테고리 가이드라인 주입 ${enableToggle.checked ? '활성' : '비활성'}`);
                         }
-                        toast(enableToggle.checked ? '카테고리 가이드라인 주입을 활성화했습니다.' : '카테고리 가이드라인 주입을 비활성화했습니다. (Phase 3/4+5에 주입되지 않음)', 'info');
+                        toast(enableToggle.checked ? '카테고리 가이드라인 주입을 활성화했습니다.' : '카테고리 가이드라인 주입을 비활성화했습니다. (Phase 2/3에 주입되지 않음)', 'info');
                         refreshCategoryGuidelines();
                     });
                 }
@@ -10169,10 +10272,15 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
     // ========================================================================
     // §21 단축키 등록 (Alt+Z) + 디버그 export
     // ========================================================================
+    function notifyModalOpenFailure(label, err) {
+        const msg = `${label}: ${err && err.message || err}`;
+        toast(msg, 'error');
+        try { logActivity('error', msg); } catch (_) {}
+    }
     document.addEventListener('keydown', (e) => {
-        // Alt+Z (Mac에선 Option+Z, key가 'Ω'일 수 있음)
+        // Alt+Z (Mac에선 Option+Z). e.code 기준으로 키보드 레이아웃 영향을 줄인다.
         const isAltZ = e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
-                       (e.key === 'z' || e.key === 'Z' || e.key === 'Ω' || e.code === 'KeyZ');
+                       e.code === 'KeyZ';
         if (!isAltZ) return;
 
         const tgt = e.target;
@@ -10206,12 +10314,12 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 dverbose('모달 열기 시도');
                 showModal().catch(err => {
                     console.error('[TMS-WF] showModal 실패:', err);
-                    alert('TMS Workflow 모달 오픈 실패: ' + err.message);
+                    notifyModalOpenFailure('TMS Workflow 모달 오픈 실패', err);
                 });
             }
         } catch (err) {
             console.error('[TMS-WF] 에러:', err);
-            alert('TMS Workflow 에러: ' + err.message);
+            notifyModalOpenFailure('TMS Workflow 에러', err);
         }
     }, true);
 

@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.7.48 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.7.49 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -17,7 +17,6 @@
 |---|---|---|---|---|
 | §9 | 2540–2600 | 유지보수 | `BATCH_PHASE_FRAME` + `BATCH_PHASE_PROMPT_DEFAULTS`가 코드 하드코드. V3.1 spec 변경 시 재배포 필요 | JSON 외부 설정으로 분리 (서버 또는 LS 폴백). 마이그 step 동반 |
 | §15 | 3550–3570 | 모놀리스 | `onRunBatchPhase`가 ~200줄 단일 함수 (수집+검증+API+poll+parse+에러). 단위 테스트 어렵다 | phase별 sub-함수로 분해 (`collectSegments`, `runPhase12`, `runPhase3`, `runPhase45`, `parseResult`) |
-| §20 | 8750–8820 | 가시성 | 프롬프트 리스트/에디터 HTML이 서브에이전트 뷰에서 잘림 — 실제 구현 전체 검증 필요 | 전체 HTML 구조 문서화 + 컴포넌트 테스트 |
 
 ---
 
@@ -34,7 +33,6 @@
 | §8 | 2115 | 복원 | IDB 사용 불가가 reject promise로 영구 캐시. 폴백/재시도 없음 | LS-only 폴백 또는 사용자 경고; 주기적 health check |
 | §9 | 2490–2510 | 마이그 | 카테고리 ID 검증: 미래 ID(예: 99) silently drop. 버전 패스 없음 | snapshot에 `CATEGORY_ID_SET` 버전 저장, load 시 검증, 업그레이드 절차 문서화 |
 | §15 | 3560–3590 | race | API 호출 후 phase 상태 재확인. 네트워크 지연 시 stale 결과 가능 | explicit 재시도 루프; timeout/retry 한도 문서화 |
-| §21 | 10147 | 키 감지 | Alt+Z `key==='z'/'Z'/'Ω'` — 일부 레이아웃 미지원 가능 | `e.code === 'KeyZ'` (layout-agnostic)로 전환 |
 
 ---
 
@@ -61,7 +59,6 @@
 |---|---|---|---|
 | §6 L1412 | 타입 | `data-key` 정규식이 string 반환 — caller가 `normalizeId` 호출 전제 | internal 화 또는 type assert |
 | §6 L1433 | 안전 | `findTranslationTextarea` fallback이 nested editor에서 오선택 가능 | DOM tree depth 우선 또는 data 속성 |
-| §7 L1502 | 로깅 | 손상 SESSIONS silently `{}` — 토스트/log 없음 | logActivity warn 추가 |
 | §7 L1526 | 설정 | `SESSION_TTL_DAYS` 하드코드 | settings 튜닝 노출 |
 | §7 L1521–1540 | edge | 시스템 시계 역행 시 TTL 음수 | age<0 가드 |
 | §7 L1567 | 에러 | `getWorkspaceStats` 부분 실패가 silently null | per-call try-catch + error flag |
@@ -73,12 +70,6 @@
 | L2165 | 취약성 | 수동 transaction handler — error path 누락 위험 | Promise wrap + timeout |
 | L2183 | 정렬 | `getLatestBackupSnapshot`가 `savedAt` 문자열 정렬 | ISO assert + timestamp fallback |
 | L2214 | 아카이브 | `_stripRunForBackup`가 segments/promptLog 강제 제외 | `includeRaw` 옵션 (default false) |
-
-### §9 (시스템 프롬프트)
-| 라인 | 분류 | 내용 | 권장 |
-|---|---|---|---|
-| L2460–2462 | 침묵 | `loadPrompts` 손상 시 silent 복구 | logActivity warn |
-| L2547 | 강제 변환 | `loadCategoryGuidelinesEnabled`가 `!!enabled` — 비-boolean LS 값 truthy 위험 | explicit boolean check |
 
 ### §10/10b/10c (활성 세그먼트)
 | 라인 | 분류 | 내용 | 권장 |
@@ -136,12 +127,23 @@
 |---|---|---|---|
 | §20 L8900–8950 | 동기화 | 카테고리 enable 토글이 LS 손상 시 재동기 없음 | save 후 LS 값과 checkbox 일치 확인 |
 | §20 L8995–9005 | race | single-expand 카드 빠른 클릭 race | debounce 또는 expand lock |
-| §20 L9100–9150 | UX | 카테고리 텍스트에리어 400ms debounce — 사용자 이탈 시 손실 | "unsaved *" 인디케이터 + tab close flush |
 | §20 L9200–9250 | 성능 | 워크스페이스 stats 매 탭 전환마다 재계산 | 캐시 + 변경 시만 무효화 |
 | §20 L9300+ | 신뢰 | "사전 백업 자동" 문구 — 실제 코드 미확인 | reset 전 명시적 backup flush + 토스트 확인 |
 | §21 L10165–10175 | 문서 | "정책 C" 언급, 정책 A/B 미가시 | 모든 정책 문서화 |
-| §21 L10185 | UX | `showModal` 실패 시 `alert()` | toast / corner 노티 |
 | §21 L10212–10220 | 캐싱 | `tms_workflow_debug_surface` 다중 try-catch 반복 조회 | top-level 캐시 |
+
+---
+
+## 해결됨
+
+| 기준 | 분류 | 해결 내용 |
+|---|---|---|
+| §20 L8750–8820 | 가시성 | 시스템 프롬프트/카테고리/워크스페이스 설정 패널의 깨진 HTML 구조를 정리하고 탭별 렌더를 회귀 테스트로 고정 |
+| §21 L10147 | 키 감지 | Alt+Z 감지를 `e.code === 'KeyZ'` 기준으로 전환해 키보드 레이아웃 의존도를 낮춤 |
+| §21 L10185 | UX | `showModal` 실패 시 `alert()` 대신 기존 toast + Activity 로그로 보고하도록 변경 |
+| §9 L2547 | 저장소 타입 | `loadCategoryGuidelinesEnabled`가 boolean만 신뢰하고 비-boolean 값은 기본값 + 경고로 처리 |
+| §7 L1502 / §9 L2460–2462 | 로깅 | `loadSessions`, `loadPrompts` 타입 폴백 시 `warnStorageFallback`으로 Activity/콘솔 경고를 남김 |
+| §20 L9100–9150 | UX | Phase 프롬프트/카테고리 textarea 입력 대기분을 `blur`와 `pagehide`에서 즉시 flush |
 
 ---
 
