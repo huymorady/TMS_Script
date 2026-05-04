@@ -59,9 +59,8 @@
         }
 
         sections.push(`=== 현재 요청 ===\n${userMessage}`);
-        // v0.3.3: 워크플로우 모드에서는 기본 OUTPUT_RULE 생략
-        // (v3.1 프롬프트 등 JSON 출력을 요구하는 시스템 프롬프트에서 사용)
-        // v0.8.19: 호출부가 명시 플래그를 넘길 수 있게 하되, 기존 substring 감지는 호환용으로 유지.
+        // 워크플로우 모드에서는 JSON 출력을 요구하는 시스템 프롬프트와 충돌하지 않도록 기본 OUTPUT_RULE을 생략한다.
+        // 호출부의 명시 workflow-mode flag를 우선하고, 기존 substring 감지는 하위 호환 fallback으로 유지한다.
         const isWorkflowMode = options.isWorkflowMode === true || (systemPrompt && (
             systemPrompt.includes('[WORKFLOW_MODE]') ||
             systemPrompt.includes('CURRENT_PHASE')

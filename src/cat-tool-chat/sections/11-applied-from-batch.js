@@ -145,7 +145,7 @@
             saveAppliedFromBatch(map);
         }
     }
-    // v0.7.36 (#D10-P2): runId가 사라지면(GC/삭제) 해당 run으로 적용된 applied 기록도
+    // runId가 사라지면(GC/삭제) 해당 run으로 적용된 applied 기록도
     //   같이 정리한다. 남겨두면 staleness 검사가 사라진 run을 참조하려다 false alarm.
     function clearAppliedFromBatchByRunId(runId) {
         if (!runId) return 0;
@@ -160,7 +160,7 @@
         if (removed > 0) saveAppliedFromBatch(map);
         return removed;
     }
-    // v0.7.37 (#D11-P3): restore/import overwrite 후 orphan applied 기록 정리.
+    // restore/import overwrite 후 orphan applied 기록 정리.
     //   skipGc:true 경로(restoreFromBackupSlot, importSessionsJson, maybeRestoreFromBackup)는
     //   saveBatchRuns 내부 GC가 돌지 않아 이전 runId를 참조하던 applied-from-batch 항목이
     //   orphan으로 남는다. 새 runs 키 집합만 살리고 나머지는 정리한다.

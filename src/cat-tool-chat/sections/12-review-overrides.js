@@ -89,12 +89,11 @@
         return result;
     }
     function loadReviewOverrides() {
-        // v0.7.23 (#C2-P1-28): 객체 구조 가드.
-        // v0.8.18: 레거시 string entry를 v2 object entry로 one-time writeback.
+        // 객체 구조 가드와 레거시 string entry 승격을 통해 저장 형식을 안전하게 맞춘다.
         return migrateReviewOverridesStorage().map;
     }
     function saveReviewOverrides(map) {
-        // v0.7.21 (#B2): 저장 성공/실패를 호출부에 전파.
+        // 저장 성공/실패를 호출부에 전파해 UI가 실패를 성공처럼 처리하지 않게 한다.
         return lsSet(LS_KEYS.REVIEW_OVERRIDES, normalizeReviewOverridesMap(map).map);
     }
     function getReviewOverride(runId, stringId) {
@@ -227,8 +226,7 @@
 
     // 두 run 사이의 phase3/phase45 final 텍스트 diff 행 빌드.
     // override는 의도적으로 무시 — "LLM 결과 자체"의 drift만 보기 위함.
-    // v0.7.0 B5: options.includeOverrides=true 면 override를 final에 덮어 비교한다
-    //           (사용자가 실제 적용한 결과 기준 drift 확인용)
+    // includeOverrides=true는 override를 final에 덮어 실제 적용 결과 기준 drift를 비교하는 계약이다.
     function buildRunCompareRows(currentRun, priorRun, options = {}) {
         if (!currentRun || !priorRun) return [];
         const includeOverrides = !!options.includeOverrides;

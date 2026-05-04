@@ -2807,7 +2807,7 @@
     // ========================================================================
     function loadPrompts() {
         const prompts = lsGet(LS_KEYS.SYSTEM_PROMPTS, null);
-        // v0.7.23 (#C2-P1-28): 대상 타입은 배열. 객체/손상된 값이면 기본값으로.
+        // 저장된 prompt 목록은 배열만 유효하다. 객체/손상된 값이면 기본값으로 폴백한다.
         if (!Array.isArray(prompts) || prompts.length === 0) {
             if (prompts != null) {
                 warnStorageFallback(LS_KEYS.SYSTEM_PROMPTS, 'prompt 목록이 비어 있거나 배열이 아님', {
@@ -2821,11 +2821,11 @@
         return prompts;
     }
     function savePrompts(prompts) {
-        // v0.7.21 (#B2): 저장 성공/실패를 호출부에 전파.
+        // 저장 결과를 그대로 반환해 호출부가 실패를 감지하게 한다.
         return lsSet(LS_KEYS.SYSTEM_PROMPTS, prompts);
     }
 
-    // v0.7.38 (#D12): 카테고리별 세부 가이드라인 LS 저장소.
+    // 카테고리별 세부 가이드라인 LS 저장소.
     //   구조: { [id:number]: { name:string, content:string } }
     //   id가 CATEGORY_ID_SET에 없으면 무시. content가 비어있으면 주입 단계에서 skip.
     function loadCategoryGuidelines() {
@@ -2851,7 +2851,7 @@
         const v = map[id];
         return (v && typeof v.content === 'string') ? v.content : '';
     }
-    // v0.7.40: 카테고리 가이드라인 전역 주입 스위치. 저장되지 않았으면 true로 간주.
+    // 카테고리 가이드라인 전역 주입 스위치. 저장되지 않았으면 true로 간주한다.
     function loadCategoryGuidelinesEnabled() {
         const v = lsGet(LS_KEYS.CATEGORY_GUIDELINES_ENABLED, true);
         if (typeof v === 'boolean') return v;
@@ -2864,7 +2864,7 @@
     function saveCategoryGuidelinesEnabled(enabled) {
         return lsSet(LS_KEYS.CATEGORY_GUIDELINES_ENABLED, enabled === true);
     }
-    // v0.7.42: verbose prompt 로깅 토글 (테스트/디버깅 전용). default false.
+    // verbose prompt 로깅 토글 (테스트/디버깅 전용). default false.
     //   ON 시 phase 실행마다 LLM에게 보낸 prompt 본문 + 메타를 run.promptLog 에 push.
     function loadVerbosePromptLogEnabled() {
         return !!lsGet(LS_KEYS.VERBOSE_PROMPT_LOG_ENABLED, false);
@@ -2872,7 +2872,7 @@
     function saveVerbosePromptLogEnabled(enabled) {
         return lsSet(LS_KEYS.VERBOSE_PROMPT_LOG_ENABLED, !!enabled);
     }
-    // v0.7.43: Phase별 프롬프트 슬롯. 내부 키 set은 phase12/phase3/phase45로 고정.
+    // Phase별 프롬프트 슬롯. 내부 키 set은 phase12/phase3/phase45로 고정.
     //   - 각 슬롯이 비어있거나 미설정이면 BATCH_PHASE_PROMPT_CONFIG의 default seed로 폴백.
     const BATCH_PHASE_SLOT_KEYS = ['phase12', 'phase3', 'phase45'];
     const BATCH_PHASE_SLOT_LABELS = {
@@ -2880,7 +2880,7 @@
         phase3: 'Phase 2 — 번역',
         phase45: 'Phase 3 — 검수',
     };
-    // v0.8.19: 모든 Phase 슬롯 위에 자동 prepend되는 frame의 안전 fallback.
+    // 모든 Phase 슬롯 위에 자동 prepend되는 frame의 안전 fallback.
     //   실제 런타임 값은 LS_KEYS.BATCH_PHASE_PROMPT_CONFIG에서 정규화해 읽는다.
     //   역할 1줄 + 하드 출력 규칙(5 safety guarantees). 슬롯 본문에서 중복 작성 금지.
     const BATCH_PHASE_FRAME_FALLBACK = [
@@ -2894,7 +2894,7 @@
         '4. 입력에서 지정한 attempt_id를 응답 JSON 최상위에 "attempt_id" 필드로 그대로 복사한다.',
         '5. 본문 외 reason, summary, notes, warnings, next_step 등 자유 서술 필드 금지. (스키마에 정의된 것만 허용)',
     ].join('\n');
-    // v0.8.19: 디폴트 시드 fallback — 사용자가 슬롯을 비워두고 config도 없으면 이 본문이 사용된다.
+    // 디폴트 시드 fallback: 사용자가 슬롯을 비워두고 config도 없으면 이 본문이 사용된다.
     //   Frame과 builder의 extraBlocks(스키마/Allowed IDs/직전 raw)와 결합되어 최종 프롬프트가 된다.
     //   기존 monolith(~9.4k chars)와 달리 phase별로만 필요한 지시만 담는다.
     const BATCH_PHASE_PROMPT_DEFAULT_FALLBACKS = Object.freeze({
@@ -3102,10 +3102,10 @@
             droppedIds: cleanDropped,
         };
     }
-    // v0.7.38 (#D12): Phase 1+2 compact 결과의 cats 배열을 정규화.
+    // Phase 1+2 compact 결과의 cats 배열을 정규화.
     //   숫자 또는 {id:number}만 받고 카탈로그에 있는 것만 유지 + 중복 제거 + 0번은 항상 포함.
     //   0번 슬롯이 비어있어도 활성 표시는 한다 (사용자가 채워두면 자동 주입).
-    //   v0.8.19: 알 수 없는 미래 ID는 droppedIds 메타로 남겨 silent drop을 피한다.
+    //   알 수 없는 미래 ID는 droppedIds 메타로 남겨 silent drop을 피한다.
     function normalizeActiveCategoryIdsWithMeta(rawIds) {
         const out = new Set([0]); // 0번은 항상 활성
         const dropped = [];
@@ -3125,10 +3125,10 @@
     function normalizeActiveCategoryIds(rawIds) {
         return normalizeActiveCategoryIdsWithMeta(rawIds).ids;
     }
-    // v0.7.38 (#D12): Phase 3/4+5 프롬프트에 끼울 카테고리 가이드라인 블록 빌드.
+    // Phase 3/4+5 프롬프트에 끼울 카테고리 가이드라인 블록 빌드.
     //   activeIds 중 content가 채워진 것만 포함. 모두 비어있으면 빈 문자열.
-    //   v0.7.40: 전역 스위치가 false면 조기 반환.
-    //   v0.7.46: opts.checklistOnly=true면 각 카테고리 본문에서 "### ✅ ... 체크리스트" 섹션만 추출 (Phase 4+5 검수용).
+    //   전역 주입 스위치가 false면 조기 반환.
+    //   opts.checklistOnly=true면 각 카테고리 본문에서 "### ✅ ... 체크리스트" 섹션만 추출한다 (Phase 4+5 검수용).
     function buildActiveCategoryGuidelinesBlock(activeIds, opts) {
         if (!loadCategoryGuidelinesEnabled()) return '';
         const checklistOnly = !!(opts && opts.checklistOnly);
@@ -3161,7 +3161,7 @@
         ].join('\n\n');
     }
 
-    // v0.7.46: 카테고리 본문에서 "### ✅ ... 체크리스트" 섹션만 추출.
+    // 카테고리 본문에서 "### ✅ ... 체크리스트" 섹션만 추출.
     //   모든 카테고리 가이드라인이 동일한 구조를 따르므로 (### ✅ ... ~ 다음 ### 또는 "---" 또는 EOF) 안전하게 추출 가능.
     //   섹션을 찾지 못하면 원본 그대로 반환 (안전 폴백).
     function extractCategoryChecklist(content) {
@@ -3181,7 +3181,7 @@
         return lines.slice(startIdx, endIdx).join('\n').trim();
     }
 
-    // ----- 활성 프롬프트 ID (v0.7.48: 채팅 단일 ID로 일원화) -----
+    // ----- 활성 프롬프트 ID (채팅 단일 ID로 유지) -----
     // workflow(Phase 실행) 경로는 더 이상 이 프롬프트를 읽지 않는다 (Phase 슬롯 + Frame 사용).
     // 활성 프롬프트는 채팅 탭에서만 쓰인다.
     function getActivePromptId() {
@@ -3523,7 +3523,7 @@
             saveAppliedFromBatch(map);
         }
     }
-    // v0.7.36 (#D10-P2): runId가 사라지면(GC/삭제) 해당 run으로 적용된 applied 기록도
+    // runId가 사라지면(GC/삭제) 해당 run으로 적용된 applied 기록도
     //   같이 정리한다. 남겨두면 staleness 검사가 사라진 run을 참조하려다 false alarm.
     function clearAppliedFromBatchByRunId(runId) {
         if (!runId) return 0;
@@ -3538,7 +3538,7 @@
         if (removed > 0) saveAppliedFromBatch(map);
         return removed;
     }
-    // v0.7.37 (#D11-P3): restore/import overwrite 후 orphan applied 기록 정리.
+    // restore/import overwrite 후 orphan applied 기록 정리.
     //   skipGc:true 경로(restoreFromBackupSlot, importSessionsJson, maybeRestoreFromBackup)는
     //   saveBatchRuns 내부 GC가 돌지 않아 이전 runId를 참조하던 applied-from-batch 항목이
     //   orphan으로 남는다. 새 runs 키 집합만 살리고 나머지는 정리한다.
@@ -3671,12 +3671,11 @@
         return result;
     }
     function loadReviewOverrides() {
-        // v0.7.23 (#C2-P1-28): 객체 구조 가드.
-        // v0.8.18: 레거시 string entry를 v2 object entry로 one-time writeback.
+        // 객체 구조 가드와 레거시 string entry 승격을 통해 저장 형식을 안전하게 맞춘다.
         return migrateReviewOverridesStorage().map;
     }
     function saveReviewOverrides(map) {
-        // v0.7.21 (#B2): 저장 성공/실패를 호출부에 전파.
+        // 저장 성공/실패를 호출부에 전파해 UI가 실패를 성공처럼 처리하지 않게 한다.
         return lsSet(LS_KEYS.REVIEW_OVERRIDES, normalizeReviewOverridesMap(map).map);
     }
     function getReviewOverride(runId, stringId) {
@@ -3809,8 +3808,7 @@
 
     // 두 run 사이의 phase3/phase45 final 텍스트 diff 행 빌드.
     // override는 의도적으로 무시 — "LLM 결과 자체"의 drift만 보기 위함.
-    // v0.7.0 B5: options.includeOverrides=true 면 override를 final에 덮어 비교한다
-    //           (사용자가 실제 적용한 결과 기준 drift 확인용)
+    // includeOverrides=true는 override를 final에 덮어 실제 적용 결과 기준 drift를 비교하는 계약이다.
     function buildRunCompareRows(currentRun, priorRun, options = {}) {
         if (!currentRun || !priorRun) return [];
         const includeOverrides = !!options.includeOverrides;
@@ -4104,9 +4102,8 @@
         }
 
         sections.push(`=== 현재 요청 ===\n${userMessage}`);
-        // v0.3.3: 워크플로우 모드에서는 기본 OUTPUT_RULE 생략
-        // (v3.1 프롬프트 등 JSON 출력을 요구하는 시스템 프롬프트에서 사용)
-        // v0.8.19: 호출부가 명시 플래그를 넘길 수 있게 하되, 기존 substring 감지는 호환용으로 유지.
+        // 워크플로우 모드에서는 JSON 출력을 요구하는 시스템 프롬프트와 충돌하지 않도록 기본 OUTPUT_RULE을 생략한다.
+        // 호출부의 명시 workflow-mode flag를 우선하고, 기존 substring 감지는 하위 호환 fallback으로 유지한다.
         const isWorkflowMode = options.isWorkflowMode === true || (systemPrompt && (
             systemPrompt.includes('[WORKFLOW_MODE]') ||
             systemPrompt.includes('CURRENT_PHASE')
@@ -4123,7 +4120,7 @@
     // ========================================================================
     function loadBatchRuns() {
         const v = lsGet(LS_KEYS.BATCH_RUNS, {});
-        // v0.7.23 (#C2-P1-28): 객체 구조 가드.
+        // 저장소 값이 객체 맵이 아닐 때 빈 run 맵으로 안전하게 복구.
         return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
     }
 
@@ -4137,11 +4134,11 @@
 
     function saveBatchRuns(runs, opts = {}) {
         // GC: 최근 updatedAt 기준 BATCH_RUNS_LIMIT개만 보관. activeRunId는 무조건 포함.
-        // v0.7.18 (#3): restore/import 경로에서는 opts.skipGc=true로 전체 보존.
+        // restore/import 경로에서는 opts.skipGc=true로 전체 run 집합을 보존.
         //   그래야 백업에 run이 20개 있어도 복원 시 최근 10개로 조용히 잘리지 않음.
-        // v0.7.32 (#D6-P2-11): GC로 삭제되는 run 관련 dangling 데이터도 같이 정리.
+        // GC로 삭제되는 run 관련 dangling 데이터도 같이 정리.
         //   이전에는 GC는 runs[id]만 넘고 review override와 SESSIONS importedFromRunId가 남아
-        //   review tab에서 곳 없는 run을 가리키는 레코드가 쓰레기로 남았다.
+        //   review tab에서 존재하지 않는 run을 가리키는 dangling 레코드가 남았다.
         const options = normalizeSaveBatchRunsOptions(opts);
         const limit = getStorageTuningValue('batchRunsLimit');
         const ids = Object.keys(runs || {});
@@ -4167,7 +4164,7 @@
             for (const id of deletedIds) {
                 try { clearOverridesForRun(id); } catch (e) { dwarn(`GC override cleanup 실패 ${id}`, e); }
                 try { nullifyDanglingImportedFromRunId(id); } catch (e) { dwarn(`GC importedFromRunId nullify 실패 ${id}`, e); }
-                // v0.7.36 (#D10-P2): GC된 run으로 적용된 applied 기록도 같이 정리.
+                // GC된 run으로 적용된 applied 기록도 같이 정리.
                 try { clearAppliedFromBatchByRunId(id); } catch (e) { dwarn(`GC appliedFromBatch cleanup 실패 ${id}`, e); }
             }
             try { logActivity('cleanup', `batchRuns GC: ${deletedIds.length}개 run 제거 및 dangling 참조 정리`); } catch (_) {}
@@ -4184,7 +4181,7 @@
     }
 
     function makeBatchRunId(params) {
-        // v0.7.16 (#3): 충돌 방지 — 1초 안에 같은 파일에서 두 번 수집해도 고유 ID.
+        // 충돌 방지: 1초 안에 같은 파일에서 두 번 수집해도 고유 ID.
         //   yyyyMMddHHmmssMMM-pPID-fFID-lLID-RAND4
         // 과거 형식 (yyyyMMddHHmmss-fileFID) 도 LS에 그대로 호환 — 새로 생성되는 것만 신형식.
         const now = new Date();
@@ -4200,7 +4197,7 @@
         return `${stamp}${ms}-p${pid}-f${fid}-l${lid}-${rand}`;
     }
 
-    // v0.7.33 (#D7-P1-2): attempt_id echo용 식별자 생성.
+    // attempt_id echo용 식별자 생성.
     //   onRunBatchPhase 매 실행마다 새로 발급하고 prompt에 주입한다. LLM이 응답 JSON
     //   최상위에 attempt_id를 그대로 echo하지 않으면 storage cell의 결과는 stale로 간주.
     //   이전 실행의 결과가 storage에 그대로 남아있는 경우(LLM 미수신/타임아웃)에도
@@ -4215,7 +4212,7 @@
         if (!run) return false;
         const params = getUrlParams();
         // page 키는 비교하지 않는다. 페이지 이동 후 돌아와도 활성 런을 잃지
-        // 않게 하기 위함. (project/file/language가 같으면 재시잡이다.)
+        // 않게 하기 위함. (project/file/language가 같으면 재시작으로 본다.)
         return String(run.projectId) === String(params.projectId || '') &&
             String(run.fileId) === String(params.fileId || '') &&
             String(run.languageId) === String(params.languageId || '');
@@ -4233,27 +4230,27 @@
         run.updatedAt = new Date().toISOString();
         const runs = loadBatchRuns();
         runs[run.runId] = run;
-        // v0.7.18 (#4): 저장 실패를 삼키지 않고 toast 경고 + activity log로 올린다.
+        // 저장 실패를 삼키지 않고 toast 경고 + activity log로 올린다.
         const ok = saveBatchRuns(runs);
         if (!ok) {
             try { logActivity('error', `batch run 저장 실패 (LS quota?) — ${run.runId}`, { runId: run.runId, status: run.status }); } catch (_) {}
             try { toast('⚠ batch run 저장 실패 — LS 용량 증가로 인한 가능성. 워크스페이스 탭에서 오래된 run 정리를 시도하세요.', 'error'); } catch (_) {}
             return;
         }
-        // v0.7.34 (#D8-P1-6): active run hijack 방지.
+        // active run hijack 방지.
         //   다른 탭/사용자가 별도 run을 active로 둔 상태에서 background 완료가
         //   발생해도 active를 흔들지 않는다. active가 비었거나 자기 자신이면 reaffirm.
         const _activeNow = getActiveBatchRunId();
         if (!_activeNow || _activeNow === run.runId) {
             setActiveBatchRunId(run.runId);
         }
-        // v0.7.7 (#12): phase45 완료 전이(신규/재시도)에만 backup trigger
+        // phase45 완료 전이(신규/재시도)에만 backup trigger.
         if (run.status === 'phase45_ready' && prevStatus !== 'phase45_ready') {
             try { triggerBackupAsync('run-complete'); } catch (e) { dwarn('run-complete backup 실패', e); }
         }
     }
 
-    // appendBatchLog 같은 핫패스얩. 다음 중요 이벤트(persistBatchRun 직호출)
+    // appendBatchLog 같은 핫패스다. 다음 중요 이벤트(persistBatchRun 직호출)
     // 또는 BATCH_LOG_PERSIST_DEBOUNCE_MS 경과 시 플러시된다.
     let _batchPersistTimer = null;
     let _batchPersistPending = null;
@@ -4279,7 +4276,7 @@
             const runs = loadBatchRuns();
             delete runs[runId];
             saveBatchRuns(runs);
-            // v0.7.32 (#D6-P2-11): 수동 초기화도 dangling override / session 참조 정리.
+            // 수동 초기화도 dangling override / session 참조 정리.
             try { clearOverridesForRun(runId); } catch (e) { dwarn(`clearActiveBatchRun override cleanup 실패 ${runId}`, e); }
             try { nullifyDanglingImportedFromRunId(runId); } catch (e) { dwarn(`clearActiveBatchRun importedFromRunId nullify 실패 ${runId}`, e); }
         }
@@ -4354,7 +4351,7 @@
             logs: [],
             lastExpectedPhase: null,
             lastError: null,
-            // v0.7.38 (#D12): Phase 1+2 분석으로 채워질 활성 카테고리 ID 배열.
+            // Phase 1+2 분석으로 채워질 활성 카테고리 ID 배열.
             //   새 run 생성 시 빈 배열로 시작 → Phase 1+2 성공 직후 storePhaseResult가 채움.
             //   카탈로그 0번(공통 가이드)은 normalizeActiveCategoryIds가 항상 포함시킨다.
             activeCategoryIds: [],
@@ -4464,7 +4461,7 @@
 
     async function fetchSavedResultSnapshot(storageStringId) {
         const seg = await fetchSegmentDetail(storageStringId);
-        // v0.7.33 (#D7-P1-3): seg=null(요청 stringId와 응답 mismatch / fetch 실패)을
+        // seg=null(요청 stringId와 응답 mismatch / fetch 실패)을
         //   raw='' empty cell과 구분하기 위해 fetchOk 플래그 동봉. 호출부에서
         //   "비어있어서 OK" 판정과 "조회 자체 실패" 판정을 분리한다.
         return {
@@ -4475,10 +4472,9 @@
     }
 
     function getWorkflowBasePrompt(phaseTag) {
-        // v0.7.43: Phase별 사용자 슬롯이 있으면 그 본문을 사용.
-        // v0.7.44: 슬롯 본문(또는 디폴트 시드) 위에 Phase frame을 항상 prepend.
-        // v0.7.46: legacy chat active prompt 폴백 로직 제거.
-        // v0.8.19: frame/default seed는 BATCH_PHASE_PROMPT_CONFIG를 통해 읽는다.
+        // Phase별 사용자 슬롯이 있으면 그 본문을 사용.
+        // 슬롯 본문(또는 디폴트 시드) 위에 Phase frame을 항상 prepend.
+        // frame/default seed는 BATCH_PHASE_PROMPT_CONFIG를 통해 읽는다.
         const slot = phaseTagToSlot(phaseTag);
         if (!slot) {
             throw new Error(`getWorkflowBasePrompt: 알 수 없는 phaseTag "${phaseTag}". '1+2'/'3'/'4+5' 중 하나여야 합니다.`);
@@ -4523,17 +4519,17 @@
 
     function buildBatchPhasePrompt(phaseTag, run, extraBlocks, finalInstruction, attemptId) {
         const tbSummaryBlock = formatBatchTbSummary(run.tbSummary || buildBatchTbSummary(run.segments));
-        // v0.7.33 (#D7-P1-2): attempt_id echo 강제.
-        // v0.7.44: Frame 규칙 #4가 attempt_id echo 의무를 이미 명시하므로 이 블록은 1줄 알림으로 축약.
+        // attempt_id echo 강제.
+        // Frame 규칙 #4가 attempt_id echo 의무를 이미 명시하므로 이 블록은 1줄 알림으로 축약.
         //   builder는 [ATTEMPT_ID: x] 마커와 짧은 reminder만 남긴다.
         const attemptBlock = attemptId ? [
             '',
             `# attempt_id 강제: 응답 JSON 최상위에 "attempt_id":"${attemptId}"를 그대로 복사 (Frame 규칙 #4).`,
         ] : [];
-        // v0.7.38 (#D12): Phase 3/4+5에 한해 활성 카테고리 가이드라인을 주입.
+        // Phase 3/4+5에 한해 활성 카테고리 가이드라인을 주입.
         //   Phase 1+2는 카테고리 자체를 결정하는 단계라 주입하지 않는다.
         //   activeCategoryIds가 비어있거나 모든 슬롯이 비면 빈 문자열 → 블록 생략.
-        //   v0.7.46: Phase 4+5(검수)에서는 추소의 체크리스트만 추출해 토큰 절감 (Phase 3 번역은 전체 본문 유지).
+        //   Phase 4+5(검수)에서는 최소한의 체크리스트만 추출해 토큰 절감 (Phase 3 번역은 전체 본문 유지).
         const categoryBlocks = (phaseTag === '3' || phaseTag === '4+5')
             ? (function () {
                 const checklistOnly = (phaseTag === '4+5');
@@ -4709,12 +4705,13 @@
         let lastRaw = '';
         let lastParsed = null;
         let lastInspection = null;
-        // v0.7.33 (#D7-P1-2): attempt_id mismatch 추적용. loop를 빠져나간 뒤
+        // attempt_id mismatch 추적용. loop를 빠져나간 뒤
         //   "phase는 맞지만 attempt_id가 다른" 케이스를 STALE로 분류한다.
         let lastAttemptMismatch = null;
 
         for (let attempt = 1; attempt <= maxAttempts; attempt++) {
             const snapshot = await fetchSavedResultSnapshot(run.storageStringId);
+            // fetchOk 실패는 빈 셀로 간주하지 않고 fail-closed로 중단한다.
             if (!snapshot.fetchOk) {
                 appendBatchLog(`${logLabel} ${attempt}차: storage cell snapshot 조회 실패 — 대기`, 'warn');
                 if (attempt < maxAttempts) {
@@ -4727,9 +4724,8 @@
             lastRaw = raw;
             let parsed = null;
             try {
-                // v0.7.20 (#A2): expectedPhase를 넘겨 다중 JSON 후보 중 phase 일치 후보 우선 선택.
-                //   v0.7.19 #1에서 parseWorkflowJson에 expectedPhase 우선 분기를 만들어놨는데
-                //   여기서 인자를 안 넘겨 기능이 사실상 무력화돼 있었다.
+                // expectedPhase를 넘겨 다중 JSON 후보 중 phase 일치 후보 우선 선택.
+                //   호출부가 expectedPhase를 넘겨야 phase 우선 분기가 실제로 동작한다.
                 parsed = parseWorkflowJson(raw, expectedPhase);
                 lastParsed = parsed;
                 lastInspection = { ok: true, parsed };
@@ -4746,7 +4742,7 @@
             }
 
             if (parsed?.phase === expectedPhase && changed) {
-                // v0.7.33 (#D7-P1-2): attempt_id echo 검증.
+                // attempt_id echo 검증.
                 //   응답에 attempt_id가 누락되었거나 expected와 다르면 다음 회차까지 대기.
                 //   loop 종료까지도 일치 못 하면 아래에서 STALE_RESULT로 분류.
                 if (expectedAttemptId) {
@@ -4764,7 +4760,7 @@
             await sleep(intervalMs);
         }
 
-        // v0.7.33 (#D7-P1-2): phase는 맞지만 attempt_id가 끝까지 mismatch면 stale로 명시.
+        // phase는 맞지만 attempt_id가 끝까지 mismatch면 stale로 명시.
         if (expectedAttemptId && lastParsed?.phase === expectedPhase && lastAttemptMismatch !== null) {
             throw makeWorkflowError(`${expectedPhase} 응답의 attempt_id가 일치하지 않습니다 (expected=${expectedAttemptId}, got=${lastAttemptMismatch || '없음'}). 이전 실행 결과가 그대로 남아 있을 가능성이 큽니다.`, 'STALE_RESULT');
         }

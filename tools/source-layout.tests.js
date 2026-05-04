@@ -513,7 +513,7 @@ test("comment rationale map is documented and linked", () => {
     assert.ok(map.includes(snippet), `comment rationale map should include ${snippet}`);
   });
 
-  for (let section = 1; section <= 8; section += 1) {
+  for (let section = 1; section <= 15; section += 1) {
     assert.ok(map.includes(`§${section}`), `comment rationale map should cover §${section}`);
   }
 });
@@ -538,6 +538,7 @@ test("userscript comments avoid known Korean typo regressions", () => {
     "원소실",
     "괄아서",
     "워래된",
+    "추소의",
   ].forEach((badPhrase) => {
     assert.ok(!haystack.includes(badPhrase), `unexpected Korean typo remains: ${badPhrase}`);
   });
@@ -559,7 +560,32 @@ test("core source comments keep wave-1 version history in docs", () => {
     const source = fs.readFileSync(file, "utf8");
     const offenders = source
       .split(/\r?\n/)
-      .filter((line) => /^\s*\/\//.test(line) && /v0\.[78]\./.test(line));
+      .filter((line) => /^\s*\/\//.test(line) && /v0\.\d+\.\d+/.test(line));
+
+    assert.deepEqual(
+      offenders,
+      [],
+      `${path.relative(repoRoot, file)} should not keep old patch-version inline comments`,
+    );
+  }
+});
+
+test("prompt and batch source comments keep wave-2 version history in docs", () => {
+  const wave2Files = [
+    promptsPath,
+    activeSegmentPath,
+    appliedFromBatchPath,
+    reviewOverridesPath,
+    batchToChatPath,
+    contextPath,
+    batchStatePath,
+  ];
+
+  for (const file of wave2Files) {
+    const source = fs.readFileSync(file, "utf8");
+    const offenders = source
+      .split(/\r?\n/)
+      .filter((line) => /^\s*\/\//.test(line) && /v0\.\d+\.\d+/.test(line));
 
     assert.deepEqual(
       offenders,

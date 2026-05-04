@@ -4,7 +4,7 @@
     // ========================================================================
     function loadPrompts() {
         const prompts = lsGet(LS_KEYS.SYSTEM_PROMPTS, null);
-        // v0.7.23 (#C2-P1-28): 대상 타입은 배열. 객체/손상된 값이면 기본값으로.
+        // 저장된 prompt 목록은 배열만 유효하다. 객체/손상된 값이면 기본값으로 폴백한다.
         if (!Array.isArray(prompts) || prompts.length === 0) {
             if (prompts != null) {
                 warnStorageFallback(LS_KEYS.SYSTEM_PROMPTS, 'prompt 목록이 비어 있거나 배열이 아님', {
@@ -18,11 +18,11 @@
         return prompts;
     }
     function savePrompts(prompts) {
-        // v0.7.21 (#B2): 저장 성공/실패를 호출부에 전파.
+        // 저장 결과를 그대로 반환해 호출부가 실패를 감지하게 한다.
         return lsSet(LS_KEYS.SYSTEM_PROMPTS, prompts);
     }
 
-    // v0.7.38 (#D12): 카테고리별 세부 가이드라인 LS 저장소.
+    // 카테고리별 세부 가이드라인 LS 저장소.
     //   구조: { [id:number]: { name:string, content:string } }
     //   id가 CATEGORY_ID_SET에 없으면 무시. content가 비어있으면 주입 단계에서 skip.
     function loadCategoryGuidelines() {
@@ -48,7 +48,7 @@
         const v = map[id];
         return (v && typeof v.content === 'string') ? v.content : '';
     }
-    // v0.7.40: 카테고리 가이드라인 전역 주입 스위치. 저장되지 않았으면 true로 간주.
+    // 카테고리 가이드라인 전역 주입 스위치. 저장되지 않았으면 true로 간주한다.
     function loadCategoryGuidelinesEnabled() {
         const v = lsGet(LS_KEYS.CATEGORY_GUIDELINES_ENABLED, true);
         if (typeof v === 'boolean') return v;
@@ -61,7 +61,7 @@
     function saveCategoryGuidelinesEnabled(enabled) {
         return lsSet(LS_KEYS.CATEGORY_GUIDELINES_ENABLED, enabled === true);
     }
-    // v0.7.42: verbose prompt 로깅 토글 (테스트/디버깅 전용). default false.
+    // verbose prompt 로깅 토글 (테스트/디버깅 전용). default false.
     //   ON 시 phase 실행마다 LLM에게 보낸 prompt 본문 + 메타를 run.promptLog 에 push.
     function loadVerbosePromptLogEnabled() {
         return !!lsGet(LS_KEYS.VERBOSE_PROMPT_LOG_ENABLED, false);
@@ -69,7 +69,7 @@
     function saveVerbosePromptLogEnabled(enabled) {
         return lsSet(LS_KEYS.VERBOSE_PROMPT_LOG_ENABLED, !!enabled);
     }
-    // v0.7.43: Phase별 프롬프트 슬롯. 내부 키 set은 phase12/phase3/phase45로 고정.
+    // Phase별 프롬프트 슬롯. 내부 키 set은 phase12/phase3/phase45로 고정.
     //   - 각 슬롯이 비어있거나 미설정이면 BATCH_PHASE_PROMPT_CONFIG의 default seed로 폴백.
     const BATCH_PHASE_SLOT_KEYS = ['phase12', 'phase3', 'phase45'];
     const BATCH_PHASE_SLOT_LABELS = {
@@ -77,7 +77,7 @@
         phase3: 'Phase 2 — 번역',
         phase45: 'Phase 3 — 검수',
     };
-    // v0.8.19: 모든 Phase 슬롯 위에 자동 prepend되는 frame의 안전 fallback.
+    // 모든 Phase 슬롯 위에 자동 prepend되는 frame의 안전 fallback.
     //   실제 런타임 값은 LS_KEYS.BATCH_PHASE_PROMPT_CONFIG에서 정규화해 읽는다.
     //   역할 1줄 + 하드 출력 규칙(5 safety guarantees). 슬롯 본문에서 중복 작성 금지.
     const BATCH_PHASE_FRAME_FALLBACK = [
@@ -91,7 +91,7 @@
         '4. 입력에서 지정한 attempt_id를 응답 JSON 최상위에 "attempt_id" 필드로 그대로 복사한다.',
         '5. 본문 외 reason, summary, notes, warnings, next_step 등 자유 서술 필드 금지. (스키마에 정의된 것만 허용)',
     ].join('\n');
-    // v0.8.19: 디폴트 시드 fallback — 사용자가 슬롯을 비워두고 config도 없으면 이 본문이 사용된다.
+    // 디폴트 시드 fallback: 사용자가 슬롯을 비워두고 config도 없으면 이 본문이 사용된다.
     //   Frame과 builder의 extraBlocks(스키마/Allowed IDs/직전 raw)와 결합되어 최종 프롬프트가 된다.
     //   기존 monolith(~9.4k chars)와 달리 phase별로만 필요한 지시만 담는다.
     const BATCH_PHASE_PROMPT_DEFAULT_FALLBACKS = Object.freeze({
@@ -299,10 +299,10 @@
             droppedIds: cleanDropped,
         };
     }
-    // v0.7.38 (#D12): Phase 1+2 compact 결과의 cats 배열을 정규화.
+    // Phase 1+2 compact 결과의 cats 배열을 정규화.
     //   숫자 또는 {id:number}만 받고 카탈로그에 있는 것만 유지 + 중복 제거 + 0번은 항상 포함.
     //   0번 슬롯이 비어있어도 활성 표시는 한다 (사용자가 채워두면 자동 주입).
-    //   v0.8.19: 알 수 없는 미래 ID는 droppedIds 메타로 남겨 silent drop을 피한다.
+    //   알 수 없는 미래 ID는 droppedIds 메타로 남겨 silent drop을 피한다.
     function normalizeActiveCategoryIdsWithMeta(rawIds) {
         const out = new Set([0]); // 0번은 항상 활성
         const dropped = [];
@@ -322,10 +322,10 @@
     function normalizeActiveCategoryIds(rawIds) {
         return normalizeActiveCategoryIdsWithMeta(rawIds).ids;
     }
-    // v0.7.38 (#D12): Phase 3/4+5 프롬프트에 끼울 카테고리 가이드라인 블록 빌드.
+    // Phase 3/4+5 프롬프트에 끼울 카테고리 가이드라인 블록 빌드.
     //   activeIds 중 content가 채워진 것만 포함. 모두 비어있으면 빈 문자열.
-    //   v0.7.40: 전역 스위치가 false면 조기 반환.
-    //   v0.7.46: opts.checklistOnly=true면 각 카테고리 본문에서 "### ✅ ... 체크리스트" 섹션만 추출 (Phase 4+5 검수용).
+    //   전역 주입 스위치가 false면 조기 반환.
+    //   opts.checklistOnly=true면 각 카테고리 본문에서 "### ✅ ... 체크리스트" 섹션만 추출한다 (Phase 4+5 검수용).
     function buildActiveCategoryGuidelinesBlock(activeIds, opts) {
         if (!loadCategoryGuidelinesEnabled()) return '';
         const checklistOnly = !!(opts && opts.checklistOnly);
@@ -358,7 +358,7 @@
         ].join('\n\n');
     }
 
-    // v0.7.46: 카테고리 본문에서 "### ✅ ... 체크리스트" 섹션만 추출.
+    // 카테고리 본문에서 "### ✅ ... 체크리스트" 섹션만 추출.
     //   모든 카테고리 가이드라인이 동일한 구조를 따르므로 (### ✅ ... ~ 다음 ### 또는 "---" 또는 EOF) 안전하게 추출 가능.
     //   섹션을 찾지 못하면 원본 그대로 반환 (안전 폴백).
     function extractCategoryChecklist(content) {
@@ -378,7 +378,7 @@
         return lines.slice(startIdx, endIdx).join('\n').trim();
     }
 
-    // ----- 활성 프롬프트 ID (v0.7.48: 채팅 단일 ID로 일원화) -----
+    // ----- 활성 프롬프트 ID (채팅 단일 ID로 유지) -----
     // workflow(Phase 실행) 경로는 더 이상 이 프롬프트를 읽지 않는다 (Phase 슬롯 + Frame 사용).
     // 활성 프롬프트는 채팅 탭에서만 쓰인다.
     function getActivePromptId() {
