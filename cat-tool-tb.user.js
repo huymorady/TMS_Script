@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         CAT Tool - TB 도구
 // @namespace    http://tampermonkey.net/
-// @version      4.6
-// @description  Alt+B → TB 목록/검수/QA 팝업 (14개 QA 체크 항목, 접기/드래그)
+// @version      5.1
+// @description  Alt+B → TB 목록/검수/QA 팝업 (14개 정규식 QA + 🤖 AI 맞춤법 검수, 서버 컨텍스트 가드)
 // @match        *://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-tb.user.js
 // @downloadURL  https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-tb.user.js
@@ -75,6 +75,23 @@
     REPEAT_CHAR: '반복 문자',
     PLACEHOLDER_SPACE: '플레이스홀더 공백',
   };
+
+  // ─── AI 맞춤법 검수 (v5.0) ───
+  const QA_REPORT_MARKER = '<<<QA_REPORT>>>';
+  const POLL_INTERVAL_MS = 5000;
+  const POLL_MAX_ATTEMPTS = 24;            // 약 2분
+  const SESSION_BACKUP_KEY = 'TMS_QA_BACKUP';
+  const MODEL_CACHE_KEY = 'TMS_QA_MODELS';
+  const MODEL_CACHE_TTL_MS = 24 * 60 * 60 * 1000;  // 24시간
+  const DEFAULT_MODEL = 'claude-sonnet-4-6';
+  const VALID_AI_QA_TYPES = ['typo', 'particle', 'tb'];
+  const AI_QA_LABELS = {
+    typo: '🤖 오타',
+    particle: '🤖 조사',
+    tb: '🤖 TB',
+  };
+  // 검사 대상 상한 (안전장치)
+  const MAX_PAIRS_WARNING = 100;
 
   // ═══════════════════════════════════════
   //  공통 유틸리티 함수
@@ -164,6 +181,318 @@
   }
 
   // ═══════════════════════════════════════
+  //  AI 맞춤법 검수 — 유틸 (v5.0)
+  // ═══════════════════════════════════════
+
+  /** CSRF 토큰 추출 */
+  function getCsrfToken() {
+    const m = document.cookie.match(/csrftoken=([^;]+)/);
+    if (!m) throw new Error('csrftoken 쿠키 없음 (로그인 필요)');
+    return m[1];
+  }
+
+  /** URL hash 의 query 파라미터 추출 */
+  function getUrlParams() {
+    const hash = location.hash || '';
+    const queryStart = hash.indexOf('?');
+    const queryStr = queryStart >= 0 ? hash.slice(queryStart + 1) : '';
+    const p = new URLSearchParams(queryStr);
+    return {
+      projectId: p.get('projectId'),
+      languageId: p.get('languageId'),
+      fileId: p.get('fileId'),
+    };
+  }
+
+  /** CSRF 자동 부착 fetch wrapper */
+  async function apiJson(url, options = {}) {
+    const opts = {
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'XMLHttpRequest',
+        'X-CSRFToken': getCsrfToken(),
+        ...(options.headers || {}),
+      },
+      ...options,
+    };
+    const r = await fetch(url, opts);
+    const text = await r.text();
+    let json;
+    try { json = JSON.parse(text); } catch { json = { raw: text }; }
+    if (!r.ok) {
+      console.error(`${LOG_PREFIX} HTTP ${r.status}`, url, json);
+      throw new Error(`API 실패: ${r.status} ${url}`);
+    }
+    return json;
+  }
+
+  /** 모델 목록 조회 (24시간 캐싱) */
+  async function fetchModelList() {
+    try {
+      const cached = sessionStorage.getItem(MODEL_CACHE_KEY);
+      if (cached) {
+        const { models, timestamp } = JSON.parse(cached);
+        if (Date.now() - timestamp < MODEL_CACHE_TTL_MS) {
+          return models;
+        }
+      }
+    } catch (_) {/* 캐시 손상 시 재조회 */}
+
+    const data = await apiJson('/api/translate/model_list/');
+    const models = data.data || [];
+    sessionStorage.setItem(MODEL_CACHE_KEY, JSON.stringify({
+      models,
+      timestamp: Date.now(),
+    }));
+    return models;
+  }
+
+  /** 세그먼트 상세 조회 */
+  async function fetchSegmentDetail(segId) {
+    const { projectId, languageId, fileId } = getUrlParams();
+    const url = `/api/translate/strings/?id=${segId}&project=${projectId}&target_language=${languageId}&file=${fileId}`;
+    const data = await apiJson(url);
+    return data.data?.[0] || null;
+  }
+
+  /** prefix_prompt_tran/ 호출 */
+  async function callPrefixPromptTran({ projectId, languageId, stringId, prompt, model }) {
+    const data = await apiJson(`/api/translate/projects/${projectId}/prefix_prompt_tran/`, {
+      method: 'POST',
+      body: JSON.stringify({
+        language_id_list: [languageId],
+        string_id_list: [stringId],
+        prefix_prompt: prompt,
+        is_associated: false,
+        model,
+      }),
+    });
+    return data.data?.task_id;
+  }
+
+  /** task_results/ 폴링 */
+  async function pollTask(taskId, onProgress) {
+    for (let i = 0; i < POLL_MAX_ATTEMPTS; i++) {
+      await new Promise(r => setTimeout(r, POLL_INTERVAL_MS));
+      const r = await apiJson(`/api/translate/task_results/${taskId}/`);
+      const status = r.data?.status;
+      let counter = {};
+      try { counter = JSON.parse(r.data?.result || '{}'); } catch {}
+      if (onProgress) onProgress({ attempt: i + 1, status, counter });
+      if (status === 'SUCCESS') return r.data;
+      if (status === 'FAILURE') {
+        throw new Error(`작업 실패: ${r.data?.traceback || '알 수 없음'}`);
+      }
+    }
+    throw new Error('폴링 타임아웃 (2분 초과)');
+  }
+
+  /** 백업본을 results_active/ 로 POST 하여 복원 */
+  async function restoreSegment(backup) {
+    await apiJson('/api/translate/results_active/', {
+      method: 'POST',
+      body: JSON.stringify({
+        language: backup.languageId,
+        result: backup.result,
+        translator_type: backup.translator_type,
+        belong_to: backup.segId,
+      }),
+    });
+  }
+
+  /** DOM 마지막 세그먼트의 string_id 추출 (data-key 기반) */
+  function getLastSegmentId() {
+    const items = document.querySelectorAll('.string-item');
+    if (items.length === 0) {
+      throw new Error('세그먼트가 화면에 없습니다.');
+    }
+    const lastEl = items[items.length - 1];
+    const dataKey = lastEl.getAttribute('data-key') || '';
+    const m = dataKey.match(/stringItem(\d+)/);
+    if (!m) {
+      throw new Error(`data-key 패턴 미일치: "${dataKey}"`);
+    }
+    return parseInt(m[1], 10);
+  }
+
+  /** TB 객체를 배열로 변환 (buildQAPrompt 입력 형식) */
+  function tbObjectToList(tbObject) {
+    return Object.entries(tbObject).map(([src, tgt]) => ({ src, tgt }));
+  }
+
+  /** 검수 프롬프트 조립 (qa_core.buildQAPrompt 인라인) */
+  function buildQAPrompt({ pairs, tbList = [] }) {
+    // TB를 단일/슬래시 두 그룹으로 분리 (v5.0.1)
+    const singleTb = tbList.filter(t => !t.tgt.includes('/'));
+    const slashTb = tbList.filter(t => t.tgt.includes('/'));
+
+    let tbBlock;
+    if (tbList.length === 0) {
+      tbBlock = '(TB 없음)';
+    } else {
+      const singleBlock = singleTb.length > 0
+        ? '【단일 정답 TB】\n| 원문 | 번역어 |\n|---|---|\n' +
+          singleTb.map(t => `| ${t.src} | ${t.tgt} |`).join('\n')
+        : '';
+      const slashBlock = slashTb.length > 0
+        ? '\n\n【복수 후보 TB (검토 필요)】\n| 원문 | 후보 |\n|---|---|\n' +
+          slashTb.map(t => `| ${t.src} | ${t.tgt} |`).join('\n')
+        : '';
+      tbBlock = (singleBlock + slashBlock).trim() || '(TB 없음)';
+    }
+
+    const segBlock = pairs.length > 0
+      ? pairs.map((p, i) => `[${i + 1}] 원문: ${p.src}\n    번역문: ${p.tgt}`).join('\n')
+      : '(검사 대상 없음)';
+
+    return `=== 시스템 지침 ===
+당신은 한국어 게임 번역 검수 전문가입니다.
+아래 [검사 대상] 세그먼트들의 한국어 번역문에서 다음 3종의 오류만 찾아주세요.
+
+=== 검수 항목 ===
+
+[1. 오타 (typo)]
+- 한글 자모 오타, 명백한 타이핑 오류
+- 자모가 한 글자만 다른 경우 (공겨력 → 공격력, 안년 → 안녕)
+- 받침 자모 누락/오타 (테스트 중입니디 → 테스트 중입니다)
+
+[2. 조사 오류 (particle)]
+- 받침 유무에 따른 조사 잘못 선택
+- 검사 대상 조사: 을/를, 이/가, 은/는, 으로/로, 와/과, 아/야, 라/이라
+
+받침 판정 규칙:
+- 받침 있음 (종성 존재): 을, 이, 은, 으로, 과, 아, 이라
+- 받침 없음 (모음 종결): 를, 가, 는, 로, 와, 야, 라
+- 따옴표·괄호 안 단어도 동일 규칙 적용 (예: "포효"을 → "포효"를)
+
+특히 자주 놓치는 패턴:
+- 받침無 단어 + 잘못된 "을": 영웅을, 용를, 검를 (모두 오류)
+- 받침有 단어 + 잘못된 "를": 손를, 칼를, 책가 (모두 오류)
+
+[3. TB 미준수 (tb)]
+- 단일 정답 TB: 번역문이 [번역어]와 다르면 지적
+  · 어미 활용은 허용 (예: TB "영웅님" → "영웅님이", "영웅님을" 모두 OK)
+  · TB의 [원문]이 검사 대상 원문에 정확히 포함될 때만 적용 (부분 일치는 무시)
+- 복수 후보 TB: TB의 [원문]이 검사 대상에 등장하면 검토 신호로 **무조건 지적**
+  · 사용자가 후보 중 어느 것을 사용했는지에 관계없이 지적
+  · 사유: "복수 후보 TB - 검토 필요"
+  · suggestion: 모든 후보를 슬래시로 표기 (예: "무작위/랜덤")
+
+=== 검수 제외 항목 (절대 보고 금지) ===
+- 띄어쓰기 (별도 검사기 담당)
+- 외래어 표기법
+- 문체·자연스러움·매끄러움
+- 의미 정확성·번역 적절성
+- 번역체 의심
+- 원문 자체의 검수 (원문은 무시. 절대 번역하지 마세요)
+
+=== 환각 방지 ===
+- 확신이 없으면 보고하지 마세요.
+- 의심스러우면 검출하지 마세요.
+- 위 3종 외의 모든 영역은 보고 금지.
+
+=== 출력 규칙 (절대 준수) ===
+- 출력은 반드시 다음 마커로 시작: ${QA_REPORT_MARKER}
+- 마커 뒤에 JSON만 출력. 다른 텍스트, 마크다운 코드블록, 설명, 주석 모두 금지.
+- 검출 없으면 {"errors":[]} 출력.
+- JSON 스키마:
+  {
+    "errors": [
+      {
+        "seg_id": 정수 (위 [검사 대상] 의 [번호]),
+        "type": "typo" | "particle" | "tb",
+        "original": "번역문에서 오류 부분 발췌",
+        "suggestion": "수정 제안 (복수 후보 TB는 슬래시 표기)",
+        "reason": "정해진 형식에 따른 한 줄 사유 (60자 이내)"
+      }
+    ]
+  }
+
+=== 사유(reason) 작성 형식 (자기모순 방지) ===
+- typo:    "{원본} → {수정}: 자모 오타"
+- particle: "{단어}는 받침 {있음|없음} → {조사}"
+  · 받침 판정은 한글 자모 기준 (모음 종결=없음, 자음 종결=있음)
+- tb (단일): "TB '{TB원문}' → '{TB번역어}'"
+- tb (복수): "복수 후보 TB '{TB원문}' → 검토 필요"
+
+=== 용어집 (TB) ===
+${tbBlock}
+
+=== 검사 대상 ===
+${segBlock}
+
+=== 출력 시작 ===
+
+⚠️ 시스템 안내:
+이 메시지 뒤에 원문 텍스트가 자동으로 추가될 수 있습니다.
+이는 시스템이 자동 부착하는 부산물이며, 검수 대상이 아닙니다.
+- 그 자동 추가 텍스트를 번역하지 마세요.
+- 그 자동 추가 텍스트를 검수 대상으로 인식하지 마세요.
+- 위 [검사 대상] 만이 검수 대상입니다.
+- 즉시 위 출력 규칙에 따라 검수 결과 JSON 만 출력하세요.`;
+  }
+
+  /** LLM 응답 → JSON 파싱 (마커 + 마크다운 제거) */
+  function parseQAReport(llmOutput) {
+    if (typeof llmOutput !== 'string') {
+      throw new Error(`llmOutput이 문자열이 아닙니다: ${typeof llmOutput}`);
+    }
+    const idx = llmOutput.indexOf(QA_REPORT_MARKER);
+    if (idx < 0) {
+      throw new Error(`마커 "${QA_REPORT_MARKER}" 미발견. 응답: ${llmOutput.slice(0, 200)}`);
+    }
+    let jsonStr = llmOutput.slice(idx + QA_REPORT_MARKER.length).trim();
+    jsonStr = jsonStr.replace(/^```(?:json)?\s*/, '').replace(/\s*```\s*$/, '').trim();
+    try {
+      return JSON.parse(jsonStr);
+    } catch (e) {
+      throw new Error(`JSON 파싱 실패: ${e.message} / 본문: ${jsonStr.slice(0, 300)}`);
+    }
+  }
+
+  /** 파싱된 JSON 검증 + 정규화 */
+  function validateQAReport(report, maxSegId) {
+    const result = { errors: [], dropped: [] };
+    if (!report || typeof report !== 'object' || !Array.isArray(report.errors)) {
+      result.dropped.push({ reason: 'errors 배열 없음', raw: report });
+      return result;
+    }
+    for (const item of report.errors) {
+      const issues = [];
+      if (!item || typeof item !== 'object') {
+        result.dropped.push({ reason: '항목이 객체가 아님', raw: item });
+        continue;
+      }
+      const segId = Number(item.seg_id);
+      if (!Number.isInteger(segId) || segId < 1 || (maxSegId && segId > maxSegId)) {
+        issues.push(`seg_id 무효: ${item.seg_id}`);
+      }
+      if (!VALID_AI_QA_TYPES.includes(item.type)) {
+        issues.push(`type 무효: "${item.type}"`);
+      }
+      if (typeof item.original !== 'string' || item.original.length === 0) {
+        issues.push('original 누락');
+      }
+      if (typeof item.suggestion !== 'string') {
+        issues.push('suggestion 누락');
+      }
+      if (issues.length > 0) {
+        result.dropped.push({ reason: issues.join(', '), raw: item });
+      } else {
+        result.errors.push({
+          seg_id: segId,
+          type: item.type,
+          original: item.original,
+          suggestion: item.suggestion,
+          reason: typeof item.reason === 'string' ? item.reason : '',
+        });
+      }
+    }
+    return result;
+  }
+
+  // ═══════════════════════════════════════
   //  팝업 UI
   // ═══════════════════════════════════════
 
@@ -186,7 +515,17 @@
       </div>
       <div id="cat-tb-tab-list" class="cat-tb-tab-content active"></div>
       <div id="cat-tb-tab-validate" class="cat-tb-tab-content"></div>
-      <div id="cat-tb-tab-qa" class="cat-tb-tab-content"></div>
+      <div id="cat-tb-tab-qa" class="cat-tb-tab-content">
+        <div id="cat-tb-ai-controls">
+          <div id="cat-tb-ai-row">
+            <span id="cat-tb-ai-label">🤖 AI 검수</span>
+            <select id="cat-tb-ai-model" title="모델 선택"></select>
+            <button id="cat-tb-ai-run" title="AI 맞춤법 검수 실행">검사 실행</button>
+          </div>
+          <div id="cat-tb-ai-status">대기 중</div>
+        </div>
+        <div id="cat-tb-qa-results"></div>
+      </div>
       <div id="cat-tb-status"></div>
     </div>
   `;
@@ -254,6 +593,59 @@
     #cat-tb-status { padding: 6px 14px 10px; font-size: 11px; color: #aaa; }
     .cat-tb-no-data { padding: 20px; text-align: center; color: #888; }
     .cat-tb-all-good { padding: 20px; text-align: center; color: #5ac8a0; font-size: 14px; }
+
+    /* ─── AI 검수 컨트롤 (v5.0) ─── */
+    #cat-tb-ai-controls {
+      padding: 8px 0 10px; margin-bottom: 8px;
+      border-bottom: 1px solid #444;
+    }
+    #cat-tb-ai-row {
+      display: flex; align-items: center; gap: 8px;
+    }
+    #cat-tb-ai-label {
+      font-size: 12px; font-weight: bold; color: #a855f7;
+    }
+    #cat-tb-ai-model {
+      flex: 1; background: #1f1f23; border: 1px solid #555;
+      color: #e0e0e0; padding: 4px 8px; border-radius: 4px;
+      font-size: 12px; font-family: inherit; cursor: pointer;
+    }
+    #cat-tb-ai-model:focus { outline: none; border-color: #a855f7; }
+    #cat-tb-ai-run {
+      background: #a855f7; color: #fff; border: none;
+      padding: 5px 12px; border-radius: 4px; cursor: pointer;
+      font-size: 12px; font-weight: bold;
+    }
+    #cat-tb-ai-run:hover { background: #9333ea; }
+    #cat-tb-ai-run:disabled {
+      background: #555; color: #999; cursor: not-allowed;
+    }
+    #cat-tb-ai-status {
+      margin-top: 6px; font-size: 11px; color: #aaa;
+      min-height: 14px;
+    }
+    #cat-tb-ai-status.running { color: #d9a94e; }
+    #cat-tb-ai-status.error { color: #e06060; }
+    #cat-tb-ai-status.success { color: #5ac8a0; }
+
+    /* AI 항목은 보라색 좌측 보더로 정규식과 구분 */
+    .cat-tb-issue-row.ai-issue td:first-child {
+      border-left: 3px solid #a855f7;
+    }
+    .cat-tb-ai-type { color: #c084fc; }
+
+    /* 복원 실패 경고 */
+    #cat-tb-ai-recover {
+      margin-top: 8px; padding: 8px; background: #4a1c1c;
+      border: 1px solid #e06060; border-radius: 4px;
+      font-size: 11px; color: #ffcaca;
+    }
+    #cat-tb-ai-recover button {
+      margin-top: 6px; background: #e06060; color: #fff;
+      border: none; padding: 4px 10px; border-radius: 4px;
+      cursor: pointer; font-size: 11px;
+    }
+    #cat-tb-ai-recover button:hover { background: #c44545; }
   `;
   document.head.appendChild(style);
   document.body.appendChild(panel);
@@ -286,6 +678,7 @@
   });
   document.getElementById('cat-tb-refresh').addEventListener('click', runAll);
   document.getElementById('cat-tb-copy').addEventListener('click', copyToClipboard);
+  document.getElementById('cat-tb-ai-run').addEventListener('click', runAICheck);
 
   // 단축키: Alt+B
   document.addEventListener('keydown', function (e) {
@@ -297,6 +690,12 @@
       } else {
         runAll();
         panel.classList.add('visible');
+        // AI 모델 드롭다운 첫 1회 로딩 (백그라운드)
+        setupModelDropdown();
+        // 미완 백업 감지 시 복원 UI 표시
+        if (aiQAState.backupForRestore && !aiQAState.inProgress) {
+          showRecoveryUI(aiQAState.backupForRestore);
+        }
       }
     }
   }, true);
@@ -605,44 +1004,371 @@
     return issues;
   }
 
+  // AI 검수 상태 (메모리 보관)
+  const aiQAState = {
+    issues: [],          // [{ segNum, originEl, textarea, source:'ai', type, original, suggestion, reason }]
+    inProgress: false,
+    backupForRestore: null,  // 복원 실패 시 보관용
+  };
+
   function displayQA() {
-    const issues = runQAChecks();
-    const issueCount = issues.length;
+    const regexIssues = runQAChecks();
+    const aiIssues = aiQAState.issues;
+    const total = regexIssues.length + aiIssues.length;
 
-    document.getElementById('cat-tb-qa-count').textContent = issueCount;
-    const contentEl = document.getElementById('cat-tb-tab-qa');
+    document.getElementById('cat-tb-qa-count').textContent = total;
+    const contentEl = document.getElementById('cat-tb-qa-results');
 
-    if (issueCount === 0) {
+    if (total === 0) {
       contentEl.innerHTML = '<div class="cat-tb-all-good">✅ QA 체크 완료: 문제가 발견되지 않았습니다!</div>';
       console.log(`${LOG_PREFIX} QA 체크 완료: 문제 없음`);
       return;
     }
 
+    // 정규식 + AI 병합 (segNum 오름차순, 동일 segNum 내 정규식 우선)
+    const allIssues = [];
+    for (const r of regexIssues) {
+      allIssues.push({ ...r, source: 'regex' });
+    }
+    for (const a of aiIssues) {
+      allIssues.push({ ...a, source: 'ai' });
+    }
+    allIssues.sort((x, y) => {
+      if (x.segNum !== y.segNum) return x.segNum - y.segNum;
+      if (x.source === y.source) return 0;
+      return x.source === 'regex' ? -1 : 1;
+    });
+
     let html = '<table><tr><th>#</th><th>유형</th><th>상세</th></tr>';
-    for (let i = 0; i < issues.length; i++) {
-      const issue = issues[i];
-      html += `<tr class="cat-tb-issue-row" data-qa-idx="${i}">`;
+    for (let i = 0; i < allIssues.length; i++) {
+      const issue = allIssues[i];
+      const rowCls = issue.source === 'ai' ? 'cat-tb-issue-row ai-issue' : 'cat-tb-issue-row';
+      const typeCls = issue.source === 'ai' ? 'cat-tb-ai-type' : 'cat-tb-warn';
+
+      let detail;
+      if (issue.source === 'ai') {
+        detail = issue.reason
+          ? `${issue.original} → ${issue.suggestion} (${issue.reason})`
+          : `${issue.original} → ${issue.suggestion}`;
+      } else {
+        detail = issue.detail;
+      }
+
+      html += `<tr class="${rowCls}" data-qa-idx="${i}">`;
       html += `<td class="cat-tb-seg-num">${issue.segNum}</td>`;
-      html += `<td class="cat-tb-warn">${escapeHtml(issue.type)}</td>`;
-      html += `<td>${escapeHtml(issue.detail)}</td>`;
+      html += `<td class="${typeCls}">${escapeHtml(issue.type)}</td>`;
+      html += `<td>${escapeHtml(detail)}</td>`;
       html += `</tr>`;
     }
     html += '</table>';
     contentEl.innerHTML = html;
 
-    // 클릭 시 세그먼트 이동 + 문제 위치 하이라이트
+    // 클릭 이벤트
     contentEl.querySelectorAll('.cat-tb-issue-row').forEach(row => {
       row.addEventListener('click', () => {
-        const issue = issues[parseInt(row.dataset.qaIdx)];
-        navigateToSegment(issue.originEl, issue.textarea, issue.selectStart, issue.selectEnd);
+        const issue = allIssues[parseInt(row.dataset.qaIdx)];
+        if (issue.source === 'ai') {
+          // AI 항목: 세그먼트로 이동 + 제안 텍스트 클립보드 복사
+          navigateToSegment(issue.originEl, issue.textarea);
+          if (issue.suggestion) {
+            navigator.clipboard.writeText(issue.suggestion).then(() => {
+              document.getElementById('cat-tb-status').textContent =
+                `✅ "${issue.suggestion}" 클립보드에 복사됨 → Ctrl+V로 붙여넣기`;
+              if (window.catToast) window.catToast(`📋 "${issue.suggestion}" 복사됨`);
+            });
+          }
+        } else {
+          navigateToSegment(issue.originEl, issue.textarea, issue.selectStart, issue.selectEnd);
+        }
         row.classList.add('cat-tb-copied-flash');
         setTimeout(() => row.classList.remove('cat-tb-copied-flash'), 600);
       });
     });
 
-    console.log(`${LOG_PREFIX} QA 체크: ${issueCount}건 발견`);
-    if (window.catToast) window.catToast(`⚠ QA: ${issueCount}건 발견`);
+    console.log(`${LOG_PREFIX} QA 체크: 정규식 ${regexIssues.length}건 + AI ${aiIssues.length}건 = 총 ${total}건`);
+    if (window.catToast && total > 0) window.catToast(`⚠ QA: ${total}건 발견`);
   }
+
+  // ═══════════════════════════════════════
+  //  AI 맞춤법 검수 — 메인 흐름 (v5.0)
+  // ═══════════════════════════════════════
+
+  /** 모델 드롭다운 초기화 (1회) */
+  let modelDropdownReady = false;
+  async function setupModelDropdown() {
+    if (modelDropdownReady) return;
+    const select = document.getElementById('cat-tb-ai-model');
+    select.innerHTML = '<option>로딩 중...</option>';
+    try {
+      const models = await fetchModelList();
+      if (!models || models.length === 0) {
+        select.innerHTML = `<option value="${DEFAULT_MODEL}">${DEFAULT_MODEL}</option>`;
+      } else {
+        select.innerHTML = models.map(m =>
+          `<option value="${escapeHtml(m)}"${m === DEFAULT_MODEL ? ' selected' : ''}>${escapeHtml(m)}</option>`
+        ).join('');
+      }
+      modelDropdownReady = true;
+    } catch (e) {
+      console.warn(`${LOG_PREFIX} 모델 목록 조회 실패, 기본값 사용:`, e);
+      select.innerHTML = `<option value="${DEFAULT_MODEL}">${DEFAULT_MODEL}</option>`;
+      modelDropdownReady = true;
+    }
+  }
+
+  /** AI 상태 업데이트 헬퍼 */
+  function setAIStatus(text, kind = '') {
+    const el = document.getElementById('cat-tb-ai-status');
+    el.textContent = text;
+    el.className = '';
+    if (kind) el.classList.add(kind);
+  }
+
+  /** 페이지 이탈 차단 (검수 진행 중) */
+  function beforeUnloadGuard(e) {
+    e.preventDefault();
+    e.returnValue = 'AI 맞춤법 검수가 진행 중입니다. 지금 떠나면 마지막 세그먼트가 복원되지 않을 수 있습니다.';
+  }
+
+  /** AI 검수 메인 함수 */
+  async function runAICheck() {
+    if (aiQAState.inProgress) {
+      console.warn(`${LOG_PREFIX} 이미 진행 중`);
+      return;
+    }
+
+    const btn = document.getElementById('cat-tb-ai-run');
+    const modelSelect = document.getElementById('cat-tb-ai-model');
+    const model = modelSelect.value || DEFAULT_MODEL;
+
+    // ─── 사전 정보 수집 ───
+    const pairs = getSegmentPairs();
+    if (pairs.length === 0) {
+      setAIStatus('검사할 세그먼트가 없습니다', 'error');
+      return;
+    }
+
+    // 마지막 세그먼트는 dummy로 사용 (서버가 자동 주입하는 원문 = 이 세그먼트의 원문)
+    // 검사 대상에서 제외하여 (1) 토큰 절약 (2) LLM 혼란 최소화
+    // v5.1: getSegmentPairs()는 DOM 순서를 따르므로 마지막 pair = lastSegmentId 와 동일
+    const lastSegIdForDummy = getLastSegmentId();
+    const pairsForCheck = pairs.slice(0, -1);  // 마지막 1개 제외
+
+    // 검사 대상은 번역문이 있는 세그먼트만 (마지막 세그먼트 제외 후)
+    const targetPairs = pairsForCheck
+      .filter(p => p.targetText.trim().length > 0)
+      .map(p => ({
+        segNum: p.segNum,
+        src: p.sourceText,
+        tgt: p.targetText,
+        originEl: p.originEl,
+        textarea: p.textarea,
+      }));
+
+    if (targetPairs.length === 0) {
+      setAIStatus('번역문이 있는 세그먼트가 없습니다 (마지막 세그먼트 제외 시)', 'error');
+      return;
+    }
+
+    // 100개 초과 시 확인
+    if (targetPairs.length > MAX_PAIRS_WARNING) {
+      const ok = confirm(
+        `검사 대상이 ${targetPairs.length}개입니다.\n` +
+        `시간이 오래 걸리고 LLM 응답 안정성이 떨어질 수 있습니다.\n\n` +
+        `진행할까요?`
+      );
+      if (!ok) return;
+    }
+
+    // 마지막 세그먼트 (dummy 용)
+    const lastSegId = lastSegIdForDummy;
+    const seg = await fetchSegmentDetail(lastSegId);
+    if (!seg) {
+      setAIStatus('마지막 세그먼트 조회 실패', 'error');
+      return;
+    }
+
+    const { languageId } = getUrlParams();
+    const langId = parseInt(languageId, 10);
+    const backup = {
+      segId: lastSegId,
+      languageId: langId,
+      result: seg.active_result?.result || '',
+      translator_type: seg.active_result?.translator_type ?? 2,
+    };
+
+    // 사용자 확인
+    const preview = backup.result.slice(0, 60) || '(빈 번역)';
+    const ok = confirm(
+      `🤖 AI 맞춤법 검수를 시작합니다.\n\n` +
+      `• 검사 대상: ${targetPairs.length}개 세그먼트\n` +
+      `• 모델: ${model}\n` +
+      `• 임시 사용(dummy) 세그먼트: #${pairs.length} (ID ${lastSegId}) — 검사 대상에서 제외됨\n` +
+      `• 임시 세그먼트의 현재 번역문은 일시적으로 변경되었다가 자동 복원됩니다.\n\n` +
+      `현재 번역문: ${preview}${backup.result.length > 60 ? '...' : ''}\n\n` +
+      `진행할까요?`
+    );
+    if (!ok) return;
+
+    // ─── 검수 시작 ───
+    aiQAState.inProgress = true;
+    aiQAState.backupForRestore = backup;
+    btn.disabled = true;
+    window.addEventListener('beforeunload', beforeUnloadGuard);
+
+    // 백업 저장 (sessionStorage + 콘솔)
+    sessionStorage.setItem(SESSION_BACKUP_KEY, JSON.stringify(backup));
+    console.warn(`${LOG_PREFIX} 백업 저장. 복원 실패 시:`, backup);
+
+    try {
+      // 프롬프트 조립
+      const tbList = tbObjectToList(extractTbTerms());
+      const prompt = buildQAPrompt({ pairs: targetPairs, tbList });
+      console.log(`${LOG_PREFIX} 프롬프트 길이: ${prompt.length}자`);
+
+      // API 호출
+      setAIStatus('호출 중...', 'running');
+      const { projectId } = getUrlParams();
+      const taskId = await callPrefixPromptTran({
+        projectId,
+        languageId: langId,
+        stringId: backup.segId,
+        prompt,
+        model,
+      });
+
+      // 폴링
+      await pollTask(taskId, ({ attempt, status, counter }) => {
+        const proc = counter.PROCESS ?? '?';
+        const total = counter.TOTAL ?? '?';
+        setAIStatus(`폴링 ${attempt}회: ${status} (${proc}/${total})`, 'running');
+      });
+
+      // 결과 추출
+      setAIStatus('결과 추출 중...', 'running');
+      const segDetail = await fetchSegmentDetail(backup.segId);
+      const llmOutput = segDetail?.active_result?.result || '';
+      console.log(`${LOG_PREFIX} LLM 원본 응답:`, llmOutput);
+
+      // 파싱 + 검증
+      const report = parseQAReport(llmOutput);
+      const validated = validateQAReport(report, targetPairs.length);
+
+      if (validated.dropped.length > 0) {
+        console.warn(`${LOG_PREFIX} 검증 실패 항목 ${validated.dropped.length}건:`, validated.dropped);
+      }
+
+      // ai_seg_id (1-base) → segNum, originEl, textarea 매핑
+      aiQAState.issues = validated.errors.map(e => {
+        const targetPair = targetPairs[e.seg_id - 1];  // 1-base → 0-base
+        if (!targetPair) {
+          console.warn(`${LOG_PREFIX} seg_id ${e.seg_id} 매핑 실패`);
+          return null;
+        }
+        return {
+          segNum: targetPair.segNum,
+          originEl: targetPair.originEl,
+          textarea: targetPair.textarea,
+          type: AI_QA_LABELS[e.type] || e.type,
+          original: e.original,
+          suggestion: e.suggestion,
+          reason: e.reason,
+        };
+      }).filter(Boolean);
+
+      // 복원
+      setAIStatus('복원 중...', 'running');
+      await restoreSegment(backup);
+
+      // 복원 검증
+      const segAfter = await fetchSegmentDetail(backup.segId);
+      const restoredText = segAfter?.active_result?.result || '';
+      if (restoredText !== backup.result) {
+        throw new Error('복원 후 번역문 불일치');
+      }
+      sessionStorage.removeItem(SESSION_BACKUP_KEY);
+      aiQAState.backupForRestore = null;
+
+      setAIStatus(
+        `✅ 검수 완료 — ${aiQAState.issues.length}건 검출 (${targetPairs.length}개 검사)`,
+        'success'
+      );
+      displayQA();
+      if (window.catToast) window.catToast(`🤖 AI 검수: ${aiQAState.issues.length}건 검출`);
+
+    } catch (err) {
+      console.error(`${LOG_PREFIX} AI 검수 오류:`, err);
+      setAIStatus(`❌ 오류: ${err.message}`, 'error');
+
+      // 복원 시도 (이미 성공했을 수도, 실패했을 수도)
+      try {
+        await restoreSegment(backup);
+        const segAfter = await fetchSegmentDetail(backup.segId);
+        if ((segAfter?.active_result?.result || '') === backup.result) {
+          sessionStorage.removeItem(SESSION_BACKUP_KEY);
+          aiQAState.backupForRestore = null;
+          console.log(`${LOG_PREFIX} 에러 후 복원 성공`);
+        } else {
+          showRecoveryUI(backup);
+        }
+      } catch (restoreErr) {
+        console.error(`${LOG_PREFIX} 복원 실패:`, restoreErr);
+        showRecoveryUI(backup);
+      }
+    } finally {
+      aiQAState.inProgress = false;
+      btn.disabled = false;
+      window.removeEventListener('beforeunload', beforeUnloadGuard);
+    }
+  }
+
+  /** 복원 실패 시 수동 복구 UI */
+  function showRecoveryUI(backup) {
+    const ctrls = document.getElementById('cat-tb-ai-controls');
+    let recover = document.getElementById('cat-tb-ai-recover');
+    if (!recover) {
+      recover = document.createElement('div');
+      recover.id = 'cat-tb-ai-recover';
+      ctrls.appendChild(recover);
+    }
+    recover.innerHTML = `
+      ⚠️ <strong>마지막 세그먼트 복원 실패</strong><br>
+      세그먼트 ID: ${backup.segId}<br>
+      백업본 길이: ${backup.result.length}자 (콘솔 로그 + sessionStorage 보관)<br>
+      <button id="cat-tb-ai-recover-btn">수동 복구 시도</button>
+      <button id="cat-tb-ai-recover-dismiss">닫기 (수동 처리)</button>
+    `;
+    document.getElementById('cat-tb-ai-recover-btn').addEventListener('click', async () => {
+      try {
+        await restoreSegment(backup);
+        sessionStorage.removeItem(SESSION_BACKUP_KEY);
+        aiQAState.backupForRestore = null;
+        recover.remove();
+        setAIStatus('✅ 수동 복구 성공', 'success');
+      } catch (e) {
+        console.error(`${LOG_PREFIX} 수동 복구 실패:`, e);
+        recover.querySelector('#cat-tb-ai-recover-btn').textContent = '재시도';
+      }
+    });
+    document.getElementById('cat-tb-ai-recover-dismiss').addEventListener('click', () => {
+      recover.remove();
+    });
+  }
+
+  /** 페이지 진입 시 미완 백업 감지 */
+  function checkPendingBackup() {
+    const stored = sessionStorage.getItem(SESSION_BACKUP_KEY);
+    if (!stored) return;
+    try {
+      const backup = JSON.parse(stored);
+      console.warn(`${LOG_PREFIX} 미완 백업 감지:`, backup);
+      // QA 탭 열린 후 표시되도록 상태 보관
+      aiQAState.backupForRestore = backup;
+    } catch (_) {
+      sessionStorage.removeItem(SESSION_BACKUP_KEY);
+    }
+  }
+  checkPendingBackup();
 
   // ═══════════════════════════════════════
   //  클립보드 복사
@@ -689,7 +1415,7 @@
   }
 
   function copyQA() {
-    const rows = document.querySelectorAll('#cat-tb-tab-qa .cat-tb-issue-row');
+    const rows = document.querySelectorAll('#cat-tb-qa-results .cat-tb-issue-row');
     if (rows.length === 0) {
       document.getElementById('cat-tb-status').textContent = '⚠ 복사할 QA 결과가 없습니다.';
       return;
@@ -709,6 +1435,7 @@
   //  로드 완료
   // ═══════════════════════════════════════
 
-  console.log(`${LOG_PREFIX} v4.5 로드 완료`);
-  console.log('  Alt+B → TB/QA 도구 팝업 열기/닫기 (목록 + TB검수 + QA)');
+  console.log(`${LOG_PREFIX} v5.1 로드 완료 (서버 컨텍스트 가드 + dummy 제외)`);
+  console.log('  Alt+B → TB/QA 도구 팝업 열기/닫기');
+  console.log('  QA 탭의 [🤖 AI 검수 — 검사 실행] 버튼으로 LLM 기반 오타/조사/TB 검수 실행');
 })();
