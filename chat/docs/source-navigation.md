@@ -18,10 +18,11 @@
 ## 문서 읽는 순서
 
 1. 전체 흐름을 보고 싶으면 `chat/docs/architecture-overview.md`를 먼저 본다.
-2. 파일 위치와 함수 책임을 찾고 싶으면 이 문서를 본다.
-3. 섹션별 세부 함수와 상태 키를 찾고 싶으면 `chat/docs/section-reference.md`를 본다.
-4. 아직 남은 개선 후보는 `chat/docs/known-issues.md`를 본다.
-5. 빌드/watch/최신성 검사는 `chat/docs/build-workflow.md`를 본다.
+2. 화면 구조와 버튼/상태 연결을 빠르게 찾고 싶으면 `chat/docs/modal-ui-map.md`를 본다.
+3. 파일 위치와 함수 책임을 찾고 싶으면 이 문서를 본다.
+4. 섹션별 세부 함수와 상태 키를 찾고 싶으면 `chat/docs/section-reference.md`를 본다.
+5. 아직 남은 개선 후보는 `chat/docs/known-issues.md`를 본다.
+6. 빌드/watch/최신성 검사는 `chat/docs/build-workflow.md`를 본다.
 
 ---
 
