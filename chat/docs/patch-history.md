@@ -26,7 +26,8 @@ git log --date=short --pretty=format:"%h`t%ad`t%s" --reverse -- cat-tool-chat.us
 | 2026-04-30 | `0.7.15` ~ `0.7.37` | 안전성 하드닝 | race, 저장 실패, import/restore, placeholder/TB 검증, debug surface를 집중 보강 |
 | 2026-04-30 ~ 2026-05-01 | `0.7.38` ~ `0.7.48` | 카테고리/Phase 프롬프트 개편 | V3.1 workflow 프롬프트, 카테고리 가이드라인, Phase 슬롯 UI를 본격 도입 |
 | 2026-05-04 | `0.7.49` ~ `0.7.51` | 빠른 known issue 해소와 빌드 기반 | 단일 파일이 커지기 전에 build/watch/최신성 검사 기반을 마련 |
-| 2026-05-04 ~ 2026-05-05 | `0.8.0` ~ `0.8.11` | 모듈 분리와 helper 분해, 백업 복구성/API 계약/채팅·저장소 안정성 보강 | `cat-tool-chat.user.js`를 빌드 산출물로 전환하고 소스를 섹션별로 관리 |
+| 2026-05-04 ~ 2026-05-05 | `0.8.0` ~ `0.8.12` | 모듈 분리와 helper 분해, 백업 복구성/API 계약/채팅·저장소 안정성 보강 | `cat-tool-chat.user.js`를 빌드 산출물로 전환하고 소스를 섹션별로 관리 |
+| 2026-05-04 ~ 2026-05-05 | 문서 허브 | 참고문서 정립 | 작업 진입점, UI 지도, 상태 지도, 검증 매트릭스, API 계약/검증 백로그를 별도 문서로 분리 |
 
 ---
 
@@ -137,26 +138,59 @@ git log --date=short --pretty=format:"%h`t%ad`t%s" --reverse -- cat-tool-chat.us
 
 여기서 중요한 변화는 기능보다 관리 방식이다. 단일 userscript가 너무 길어지기 시작했기 때문에, build/watch/최신성 검사 기반을 먼저 마련했다.
 
-### 8. v0.8.0 ~ v0.8.11: 소스 분리와 helper 분해
+### 8. v0.8.0 ~ v0.8.12: 소스 분리와 helper 분해
 
 | 버전/커밋 | 날짜 | 핵심 |
 |---|---|---|
 | `0.8.0` / `63f14f1` | 2026-05-04 | ToC 기준으로 userscript 원본을 `src/cat-tool-chat/sections/*.js`로 1차 분리 |
 | `0.8.1` / `5b60bf4` | 2026-05-04 | 큰 섹션을 `16-modal/`, `17-handlers/`, `20-settings/` 하위 폴더로 2차 분리 |
 | `0.8.2` / `d1fed44` | 2026-05-04 | batch phase runner를 검증/확인/실행/성공/실패 helper로 분해 |
-| docs / `d58ae9f` | 2026-05-04 | `chat/` 작업 허브와 chat 전용 AGENTS 문서 생성 |
+| docs / `d58ae9f` | 2026-05-04 | `chat/` 작업 허브와 chat 전용 AGENTS 문서 생성, API/프롬프트 원문을 `chat/reference/`로 편입 |
 | `0.8.3` / `79e0d9c` | 2026-05-04 | review apply와 sidebar toggle helper 분리 |
 | `0.8.4` / `1466710` | 2026-05-04 | review row click/keydown/change handler 분리 |
 | `0.8.5` / `30607c3` | 2026-05-04 | settings tab과 workspace handler 분리 |
 | docs / `be2fe1f`, `0795b23` | 2026-05-04 | 완료된 계획 문서 archive |
 | `0.8.6` / `30b08ab` | 2026-05-04 | category guideline card/editor/toolbar handler 분리, 빠른 카드 클릭 lock |
 | `0.8.7` / `8b10c8e` | 2026-05-04 | system prompt list/editor button handler 분리 |
+| docs / `3088f11` | 2026-05-04 | `patch-history.md` 신설. 커밋 흐름을 버전/기능 축으로 따라갈 수 있게 정리 |
+| docs / `e644b55` | 2026-05-04 | `modal-ui-map.md` 신설. 모달 탭, 주요 패널, DOM 연결고리를 시각 지도처럼 정리 |
+| docs / `4049688` | 2026-05-04 | `patch-playbook.md`, `state-data-map.md`, `verification-matrix.md` 신설. 패치 절차, 저장소 키, 검증 범위를 분리 |
 | `0.8.8` / `93b6202` | 2026-05-05 | IDB 백업 DB open 실패 promise가 영구 캐시되지 않도록 수정하고 재시도 회귀 테스트 추가 |
+| docs / `cd16402` ~ `5a0f9f6` | 2026-05-05 | TMS API 레퍼런스 보강, source notes 보관, 검증 백로그, `cat-tool-chat` API 계약 문서 정립 |
 | `0.8.9` / `da867fe` | 2026-05-05 | API 계약-코드 대조 후 단건 API 호출의 ID 엄격 검증 보강, 계약 문서의 실제 함수명/섹션 위치 정리 |
 | `0.8.10` / `b9cabe6` | 2026-05-05 | `onSend` detached DOM guard, debug surface setting helper, 완료 계획 문서 archive |
-| `0.8.11` / 이번 커밋 | 2026-05-05 | 오래된 손상 LS 격리 키 자동 정리, Activity meta copy helper, 완료 계획 문서 archive |
+| `0.8.11` / `fa3f8df` | 2026-05-05 | 오래된 손상 LS 격리 키 자동 정리, Activity meta copy helper, 완료 계획 문서 archive |
+| `0.8.12` / 이번 커밋 | 2026-05-05 | known issue burn-down 1차: `normalizeId`, `extractStringIdFromItem`, applied `textLength`, chat result `fetchOk` 가드, stale 이슈 회귀 테스트 |
 
 이 시기의 핵심은 "배포 파일은 하나, 원본은 여러 파일" 전략이다. Tampermonkey 배포 요구는 유지하면서도, 실제 작업은 작은 파일과 named helper 중심으로 바꿨다.
+
+### 9. 2026-05-04 ~ 2026-05-05: 참고문서 정립 내역
+
+어제와 오늘 정리한 참고문서는 "다음 패치를 빨리 시작하기 위한 지도" 역할로 나뉜다. 코드 설명, UI 구조, 상태 저장, 검증, API 사실 확인을 한 문서에 섞지 않고 분리했다.
+
+| 문서 | 정립 커밋 | 역할 |
+|---|---|---|
+| `chat/AGENTS.md` | `d58ae9f` | chat 작업의 로컬 규칙. 배포 파일은 빌드 산출물이고 원본은 `src/cat-tool-chat/`라는 기준을 고정 |
+| `chat/docs/README.md` | `d58ae9f`, `a6078fb` ~ `5a0f9f6` | 문서 허브 입구. 먼저 볼 문서, 계획 문서 위치, API/프롬프트 참고 자료 위치를 안내 |
+| `chat/docs/source-navigation.md` | `944c572`, 이후 0.8.x 갱신 | 소스 파일 위치와 함수 역할을 찾는 지도. helper 분리 후 "어디를 수정해야 하는지"를 빠르게 확인 |
+| `chat/docs/section-reference.md` | 0.8.x 연속 갱신 | 섹션별 함수 레퍼런스. 함수가 새로 생기거나 역할이 바뀔 때 위치와 책임을 남기는 기준 문서 |
+| `chat/docs/patch-history.md` | `3088f11` | 버전별 변화 흐름. 기능, 안정성, 구조 분리, 문서 커밋을 시간순으로 추적 |
+| `chat/docs/modal-ui-map.md` | `e644b55` | 모달 UI 구조 지도. 탭, 패널, 버튼, 렌더/핸들러 연결고리를 한눈에 확인 |
+| `chat/docs/patch-playbook.md` | `4049688` | 새 패치를 진행할 때의 작업 순서. 계획 작성, 소스 수정, 빌드, 검증, 문서 갱신 기준 |
+| `chat/docs/state-data-map.md` | `4049688` | localStorage/IndexedDB/런타임 상태 지도. 저장 키와 데이터 수명, 위험 작업의 영향 범위 확인 |
+| `chat/docs/verification-matrix.md` | `4049688` | 변경 유형별 검증 기준. 어떤 패치에서 `npm run verify`, 로컬 테스트, 수동 확인이 필요한지 분리 |
+| `chat/reference/TMS CAT 툴 API 레퍼런스` | `cd16402` ~ `6799264` | TMS API 사실 레퍼런스. 실제 endpoint, 요청/응답 필드, readback 흐름을 모으는 기준 |
+| `chat/reference/source-notes/` | `a6078fb` | API 레퍼런스에 통합하기 전의 추출 원본 보관소. v0.7.48, v5.0~v5.1, v9 원문 추적 |
+| `chat/reference/tms-api-verification-backlog.md` | `de809ac` | 아직 실제 화면/API에서 추가 확인해야 할 항목 목록 |
+| `chat/reference/cat-tool-chat-api-contract.md` | `5a0f9f6` | `cat-tool-chat` 코드가 API를 어떻게 호출하고 해석하는지 정리한 코드-API 계약 문서 |
+
+이 문서 묶음으로 생긴 기준은 단순하다.
+
+1. 구조를 찾을 때는 `source-navigation.md`와 `section-reference.md`를 먼저 본다.
+2. UI 영향이 있으면 `modal-ui-map.md`를 함께 본다.
+3. 저장소나 백업/복원 영향이 있으면 `state-data-map.md`를 함께 본다.
+4. API 호출을 건드리면 `TMS CAT 툴 API 레퍼런스`와 `cat-tool-chat-api-contract.md`를 함께 본다.
+5. 패치가 끝나면 `known-issues.md`, `patch-history.md`, 관련 계획 문서를 같이 정리한다.
 
 ---
 

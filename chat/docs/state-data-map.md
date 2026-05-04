@@ -1,11 +1,11 @@
-# cat-tool-chat 상태 / 저장소 지도 (v0.8.11)
+# cat-tool-chat 상태 / 저장소 지도 (v0.8.12)
 
 이 문서는 `cat-tool-chat.user.js`가 쓰는 상태와 저장소를 한눈에 찾기 위한 지도다.
 
 대상:
 - 원본 소스: `src/cat-tool-chat/`
 - 배포 파일: `cat-tool-chat.user.js`
-- 기준 버전: `SCRIPT_VERSION = 0.8.11`
+- 기준 버전: `SCRIPT_VERSION = 0.8.12`
 
 중요 원칙:
 - `localStorage`가 주 저장소다.
@@ -290,13 +290,14 @@ snapshot 구조:
     appliedAt,
     phase,
     hash,
+    textLength,
     text
   }
 }
 ```
 
 관련 흐름:
-- 기록: `recordAppliedFromBatch`
+- 기록: `recordAppliedFromBatch` (`hash` + `textLength` + run metadata)
 - 단일 삭제: `clearAppliedFromBatch`
 - run 단위 삭제: `clearAppliedFromBatchByRunId`
 - orphan 정리: `pruneAppliedFromBatchOrphans`
@@ -304,6 +305,7 @@ snapshot 구조:
 
 주의:
 - `hash`는 짧은 동기 해시다. 보안용이 아니라 변경 감지용이다.
+- `textLength`는 v0.8.12부터 같이 저장하며, 해시 충돌 가능성을 좁히는 보조 단서다.
 - TMS textarea 내용이 사용자가 직접 바꾼 것인지, 배치 적용분인지 판단할 때 쓰인다.
 
 ### Category guidelines

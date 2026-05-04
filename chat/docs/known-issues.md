@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.11 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.12 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -43,14 +43,11 @@
 ### §4 / §5 (API · 검증)
 | 라인 | 분류 | 내용 | 권장 |
 |---|---|---|---|
-| §4 L616 | 정규화 | `normalizeId`가 비-string 반환 시 비교 불안정 | post-normalize 타입 assert |
 | §4 L656–677 | 에러 처리 | `fetchOk` 플래그 — 상위 호출자 미체크 가능 | lint 또는 assert |
-| §5 L856–867 | 검증 | placeholder count만 체크 — 중복 토큰 순서 보장 부족 | dedicated 중복 토큰 순서 테스트 |
 
 ### §6 / §7 (DOM · 세션)
 | 라인 | 분류 | 내용 | 권장 |
 |---|---|---|---|
-| §6 L1412 | 타입 | `data-key` 정규식이 string 반환 — caller가 `normalizeId` 호출 전제 | internal 화 또는 type assert |
 | §6 L1433 | 안전 | `findTranslationTextarea` fallback이 nested editor에서 오선택 가능 | DOM tree depth 우선 또는 data 속성 |
 | §7 L1526 | 설정 | `SESSION_TTL_DAYS` 하드코드 | settings 튜닝 노출 |
 | §7 L1567 | 에러 | `getWorkspaceStats` 부분 실패가 silently null | per-call try-catch + error flag |
@@ -66,13 +63,11 @@
 | 라인 | 분류 | 내용 | 권장 |
 |---|---|---|---|
 | L2776 | 휴리스틱 | scroll fallback이 grid layout 가정 깨짐 | `rect.left` 기반 grid fallback |
-| L2790 | 견고성 | 마지막 자릿수 fallback `(\d+)$` — 위험 | stringItem 매칭만 허용 |
 | L2900 | 명확성 | finalCandidate 우선순위 불투명 (`t===null` = "keep phase3" 암묵) | explicit `status` 플래그 |
 
 ### §11 / §12 (applied · override)
 | 라인 | 분류 | 내용 | 권장 |
 |---|---|---|---|
-| §11 L2916–2920 | 충돌 | djb2 collision (4B 분의 1) — 보조 검증 없음 | text length 보조 필드 |
 | §11 L2947–2955 | 스키마 | 레거시 in-place 마이그 없음 — LS 영구 inflated | one-time 마이그 스크립트 |
 | §11 L2969–2977 | 성능 | `pruneOrphans`: Array → Set O(n) | 계약상 Set 강제 + assert |
 | §11 L2982 | 모호 | rid=null이 legacy인지 실제값인지 구분 불가 | migration flag/version 필드 |
@@ -85,11 +80,9 @@
 | 라인 | 분류 | 내용 | 권장 |
 |---|---|---|---|
 | §13 L3241–3245 | 에러 | `importBatchResultToChat` 결과 없으면 throw | `allowFallback=true` 옵션 |
-| §14a L3345 | 라벨 | context ID 라벨 누락 | `[Context ID]` prefix |
 | §14b L3377–3384 | 감지 | workflow 모드 substring 검색 — fragile | explicit `{isWorkflowMode}` 플래그 |
 | §15 L3503–3525 | GC | `BATCH_RUNS_LIMIT=10` 매직 넘버 | settings 노출 + GC trigger 토스트 |
 | §15 L3503 | GC | `skipGc`가 restore/import 한정 — 직접 save에서 일관성 부족 | 계약 문서화 + assert |
-| §15 L3628 | 검증 | Phase 1+2 추출 `activeCategoryIds`가 `CATEGORY_ID_SET` 미검증 | filter로 검증 |
 
 ### §16 / §17 (UI · 핸들러)
 | 라인 | 분류 | 내용 | 권장 |
@@ -105,9 +98,7 @@
 | §18 L8135–8145 | 성능 | 모달 open마다 schema/IDB/prune 모두 실행 | 캐시 전략 (per-session/per-day) |
 | §18 L8160–8180 | XSS 위험 | inline 템플릿 — escapeHtml 누락 가능 | `renderSegmentContext` 함수로 집중 |
 | §19 L8310–8320 | race | runId 태그 삽입이 "시드됨" 텍스트 검색 의존 | DOM 노드 직접 append |
-| §19 L8430–8440 | 로직 | `requestSegment.id` 누락 시 normalizeId undefined → 모호 에러 | explicit null check |
 | §19 L8450 | 상태 | `getSession(currentStringId)`가 다른 탭의 수동 편집을 가져올 수 있음 | requestStringId snapshot 사용 + 주석 |
-| §19 L8510–8540 | 에러 | `fetchOk` 미체크 시 raw='' silent 처리 | fetchOk 체크 후 throw |
 
 ### §20 / §21 (설정 · 단축키)
 | 라인 | 분류 | 내용 | 권장 |
@@ -148,6 +139,8 @@
 | §2/§3/§21 0.8.10 | 디버그 | `tms_workflow_debug_surface` 판별을 `getDebugSurfaceSetting`/`isDebugSurfaceEnabled`로 중앙화하고 on/off 외 값은 toast/warn으로 보고 |
 | §2 0.8.11 | 격리 | `__tms_corrupted_*` 손상 LS 격리 키 중 30일 초과 항목을 모달 open maintenance에서 자동 정리 |
 | §3 0.8.11 | 성능 | Activity meta 복사를 `copyActivityMeta` helper로 분리해 일반 객체는 bounded selective copy, 순환 객체는 문자열 fallback 처리 |
+| §4/§5/§6/§10/§11/§14/§15/§19 0.8.12 | known issue burn-down | `normalizeId`를 primitive-only로 정규화하고, `extractStringIdFromItem`의 tail-number fallback을 제거했으며, applied record에 `textLength` 보조 필드를 추가. 채팅 결과 readback은 `fetchActiveResultSnapshot.fetchOk`를 검사해 실패 시 fail-closed 처리 |
+| §5/§14/§15 0.8.12 | 회귀 보호 | duplicate placeholder order, `[Context ID]` 라벨, `activeCategoryIds`의 `CATEGORY_ID_SET` 정규화는 현 코드 기준 해결 상태로 확인하고 회귀 테스트/구조 테스트로 고정 |
 
 ---
 

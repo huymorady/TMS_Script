@@ -79,16 +79,21 @@
             // validators
             validatePhase3Compact, validatePhase45Compact, computeTranslationWarnings,
             extractPlaceholders, analyzeIdCoverage, normalizeId,
+            extractStringIdFromItem,
             // diff
             diffWords, tokenizeForDiff, renderDiffHtml,
             // override LS
             getReviewOverride, setReviewOverride, clearReviewOverride,
             loadReviewOverrides, saveReviewOverrides, countReviewOverridesForRun,
             gcOrphanReviewOverrides,
+            // applied-from-batch
+            recordAppliedFromBatch, getAppliedFromBatch,
             // export/compare/log 헬퍼
             findPriorRunsForCurrent, buildRunCompareRows,
             buildCsvFromRun, buildJsonExportFromRun,
             buildFilteredLogLines,
+            // API helpers
+            fetchActiveResultSnapshot,
             // 배치 패널 카드 통계
             buildBatchSummaryStats,
             // IDB backup helpers

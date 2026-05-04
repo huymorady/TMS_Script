@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.11)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.12)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -117,6 +117,39 @@ showModal
 logActivity
 -> copyActivityMeta
    -> _copyActivityMetaValue
+```
+
+---
+
+## v0.8.12 small known-issue burn-down helper 지도
+
+위치:
+- `src/cat-tool-chat/sections/04-api.js`
+- `src/cat-tool-chat/sections/05-batch-compact-helpers.js`
+- `src/cat-tool-chat/sections/10-active-segment.js`
+- `src/cat-tool-chat/sections/11-applied-from-batch.js`
+- `src/cat-tool-chat/sections/19-chat-flow.js`
+
+| 함수 | 현재 위치 | 역할 |
+|---|---:|---|
+| `fetchActiveResultSnapshot` | `04-api.js` | chat readback 결과와 `fetchOk`를 함께 반환해 호출부가 조회 실패와 빈 번역을 구분한다 |
+| `normalizeId` | `05-batch-compact-helpers.js` | 숫자는 number, 그 외 값은 trimmed string으로 통일해 object/null이 비교 키에 새지 않게 한다 |
+| `extractStringIdFromItem` | `10-active-segment.js` | `data-key`의 `stringItemNNN` 패턴만 API string id로 인정한다 |
+| `recordAppliedFromBatch` | `11-applied-from-batch.js` | 기존 short hash와 함께 `textLength`를 저장해 적용 추적 충돌 가능성을 줄인다 |
+| `onSend` result readback guard | `19-chat-flow.js` | request segment id와 `fetchActiveResultSnapshot.fetchOk`를 검사해 모호한 실패를 빈 결과로 처리하지 않는다 |
+
+현재 연결:
+
+```text
+onSend
+-> normalizeId(requestSegment.id/string_id)
+-> fetchActiveResultSnapshot
+   -> fetchSegmentDetail
+-> fetchOk=false면 throw
+
+recordAppliedFromBatch
+-> hashTextShort(text)
+-> textLength
 ```
 
 ---

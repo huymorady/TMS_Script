@@ -129,8 +129,14 @@
     }
 
     async function fetchActiveResult(stringId) {
+        const snapshot = await fetchActiveResultSnapshot(stringId);
+        return snapshot.result;
+    }
+
+    async function fetchActiveResultSnapshot(stringId) {
         const seg = await fetchSegmentDetail(stringId);
-        return seg?.active_result?.result || '';
+        if (!seg) return { fetchOk: false, result: '' };
+        return { fetchOk: true, result: seg?.active_result?.result || '' };
     }
 
     // chat 단건 결과 보수적 사니타이즈.

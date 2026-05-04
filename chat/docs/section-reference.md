@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.11)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.12)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -48,7 +48,7 @@
 - `ensureSchemaVersion()` — 마이그 게이트 (현재 no-op)
 - `twConfirm({title, message, ...})`, `twChooseRestoreScope({slot, counts})`
 - `getDebugSurfaceSetting({warn})`, `isDebugSurfaceEnabled(options)` — debug surface on/off 판별
-- `escapeHtml`, `normalizeId`
+- `escapeHtml`
 
 **데이터 구조.**
 - `LOG_RANK` (정수 0–4)
@@ -102,6 +102,8 @@
 - `callPrefixPromptTran(projectId, stringId, prefixPrompt, model)` → ID 검증 후 taskId
 - `parseTaskProgress(rawResult)` — `{TOTAL, SUCCESS, FAILURE, PROCESS}`
 - `pollTask(taskId, {maxAttempts, interval, onProgress})`
+- `fetchActiveResultSnapshot(stringId)` — `{fetchOk, result}` 형태로 chat readback 성공 여부를 함께 반환
+- `fetchActiveResult(stringId)` — 기존 호환 wrapper. 내부에서 `fetchActiveResultSnapshot` 사용
 
 **주의사항.**
 - v0.7.22 #C1-P0-2: 응답 segId 검증 (cross-response 차단)
@@ -109,6 +111,7 @@
 - content-type 체크로 JSON vs HTML(login redirect) 조기 분기
 - task 결과는 double-encoded JSON
 - v0.8.9: `fetchSegmentDetail`, `callPrefixPromptTran`에서 `projectId/fileId/languageId/stringId` 엄격 검증
+- v0.8.12: chat 결과 조회는 `fetchOk=false`를 빈 번역으로 삼지 않고 호출부에서 fail-closed 처리
 
 ---
 
@@ -118,6 +121,7 @@
 
 **주요 entry point.**
 - `normalizeSegmentListResponse(listData)` → `{segments, meta}` (data.items[] / data.results[] / data[] 자동 감지)
+- `normalizeId(id)` — 숫자는 number, 그 외 값은 trimmed string. nullish/object가 비교 키에 그대로 새지 않게 primitive-only 보장
 - `analyzeIdCoverage(expectedIds, actualIds)` → `{ok, missing, extra, duplicates}`
 - `TOKEN_PATTERN` (RegExp 단일)
 - `extractAllPlaceholders(text)` → Set
@@ -131,6 +135,7 @@
 - v0.7.31 #D5-P1-13: ordered Array 반환 (`%s %s` 중복 보존)
 - v0.7.31 #D5-P1-16: 보호 토큰(BBCode 속성, HTML href) 제거 후 hanja 검사 → false positive 차단
 - v0.7.25 #C4-P2-24: `\p{Script=Han}/u`로 CJK Extensions A-G 커버
+- v0.8.12: duplicate placeholder order는 `listPlaceholders` 기반 회귀 테스트로 고정
 
 ---
 
@@ -140,7 +145,7 @@
 
 **주요 entry point.**
 - `findStringItemByStringId(stringId)` — `data-key="stringItem{ID}"`
-- `extractStringIdFromItem(item)` — pattern match + last-digits fallback
+- `extractStringIdFromItem(item)` — `stringItem(\d+)` 명시 패턴만 허용
 - `findTranslationTextarea(stringId)` — explicit → active → focused fallback
 - `findTranslationTextareaStrict(stringId)` — explicit only (apply/adopt 안전 경로)
 - `injectTextareaValue(textarea, value)` — `Object.getOwnPropertyDescriptor` setter + `input/change/n-input` 이벤트
@@ -231,7 +236,7 @@
 
 **주요 entry point.**
 - `findActiveStringItem()` — `.active` → focused textarea ancestor → top-most visible
-- `extractStringIdFromItem(item)` — `stringItem(\d+)` + `(\d+)$` fallback
+- `extractStringIdFromItem(item)` — `stringItem(\d+)` 명시 패턴만 허용
 - `getCurrentStringId(verbose)`
 - `getSegmentWorkState(stringId)` →
   ```
@@ -243,12 +248,13 @@
 **주의사항.**
 - finalCandidate 우선순위: phase45 revision (t≠null) → phase3 → chat AI message
 - 스크롤 fallback (`rect.top < window.innerHeight/2`) 가정 깨지면 fragile
+- v0.8.12: 임의 tail number fallback 제거. `data-key`에 `stringItemNNN`이 없으면 ID를 알 수 없는 것으로 처리
 
 ---
 
 ## §11 applied-from-batch 추적 (L2910–2984)
 
-**목적.** 배치 자동 적용 추적(djb2 해시 + runId). 사용자 수동 변경 시 drift 감지. orphan GC.
+**목적.** 배치 자동 적용 추적(djb2 해시 + textLength + runId). 사용자 수동 변경 시 drift 감지. orphan GC.
 
 **주요 entry point.**
 - `hashTextShort(s)` — djb2 32-bit
@@ -261,7 +267,7 @@
 **주의사항.**
 - v0.7.36 #D10-P2: run 삭제 시 applied 자동 정리
 - v0.7.37 #D11-P3: skipGc 경로용 별도 prune 헬퍼
-- 해시 collision 가능 (4B 분의 1) — 보조 검증 없음
+- v0.8.12: `hash` 옆에 `textLength`를 함께 저장해 짧은 해시 충돌을 한 번 더 좁힌다
 
 ---
 
@@ -492,6 +498,7 @@ run = {
 - v0.7.29 #D3-P1-7: `currentSegment` null 후 onSend에서 segId vs requestStringId 재확인
 - v0.7.32 #D6-P2-9: adopt/apply는 strict textarea 탐색
 - v0.8.10: `onSend` await 도중 모달이 닫히면 진행/성공/오류 메시지와 전송 버튼 복구 DOM 갱신을 생략
+- v0.8.12: `onSend` 진입 시 request segment id가 없으면 중단하고, 결과 readback은 `fetchActiveResultSnapshot.fetchOk`를 검사한다
 
 ---
 

@@ -76,6 +76,41 @@ const chatFlowPath = path.join(
   "sections",
   "19-chat-flow.js",
 );
+const apiPath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "04-api.js",
+);
+const compactHelpersPath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "05-batch-compact-helpers.js",
+);
+const activeSegmentPath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "10-active-segment.js",
+);
+const appliedFromBatchPath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "11-applied-from-batch.js",
+);
+const contextPath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "14-context-and-prompts.js",
+);
 const utilsPath = path.join(
   repoRoot,
   "src",
@@ -136,6 +171,26 @@ function readSettingsWorkspaceSource() {
 
 function readChatFlowSource() {
   return fs.readFileSync(chatFlowPath, "utf8");
+}
+
+function readApiSource() {
+  return fs.readFileSync(apiPath, "utf8");
+}
+
+function readCompactHelpersSource() {
+  return fs.readFileSync(compactHelpersPath, "utf8");
+}
+
+function readActiveSegmentSource() {
+  return fs.readFileSync(activeSegmentPath, "utf8");
+}
+
+function readAppliedFromBatchSource() {
+  return fs.readFileSync(appliedFromBatchPath, "utf8");
+}
+
+function readContextSource() {
+  return fs.readFileSync(contextPath, "utf8");
 }
 
 function readUtilsSource() {
@@ -473,6 +528,50 @@ test("chat send flow guards progress DOM updates after modal detach", () => {
   assert.ok(
     source.includes("if (isModalOwnedNode(sendBtn)) sendBtn.disabled = false;"),
     "onSend should only re-enable the send button while it belongs to the current modal",
+  );
+});
+
+test("small known-issue fixes are backed by named guards", () => {
+  const api = readApiSource();
+  const compact = readCompactHelpersSource();
+  const activeSegment = readActiveSegmentSource();
+  const applied = readAppliedFromBatchSource();
+  const chat = readChatFlowSource();
+  const context = readContextSource();
+  const batchActions = readBatchActionsSource();
+
+  assert.ok(
+    api.includes("async function fetchActiveResultSnapshot("),
+    "API layer should expose a fetchOk-aware chat result reader",
+  );
+  assert.ok(
+    chat.includes("if (!resultSnapshot.fetchOk)"),
+    "onSend should fail closed when chat result readback cannot confirm the segment",
+  );
+  assert.ok(
+    compact.includes("if (id == null) return '';") &&
+      compact.includes("return String(id ?? '').trim();"),
+    "normalizeId should return only primitive number/string keys",
+  );
+  assert.ok(
+    activeSegment.includes("const m = key.match(/stringItem(\\d+)/);"),
+    "active segment id extraction should require an explicit stringItem key",
+  );
+  assert.ok(
+    !activeSegment.includes("key.match(/(\\d+)$/)"),
+    "active segment id extraction should not fall back to arbitrary trailing digits",
+  );
+  assert.ok(
+    applied.includes("textLength: String(text ?? '').length,"),
+    "applied-from-batch records should store textLength beside the short hash",
+  );
+  assert.ok(
+    context.includes("[Context ID]"),
+    "segment context should include the explicit Context ID label",
+  );
+  assert.ok(
+    batchActions.includes("run.activeCategoryIds = normalizeActiveCategoryIds(rawCats);"),
+    "Phase result storage should normalize category ids through CATEGORY_ID_SET",
   );
 });
 

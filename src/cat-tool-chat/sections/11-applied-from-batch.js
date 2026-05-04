@@ -22,6 +22,7 @@
             appliedAt: new Date().toISOString(),
             phase: phase || 'phase3',
             hash: hashTextShort(text),
+            textLength: String(text ?? '').length,
             text: String(text ?? ''),
         };
         saveAppliedFromBatch(map);

@@ -34,9 +34,6 @@
         // "stringItem" 토큰 뒤의 숫자 추출
         const m = key.match(/stringItem(\d+)/);
         if (m) return parseInt(m[1], 10);
-        // 폴백: 마지막 숫자 덩어리
-        const tail = key.match(/(\d+)$/);
-        if (tail) return parseInt(tail[1], 10);
         return null;
     }
 

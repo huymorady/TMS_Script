@@ -113,6 +113,10 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         const requestStringId = currentStringId;
         const requestSegment = currentSegment;
         const segId = normalizeId(requestSegment?.id || requestSegment?.string_id);
+        if (!segId) {
+            toast('세그먼트 ID를 확인하지 못했습니다. 세그먼트를 다시 선택하세요.', 'error');
+            return;
+        }
         if (segId && segId !== normalizeId(requestStringId)) {
             toast('세그먼트 정보와 stringId가 일치하지 않습니다. 잠시 후 다시 시도하세요.', 'error');
             return;
@@ -169,7 +173,11 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             });
 
             updateProgressMessage(progressMsg, '⏳ 결과 조회 중…');
-            const rawResult = await fetchActiveResult(requestStringId);
+            const resultSnapshot = await fetchActiveResultSnapshot(requestStringId);
+            if (!resultSnapshot.fetchOk) {
+                throw new Error(`결과 조회 실패: 세그먼트 ${requestStringId}를 API에서 확인하지 못했습니다.`);
+            }
+            const rawResult = resultSnapshot.result;
             const result = sanitizeChatTranslation(rawResult);
             if (rawResult && result !== rawResult) {
                 dverbose('sanitize:', { before: rawResult, after: result });

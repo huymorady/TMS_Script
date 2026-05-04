@@ -40,8 +40,10 @@
     }
 
     function normalizeId(id) {
+        if (id == null) return '';
         const n = Number(id);
-        return Number.isFinite(n) ? n : id;
+        if (Number.isFinite(n)) return n;
+        return String(id ?? '').trim();
     }
 
     function analyzeIdCoverage(expectedIds, actualIds) {

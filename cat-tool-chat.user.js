@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.11
+// @version      0.8.12
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,7 +14,7 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.11)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.12)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~48
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............ ~151
@@ -48,7 +48,7 @@
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.11';
+    const SCRIPT_VERSION = '0.8.12';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -834,8 +834,14 @@
     }
 
     async function fetchActiveResult(stringId) {
+        const snapshot = await fetchActiveResultSnapshot(stringId);
+        return snapshot.result;
+    }
+
+    async function fetchActiveResultSnapshot(stringId) {
         const seg = await fetchSegmentDetail(stringId);
-        return seg?.active_result?.result || '';
+        if (!seg) return { fetchOk: false, result: '' };
+        return { fetchOk: true, result: seg?.active_result?.result || '' };
     }
 
     // chat 단건 결과 보수적 사니타이즈.
@@ -922,8 +928,10 @@
     }
 
     function normalizeId(id) {
+        if (id == null) return '';
         const n = Number(id);
-        return Number.isFinite(n) ? n : id;
+        if (Number.isFinite(n)) return n;
+        return String(id ?? '').trim();
     }
 
     function analyzeIdCoverage(expectedIds, actualIds) {
@@ -2968,9 +2976,6 @@
         // "stringItem" 토큰 뒤의 숫자 추출
         const m = key.match(/stringItem(\d+)/);
         if (m) return parseInt(m[1], 10);
-        // 폴백: 마지막 숫자 덩어리
-        const tail = key.match(/(\d+)$/);
-        if (tail) return parseInt(tail[1], 10);
         return null;
     }
 
@@ -3102,6 +3107,7 @@
             appliedAt: new Date().toISOString(),
             phase: phase || 'phase3',
             hash: hashTextShort(text),
+            textLength: String(text ?? '').length,
             text: String(text ?? ''),
         };
         saveAppliedFromBatch(map);
@@ -8691,6 +8697,10 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         const requestStringId = currentStringId;
         const requestSegment = currentSegment;
         const segId = normalizeId(requestSegment?.id || requestSegment?.string_id);
+        if (!segId) {
+            toast('세그먼트 ID를 확인하지 못했습니다. 세그먼트를 다시 선택하세요.', 'error');
+            return;
+        }
         if (segId && segId !== normalizeId(requestStringId)) {
             toast('세그먼트 정보와 stringId가 일치하지 않습니다. 잠시 후 다시 시도하세요.', 'error');
             return;
@@ -8747,7 +8757,11 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             });
 
             updateProgressMessage(progressMsg, '⏳ 결과 조회 중…');
-            const rawResult = await fetchActiveResult(requestStringId);
+            const resultSnapshot = await fetchActiveResultSnapshot(requestStringId);
+            if (!resultSnapshot.fetchOk) {
+                throw new Error(`결과 조회 실패: 세그먼트 ${requestStringId}를 API에서 확인하지 못했습니다.`);
+            }
+            const rawResult = resultSnapshot.result;
             const result = sanitizeChatTranslation(rawResult);
             if (rawResult && result !== rawResult) {
                 dverbose('sanitize:', { before: rawResult, after: result });
@@ -10698,16 +10712,21 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             // validators
             validatePhase3Compact, validatePhase45Compact, computeTranslationWarnings,
             extractPlaceholders, analyzeIdCoverage, normalizeId,
+            extractStringIdFromItem,
             // diff
             diffWords, tokenizeForDiff, renderDiffHtml,
             // override LS
             getReviewOverride, setReviewOverride, clearReviewOverride,
             loadReviewOverrides, saveReviewOverrides, countReviewOverridesForRun,
             gcOrphanReviewOverrides,
+            // applied-from-batch
+            recordAppliedFromBatch, getAppliedFromBatch,
             // export/compare/log 헬퍼
             findPriorRunsForCurrent, buildRunCompareRows,
             buildCsvFromRun, buildJsonExportFromRun,
             buildFilteredLogLines,
+            // API helpers
+            fetchActiveResultSnapshot,
             // 배치 패널 카드 통계
             buildBatchSummaryStats,
             // IDB backup helpers
