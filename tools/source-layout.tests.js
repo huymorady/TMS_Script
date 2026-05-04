@@ -29,6 +29,14 @@ const reviewApplyPath = path.join(
   "17-handlers",
   "06-final-edit-and-review-apply.js",
 );
+const reviewControlsPath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "17-handlers",
+  "02-review-controls.js",
+);
 
 function readManifestFiles() {
   return JSON.parse(fs.readFileSync(manifestPath, "utf8")).files;
@@ -44,6 +52,10 @@ function readAttachHandlersSource() {
 
 function readReviewApplySource() {
   return fs.readFileSync(reviewApplyPath, "utf8");
+}
+
+function readReviewControlsSource() {
+  return fs.readFileSync(reviewControlsPath, "utf8");
 }
 
 function extractOnRunBatchPhase(source) {
@@ -185,5 +197,40 @@ test("batch sidebar toggles share localStorage toggle wiring", () => {
     "promptLogBtn.addEventListener('click', () =>",
   ].forEach((duplicatePattern) => {
     assert.ok(!attachHandlers.includes(duplicatePattern), `attachHandlers should not keep ${duplicatePattern}`);
+  });
+});
+
+test("review table row actions are delegated to named review-control helpers", () => {
+  const attachSource = readAttachHandlersSource();
+  const reviewControlsSource = readReviewControlsSource();
+  const attachHandlers = extractAttachHandlers(attachSource);
+
+  [
+    "function attachReviewTableHandlers(",
+    "async function onReviewTableClick(",
+    "async function onReviewTableKeydown(",
+    "function onReviewTableSelectionChange(",
+    "async function copyReviewFinalText(",
+    "async function handleReviewRevertFinal(",
+  ].forEach((signature) => {
+    assert.ok(reviewControlsSource.includes(signature), `${signature} should be defined`);
+  });
+
+  assert.ok(
+    attachHandlers.includes("attachReviewTableHandlers(el);"),
+    "attachHandlers should delegate review table wiring",
+  );
+
+  [
+    "tw-btn-copy-final",
+    "tw-btn-apply-final",
+    "tw-btn-chat-refine",
+    "tw-btn-edit-final",
+    "tw-btn-revert-final",
+    "tw-review-select-all",
+    "e.key === 'ArrowDown'",
+    "e.key === 'ArrowUp'",
+  ].forEach((inlinePattern) => {
+    assert.ok(!attachHandlers.includes(inlinePattern), `attachHandlers should not inline ${inlinePattern}`);
   });
 });

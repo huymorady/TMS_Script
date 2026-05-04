@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.3)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.4)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -88,6 +88,31 @@
 | §21 | `sections/21-hotkeys-debug.js` | Alt+Z, public debug surface, load banner |
 
 ---
+
+## v0.8.4 review row helper 지도
+
+위치:
+- `src/cat-tool-chat/sections/17-handlers/02-review-controls.js`
+- wiring: `src/cat-tool-chat/sections/17-handlers/01-attach-handlers.js`
+
+| 함수 | 현재 위치 | 역할 | 주요 상태/호출 | 실패 처리 |
+|---|---:|---|---|---|
+| `attachReviewTableHandlers` | `02-review-controls.js` | review table의 click/keydown/change 이벤트를 한 번에 연결 | `.tw-review-table`, `onReviewTableClick`, `onReviewTableKeydown`, `onReviewTableSelectionChange` | table이 없으면 조용히 return |
+| `onReviewTableClick` | `02-review-controls.js` | row click 액션을 class별로 분기 | warn chip, copy/apply/refine/edit/save/cancel/revert, `focusReviewRowFromClick` | 각 액션 helper가 toast/confirm 처리 |
+| `onReviewTableKeydown` | `02-review-controls.js` | row 단축키 처리 | `ArrowUp/Down`, `E`, `A`, `C`, `moveReviewRowFocus`, `copyReviewFinalText` | 입력 컨트롤/보조키 조합은 무시 |
+| `onReviewTableSelectionChange` | `02-review-controls.js` | select-all과 개별 checkbox 변경 처리 | `.tw-review-select-all`, `.tw-review-select`, `updateReviewApplyStatus` | 대상 class가 아니면 return |
+| `copyReviewFinalText` | `02-review-controls.js` | 최종 후보 복사 공통 처리 | `getBatchFinalText`, `navigator.clipboard.writeText`, `toast` | empty/copy 실패 시 toast 옵션별 처리 |
+| `handleReviewRevertFinal` | `02-review-controls.js` | 직접 수정 되돌리기 처리 | `twConfirm`, `clearReviewOverride`, `appendBatchLog`, `renderReviewTable` | confirm 취소 또는 run 없음이면 return |
+
+현재 연결:
+
+```text
+attachHandlers
+-> attachReviewTableHandlers
+   -> onReviewTableClick
+   -> onReviewTableKeydown
+   -> onReviewTableSelectionChange
+```
 
 ## v0.8.3 review/toggle helper 지도
 

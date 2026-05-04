@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.3)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.4)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -396,7 +396,7 @@ run = {
 - 채팅: `onSend`, `onResetSession`, `onAdoptTranslation`, `onChatMessageAction`
 - 배치: `onBatchCollect`, `onRunBatchPhase`, `onBatchRefetchResult`, `onBatchReset`
 - Phase 실행 분해: `validateBatchPhaseStart`, `confirmBatchStorageOverwrite`, `confirmBatchOverridePreservation`, `prepareBatchPhaseRun`, `executeBatchPhaseTask`, `handleBatchPhaseSuccess`, `handleBatchPhaseFailure`
-- 검토: `applyBatchAndRender`, `applyBatchTranslationsByIds`, `onReviewOverrideGc`, `onToggleFailedOnly`
+- 검토: `attachReviewTableHandlers`, `onReviewTableClick`, `onReviewTableKeydown`, `applyBatchAndRender`, `applyBatchTranslationsByIds`, `onReviewOverrideGc`, `onToggleFailedOnly`
 - 토글: `toggleLsFlag`, 메인탭, compact mode, prompt log toggle, settings
 
 **Phase 실행 helper 역할 (v0.8.2).**
@@ -419,11 +419,23 @@ run = {
 | `applyBatchAndRender` | `sections/17-handlers/06-final-edit-and-review-apply.js` | 검토 적용 대상 ID를 계산하고 `applyBatchTranslationsByIds` 실행 후 배치/검토 화면을 함께 갱신 |
 | `applyBatchTranslationsByIds` | `sections/17-handlers/06-final-edit-and-review-apply.js` | 지정된 stringId들의 최종 후보를 TMS textarea에 순차 주입하고 성공/실패 상태를 기록 |
 
+**Review row helper 역할 (v0.8.4).**
+
+| 함수 | 원본 파일 | 역할 |
+|---|---|---|
+| `attachReviewTableHandlers` | `sections/17-handlers/02-review-controls.js` | `.tw-review-table`의 click/keydown/change 이벤트를 named handler에 연결 |
+| `onReviewTableClick` | `sections/17-handlers/02-review-controls.js` | warn chip, copy/apply/chat refine/edit/save/cancel/revert, row focus 클릭 액션을 위임 처리 |
+| `onReviewTableKeydown` | `sections/17-handlers/02-review-controls.js` | review row 단축키 `ArrowUp/Down`, `E`, `A`, `C` 처리 |
+| `onReviewTableSelectionChange` | `sections/17-handlers/02-review-controls.js` | select-all과 개별 선택 변경 후 선택 개수 상태 갱신 |
+| `copyReviewFinalText` | `sections/17-handlers/02-review-controls.js` | 최종 후보 복사와 empty/copy 실패 toast 처리 |
+| `handleReviewRevertFinal` | `sections/17-handlers/02-review-controls.js` | 직접 수정 되돌리기 confirm, override 삭제, 로그/렌더 갱신 |
+
 더 자세한 위치 찾기 규칙은 [source-navigation.md](source-navigation.md)를 기준으로 한다.
 
 **주의사항.**
 - v0.8.3: compact mode / prompt log toggle은 `toggleLsFlag`를 통해 상태 표시와 저장 방식을 맞춘다.
 - v0.8.3: 선택/전체/수정만 적용 버튼은 `applyBatchAndRender`를 통해 공통 후처리를 공유한다.
+- v0.8.4: `attachHandlers`는 review table 세부 액션을 직접 알지 않고 `attachReviewTableHandlers`에 위임한다.
 
 ---
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.3
+// @version      0.8.4
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,7 +14,7 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.3)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.4)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~48
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............ ~151
@@ -48,7 +48,7 @@
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.3';
+    const SCRIPT_VERSION = '0.8.4';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -5717,163 +5717,7 @@
             });
         }
 
-        $('.tw-review-table', el).addEventListener('click', async (e) => {
-            // v0.7.0 B4 재설계: warn chip 클릭 → 위반 상세를 toast로 표시
-            // (chip의 title 속성에 이미 상세 메시지가 들어있음. v0.6.10의 자기 행 flash는
-            //  이미 보이는 행이라 정보적 가치가 낮아 상세 안내로 교체)
-            const warnChip = e.target.closest('.tw-review-warn-chip');
-            if (warnChip) {
-                const kind = warnChip.classList.contains('tw-review-warn-tb') ? 'TB 용어'
-                    : warnChip.classList.contains('tw-review-warn-order') ? 'placeholder 순서'
-                    : warnChip.classList.contains('tw-review-warn-charlimit') ? '길이'
-                    : '검증';
-                const detail = warnChip.getAttribute('title') || '상세 없음';
-                toast(`⚠ ${kind} — ${detail}`, 'warn', 6000);
-                return;
-            }
-
-            const copyBtn = e.target.closest('.tw-btn-copy-final');
-            if (copyBtn) {
-                const text = getBatchFinalText(Number(copyBtn.dataset.id));
-                if (!text) return;
-                try {
-                    await navigator.clipboard.writeText(text);
-                    toast('최종 후보를 클립보드에 복사했습니다.', 'success');
-                } catch {
-                    toast('클립보드 복사에 실패했습니다.', 'error');
-                }
-                return;
-            }
-
-            const applyBtn = e.target.closest('.tw-btn-apply-final');
-            if (applyBtn) {
-                await applyBatchTranslationsByIds([Number(applyBtn.dataset.id)]);
-                renderReviewTable(); // applied 배지 즉시 반영
-                return;
-            }
-
-            // review → chat 점프
-            const refineBtn = e.target.closest('.tw-btn-chat-refine');
-            if (refineBtn) {
-                await onChatRefineFromReview(Number(refineBtn.dataset.id));
-                return;
-            }
-
-            // 인라인 직접 수정 진입
-            const editBtn = e.target.closest('.tw-btn-edit-final');
-            if (editBtn) {
-                openInlineFinalEditor(normalizeId(editBtn.dataset.id));
-                return;
-            }
-            // 인라인 수정 저장
-            const saveBtn = e.target.closest('.tw-btn-edit-save');
-            if (saveBtn) {
-                commitInlineFinalEditor(normalizeId(saveBtn.dataset.id));
-                return;
-            }
-            // 인라인 수정 취소
-            const cancelBtn = e.target.closest('.tw-btn-edit-cancel');
-            if (cancelBtn) {
-                renderReviewTable();
-                return;
-            }
-            // override 되돌리기
-            const revertBtn = e.target.closest('.tw-btn-revert-final');
-            if (revertBtn) {
-                const id = normalizeId(revertBtn.dataset.id);
-                const run = batchRun || restoreActiveBatchRun();
-                if (run?.runId) {
-                    const ok = await twConfirm({
-                        title: '직접 수정 되돌리기',
-                        message: `#${id} 직접 수정을 되돌리고 배치 결과로 복원하시겠습니까?`,
-                        danger: true,
-                    });
-                    if (!ok) return;
-                    clearReviewOverride(run.runId, id);
-                    appendBatchLog(`#${id} 직접 수정 되돌림`, 'info');
-                    renderReviewTable();
-                }
-                return;
-            }
-        });
-
-        // v0.7.5: 검토 표 행 키보드 단축키 — ↑↓ 이동, E 편집, A 적용, C 복사
-        $('.tw-review-table', el).addEventListener('keydown', async (e) => {
-            const tag = (e.target.tagName || '').toUpperCase();
-            // 입력 컨트롤에서는 단축키 가로채지 않음
-            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target.isContentEditable) return;
-            if (e.ctrlKey || e.metaKey || e.altKey) return;
-
-            const row = e.target.closest('.tw-review-row[data-row-id]');
-            if (!row) return;
-            const id = row.dataset.rowId;
-
-            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-                e.preventDefault();
-                // v0.7.7 (#6): 청크 렌더 중이면 동기 flush로 인덱스 일관성 확보
-                try { renderReviewTable._pendingFlush && renderReviewTable._pendingFlush(); } catch {}
-                const rows = $$('.tw-review-row[data-row-id]', el);
-                const idx = rows.indexOf(row);
-                if (idx < 0) return;
-                const nextIdx = e.key === 'ArrowDown' ? Math.min(rows.length - 1, idx + 1) : Math.max(0, idx - 1);
-                const next = rows[nextIdx];
-                if (next && next !== row) {
-                    next.focus();
-                    next.scrollIntoView({ block: 'nearest' });
-                }
-                return;
-            }
-            const k = e.key.toLowerCase();
-            if (k === 'e') {
-                e.preventDefault();
-                openInlineFinalEditor(normalizeId(id));
-                return;
-            }
-            if (k === 'a') {
-                e.preventDefault();
-                await applyBatchTranslationsByIds([Number(id)]);
-                renderReviewTable();
-                // 재렌더 후 같은 행에 포커스 복원
-                const restored = $(`.tw-review-row[data-row-id="${CSS && CSS.escape ? CSS.escape(String(id)) : String(id)}"]`, el);
-                if (restored) restored.focus();
-                return;
-            }
-            if (k === 'c') {
-                e.preventDefault();
-                const text = getBatchFinalText(Number(id));
-                if (!text) { toast(`#${id} 복사할 최종 후보가 없습니다.`, 'error'); return; }
-                try {
-                    await navigator.clipboard.writeText(text);
-                    toast('최종 후보를 클립보드에 복사했습니다.', 'success');
-                } catch {
-                    toast('클립보드 복사에 실패했습니다.', 'error');
-                }
-                return;
-            }
-        });
-
-        // v0.7.5: 행 어디든 클릭하면 키보드 포커스가 그 행으로 이동 (단축키 시작점 명확화)
-        $('.tw-review-table', el).addEventListener('click', (e) => {
-            const tag = (e.target.tagName || '').toUpperCase();
-            if (tag === 'INPUT' || tag === 'BUTTON' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-            const row = e.target.closest('.tw-review-row[data-row-id]');
-            if (row && document.activeElement !== row) row.focus();
-        });
-
-        $('.tw-review-table', el).addEventListener('change', (e) => {
-            if (!e.target.classList.contains('tw-review-select-all')) return;
-            $$('.tw-review-select', el).forEach(input => {
-                input.checked = e.target.checked;
-            });
-            const count = $$('.tw-review-select:checked', el).length;
-            updateReviewApplyStatus(`${count}개 선택됨`);
-        });
-
-        $('.tw-review-table', el).addEventListener('change', (e) => {
-            if (!e.target.classList.contains('tw-review-select')) return;
-            const count = $$('.tw-review-select:checked', el).length;
-            updateReviewApplyStatus(`${count}개 선택됨`);
-        });
+        attachReviewTableHandlers(el);
     }
 
     function updateReviewApplyStatus(message) {
@@ -5907,6 +5751,182 @@
     }
 
     // 특정 review row로 스크롤 + 짧은 하이라이트
+    function attachReviewTableHandlers(el) {
+        const table = $('.tw-review-table', el);
+        if (!table) return;
+        table.addEventListener('click', onReviewTableClick);
+        table.addEventListener('keydown', onReviewTableKeydown);
+        table.addEventListener('change', onReviewTableSelectionChange);
+    }
+
+    function findReviewRowById(root, id) {
+        const escaped = typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(String(id)) : String(id);
+        return $(`.tw-review-row[data-row-id="${escaped}"]`, root || modalEl);
+    }
+
+    async function copyReviewFinalText(id, { emptyToast = false } = {}) {
+        const text = getBatchFinalText(Number(id));
+        if (!text) {
+            if (emptyToast) toast(`#${id} 복사할 최종 후보가 없습니다.`, 'error');
+            return false;
+        }
+        try {
+            await navigator.clipboard.writeText(text);
+            toast('최종 후보를 클립보드에 복사했습니다.', 'success');
+            return true;
+        } catch {
+            toast('클립보드 복사에 실패했습니다.', 'error');
+            return false;
+        }
+    }
+
+    async function handleReviewRevertFinal(id) {
+        const normalizedId = normalizeId(id);
+        const run = batchRun || restoreActiveBatchRun();
+        if (!run?.runId) return;
+        const ok = await twConfirm({
+            title: '직접 수정 되돌리기',
+            message: `#${normalizedId} 직접 수정을 되돌리고 배치 결과로 복원하시겠습니까?`,
+            danger: true,
+        });
+        if (!ok) return;
+        clearReviewOverride(run.runId, normalizedId);
+        appendBatchLog(`#${normalizedId} 직접 수정 되돌림`, 'info');
+        renderReviewTable();
+    }
+
+    function focusReviewRowFromClick(e) {
+        const tag = (e.target.tagName || '').toUpperCase();
+        if (tag === 'INPUT' || tag === 'BUTTON' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        const row = e.target.closest('.tw-review-row[data-row-id]');
+        if (row && document.activeElement !== row) row.focus();
+    }
+
+    function isReviewShortcutInput(target) {
+        const tag = (target.tagName || '').toUpperCase();
+        return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+    }
+
+    function moveReviewRowFocus(table, row, direction) {
+        // v0.7.7 (#6): 청크 렌더 중이면 동기 flush로 인덱스 일관성 확보
+        try { renderReviewTable._pendingFlush && renderReviewTable._pendingFlush(); } catch {}
+        const rows = $$('.tw-review-row[data-row-id]', table);
+        const idx = rows.indexOf(row);
+        if (idx < 0) return;
+        const nextIdx = direction === 'down'
+            ? Math.min(rows.length - 1, idx + 1)
+            : Math.max(0, idx - 1);
+        const next = rows[nextIdx];
+        if (next && next !== row) {
+            next.focus();
+            next.scrollIntoView({ block: 'nearest' });
+        }
+    }
+
+    async function onReviewTableClick(e) {
+        // v0.7.0 B4 재설계: warn chip 클릭 → 위반 상세를 toast로 표시
+        // (chip의 title 속성에 이미 상세 메시지가 들어있음. v0.6.10의 자기 행 flash는
+        //  이미 보이는 행이라 정보적 가치가 낮아 상세 안내로 교체)
+        const warnChip = e.target.closest('.tw-review-warn-chip');
+        if (warnChip) {
+            const kind = warnChip.classList.contains('tw-review-warn-tb') ? 'TB 용어'
+                : warnChip.classList.contains('tw-review-warn-order') ? 'placeholder 순서'
+                : warnChip.classList.contains('tw-review-warn-charlimit') ? '길이'
+                : '검증';
+            const detail = warnChip.getAttribute('title') || '상세 없음';
+            toast(`⚠ ${kind} — ${detail}`, 'warn', 6000);
+            return;
+        }
+
+        const copyBtn = e.target.closest('.tw-btn-copy-final');
+        if (copyBtn) {
+            await copyReviewFinalText(copyBtn.dataset.id);
+            return;
+        }
+
+        const applyBtn = e.target.closest('.tw-btn-apply-final');
+        if (applyBtn) {
+            await applyBatchAndRender([Number(applyBtn.dataset.id)]);
+            return;
+        }
+
+        const refineBtn = e.target.closest('.tw-btn-chat-refine');
+        if (refineBtn) {
+            await onChatRefineFromReview(Number(refineBtn.dataset.id));
+            return;
+        }
+
+        const editBtn = e.target.closest('.tw-btn-edit-final');
+        if (editBtn) {
+            openInlineFinalEditor(normalizeId(editBtn.dataset.id));
+            return;
+        }
+
+        const saveBtn = e.target.closest('.tw-btn-edit-save');
+        if (saveBtn) {
+            commitInlineFinalEditor(normalizeId(saveBtn.dataset.id));
+            return;
+        }
+
+        const cancelBtn = e.target.closest('.tw-btn-edit-cancel');
+        if (cancelBtn) {
+            renderReviewTable();
+            return;
+        }
+
+        const revertBtn = e.target.closest('.tw-btn-revert-final');
+        if (revertBtn) {
+            await handleReviewRevertFinal(revertBtn.dataset.id);
+            return;
+        }
+
+        focusReviewRowFromClick(e);
+    }
+
+    async function onReviewTableKeydown(e) {
+        if (isReviewShortcutInput(e.target)) return;
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+        const row = e.target.closest('.tw-review-row[data-row-id]');
+        if (!row) return;
+        const id = row.dataset.rowId;
+
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            moveReviewRowFocus(e.currentTarget || modalEl, row, e.key === 'ArrowDown' ? 'down' : 'up');
+            return;
+        }
+
+        const k = e.key.toLowerCase();
+        if (k === 'e') {
+            e.preventDefault();
+            openInlineFinalEditor(normalizeId(id));
+            return;
+        }
+        if (k === 'a') {
+            e.preventDefault();
+            await applyBatchAndRender([Number(id)]);
+            const restored = findReviewRowById(e.currentTarget || modalEl, id);
+            if (restored) restored.focus();
+            return;
+        }
+        if (k === 'c') {
+            e.preventDefault();
+            await copyReviewFinalText(id, { emptyToast: true });
+        }
+    }
+
+    function onReviewTableSelectionChange(e) {
+        if (e.target.classList.contains('tw-review-select-all')) {
+            $$('.tw-review-select', e.currentTarget || modalEl).forEach(input => {
+                input.checked = e.target.checked;
+            });
+        } else if (!e.target.classList.contains('tw-review-select')) {
+            return;
+        }
+        const count = $$('.tw-review-select:checked', e.currentTarget || modalEl).length;
+        updateReviewApplyStatus(`${count}개 선택됨`);
+    }
     function scrollToReviewRow(id) {
         if (!modalEl) return false;
         const norm = normalizeId(id);
