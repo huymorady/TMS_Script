@@ -575,6 +575,11 @@
 }
 .tw-btn-review-history { margin-left: 0; }
 @container (max-width: 760px) {
+    .tw-header { flex-wrap: wrap; gap: 6px 8px; padding: 10px 12px; align-items: flex-start; }
+    .tw-title { flex: 1 1 auto; min-width: 0; margin-right: 0; }
+    .tw-header-right { margin-left: auto; flex-shrink: 0; }
+    .tw-seg-info { order: 3; flex: 1 0 100%; white-space: normal; display: -webkit-box;
+        -webkit-line-clamp: 2; -webkit-box-orient: vertical; max-height: 34px; }
     .tw-context-panel { width: 260px; }
     .tw-batch-panel { flex-direction: column; }
     .tw-batch-sidebar {

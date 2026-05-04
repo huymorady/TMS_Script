@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.16 기준)
+# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.17 기준)
 
 대상 파일: `cat-tool-chat.user.js` (배포용 단일 IIFE), `src/cat-tool-chat/` (manifest 기반 원본).
 관련 문서:
@@ -31,11 +31,11 @@
 | §3 | Activity ring | L361 | 200건 ring buffer 감사 로그 + LS 동기화 + meta copy + 디버그 surface 게이트 |
 | §4 | API 래퍼 | L567 | `apiJson`, `callPrefixPromptTran`, `pollTask`, stale 응답 가드 |
 | §5 | Batch helpers | L736 | 응답 정규화, ID coverage, token pattern builder, placeholder/한자 검증 |
-| §6 | textarea 탐색·주입 | L1406 | `findTranslationTextarea(Strict)`, native setter + Vue 이벤트 |
+| §6 | textarea 탐색·주입 | L1406 | selector/depth 기반 `findTranslationTextarea(Strict)`, native setter + Vue 이벤트 |
 | §7 | 세션 관리 | L1496 | 세션 CRUD, 30일 TTL 자동 정리 |
 | §8 | IndexedDB ring 백업 | L2098 | 5-슬롯 round-robin, threshold/phase45 trigger, 복원 |
 | §9 | 시스템 프롬프트 | L2444 | chat 프롬프트, Phase 슬롯 3종, Frame, 카테고리 가이드라인 |
-| §10/10b/10c | 활성 세그먼트 | L2765 | DOM 기반 ID 추출, 채팅·배치 통합 상태 |
+| §10/10b/10c | 활성 세그먼트 | L2765 | DOM 기반 ID 추출, visible item fallback, 채팅·배치 통합 상태 |
 | §11 | applied-from-batch | L2910 | 배치 자동 적용 추적(djb2 해시), drift 감지 |
 | §12 | 리뷰 override | L2985 | (runId, stringId) 키 override + 백업 카운터 |
 | §13 | batch → chat 시드 | L3236 | 배치 결과 + 형제 세그먼트 + TB 용어로 채팅 시드 |
@@ -169,7 +169,7 @@ happy path 한 번을 함수 체인으로 따라가면:
 ## 6. 관련 외부 의존
 
 - TMS API 엔드포인트: `/api/translate/projects/{projectId}/prefix_prompt_tran/`, `/api/translate/strings/`, `/api/translate/string_notes/`, task polling
-- TMS DOM 가정: `.string-item[data-key="stringItem{ID}"]`, 번역 textarea placeholder = `请输入译文`
+- TMS DOM 가정: `.string-item[data-key="stringItem{ID}"]`, 번역 textarea는 data/ARIA/class/placeholder selector 우선순위와 DOM depth로 선택
 - 브라우저 API: `localStorage`, `IndexedDB`, `fetch`
 - Vue Naive UI: `.n-input` wrapper에 추가 이벤트 dispatch
 

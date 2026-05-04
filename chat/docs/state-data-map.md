@@ -1,11 +1,11 @@
-# cat-tool-chat 상태 / 저장소 지도 (v0.8.16)
+# cat-tool-chat 상태 / 저장소 지도 (v0.8.17)
 
 이 문서는 `cat-tool-chat.user.js`가 쓰는 상태와 저장소를 한눈에 찾기 위한 지도다.
 
 대상:
 - 원본 소스: `src/cat-tool-chat/`
 - 배포 파일: `cat-tool-chat.user.js`
-- 기준 버전: `SCRIPT_VERSION = 0.8.16`
+- 기준 버전: `SCRIPT_VERSION = 0.8.17`
 
 중요 원칙:
 - `localStorage`가 주 저장소다.
@@ -43,7 +43,7 @@
 - `modalEl`: 모달 루트 DOM.
 - `currentStringId`, `currentSegment`: 현재 선택된 TMS 세그먼트.
 - `currentMainTab`, `settingsTab`: 현재 열린 탭.
-- `reviewView`, `logView`: 리뷰/로그 필터와 선택 상태.
+- `reviewView`, `logView`: 리뷰/로그 필터와 선택 상태. `reviewView.needsRender/hasRendered`는 숨은 review 탭 렌더 지연 상태다.
 - `_batchPersistPending`: 배치 run 저장 debounce 상태.
 - `_batchOpLock`, `_batchLease`: 배치 실행 중 중복 실행을 막는 잠금.
 - `_pendingSettingsCommits`: 설정 textarea 저장 예약 상태.

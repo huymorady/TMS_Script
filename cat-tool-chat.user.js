@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.16
+// @version      0.8.17
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,7 +14,7 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.16)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.17)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~48
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............ ~151
@@ -48,7 +48,7 @@
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.16';
+    const SCRIPT_VERSION = '0.8.17';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -1644,13 +1644,65 @@
             .find(item => normalizeId(extractStringIdFromItem(item)) === targetId) || null;
     }
 
-    function findTranslationTextareaInItem(item) {
-        if (!item) return null;
-        const preferred = item.querySelector('textarea[placeholder="请输入译文"]');
-        if (preferred && !preferred.readOnly && !preferred.disabled) return preferred;
+    const TRANSLATION_TEXTAREA_SELECTORS = Object.freeze([
+        'textarea[data-tms-lang-input]',
+        'textarea[data-tms-translation-input]',
+        'textarea[data-role="translation"]',
+        'textarea[aria-label*="译文"]',
+        'textarea[aria-label*="translation" i]',
+        'textarea[placeholder*="译文"]',
+        'textarea[placeholder*="translation" i]',
+        'textarea.translation-input',
+    ]);
 
-        return [...item.querySelectorAll('textarea')]
-            .find(ta => !ta.readOnly && !ta.disabled) || null;
+    function isWritableTranslationTextarea(textarea) {
+        return !!(textarea
+            && textarea.tagName === 'TEXTAREA'
+            && !textarea.readOnly
+            && !textarea.disabled
+            && !modalEl?.contains(textarea));
+    }
+
+    function getElementDepthWithin(root, el) {
+        if (!root || !el) return Number.MAX_SAFE_INTEGER;
+        let depth = 0;
+        let cur = el;
+        while (cur && cur !== root) {
+            depth += 1;
+            cur = cur.parentElement;
+        }
+        return cur === root ? depth : Number.MAX_SAFE_INTEGER;
+    }
+
+    function findPreferredTranslationTextarea(item) {
+        if (!item) return null;
+        const candidates = [...item.querySelectorAll('textarea')]
+            .filter(isWritableTranslationTextarea);
+        if (!candidates.length) return null;
+
+        const score = (textarea, index) => {
+            const selectorRank = TRANSLATION_TEXTAREA_SELECTORS.findIndex(selector => {
+                try { return textarea.matches(selector); }
+                catch (_) { return false; }
+            });
+            return {
+                textarea,
+                selectorRank: selectorRank >= 0 ? selectorRank : TRANSLATION_TEXTAREA_SELECTORS.length,
+                depth: getElementDepthWithin(item, textarea),
+                index,
+            };
+        };
+        return candidates
+            .map(score)
+            .sort((a, b) => (
+                a.selectorRank - b.selectorRank
+                || a.depth - b.depth
+                || a.index - b.index
+            ))[0]?.textarea || null;
+    }
+
+    function findTranslationTextareaInItem(item) {
+        return findPreferredTranslationTextarea(item);
     }
 
     function findTranslationTextareaForStringId(stringId) {
@@ -3081,6 +3133,26 @@
     // ========================================================================
     // §10 활성 세그먼트 식별 (TMS Naive UI 기반, API Logger 독립)
     // ========================================================================
+    function getVisibleStringItemCandidates(items) {
+        const vw = window.innerWidth || document.documentElement.clientWidth || 0;
+        const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+        return [...(items || [])]
+            .map((item, index) => ({ item, index, rect: item.getBoundingClientRect() }))
+            .filter(({ rect }) => (
+                rect.bottom >= 0
+                && rect.top <= vh
+                && rect.right >= 0
+                && rect.left <= vw
+            ))
+            .sort((a, b) => {
+                const topA = a.rect.top >= 0 ? a.rect.top : vh + Math.abs(a.rect.top);
+                const topB = b.rect.top >= 0 ? b.rect.top : vh + Math.abs(b.rect.top);
+                const leftA = a.rect.left >= 0 ? a.rect.left : vw + Math.abs(a.rect.left);
+                const leftB = b.rect.left >= 0 ? b.rect.left : vw + Math.abs(b.rect.left);
+                return topA - topB || leftA - leftB || a.index - b.index;
+            });
+    }
+
     function findActiveStringItem() {
         // 1순위: .string-item.active (포커스된 세그먼트)
         const active = document.querySelector('.string-item.active');
@@ -3093,14 +3165,10 @@
             if (item) return item;
         }
 
-        // 3순위: 화면 상단에 보이는 첫 .string-item (스크롤 위치 기반)
+        // 3순위: 화면에 보이는 .string-item 중 위쪽, 왼쪽 순서 우선 (grid layout fallback)
         const items = document.querySelectorAll('.string-item');
-        for (const item of items) {
-            const rect = item.getBoundingClientRect();
-            if (rect.top >= 0 && rect.top < window.innerHeight / 2) {
-                return item;
-            }
-        }
+        const visible = getVisibleStringItemCandidates(items);
+        if (visible.length) return visible[0].item;
 
         return null;
     }
@@ -4420,7 +4488,7 @@
     // 리뷰 탭 필터/정렬 상태 (메모리 only — 세션 한정)
     // 비교 모드 상태 추가 — compareMode/compareRunId 가 set 되면
     // 검토 표 대신 직전 run 비교 표가 렌더된다.
-    const reviewView = { filter: 'all', sort: 'id', compareMode: false, compareRunId: null, compareIncludeOverrides: false, lastFailedIds: [], showOnlyFailed: false };
+    const reviewView = { filter: 'all', sort: 'id', compareMode: false, compareRunId: null, compareIncludeOverrides: false, lastFailedIds: [], showOnlyFailed: false, needsRender: true, hasRendered: false };
     // 로그 탭 필터/검색 상태
     const logView = { level: 'all', query: '' };
 
@@ -5209,6 +5277,11 @@
 }
 .tw-btn-review-history { margin-left: 0; }
 @container (max-width: 760px) {
+    .tw-header { flex-wrap: wrap; gap: 6px 8px; padding: 10px 12px; align-items: flex-start; }
+    .tw-title { flex: 1 1 auto; min-width: 0; margin-right: 0; }
+    .tw-header-right { margin-left: auto; flex-shrink: 0; }
+    .tw-seg-info { order: 3; flex: 1 0 100%; white-space: normal; display: -webkit-box;
+        -webkit-line-clamp: 2; -webkit-box-orient: vertical; max-height: 34px; }
     .tw-context-panel { width: 260px; }
     .tw-batch-panel { flex-direction: column; }
     .tw-batch-sidebar {
@@ -6364,6 +6437,20 @@
         }
     }
 
+    function isReviewTabActive() {
+        if (!modalEl || currentMainTab !== 'review') return false;
+        const panel = $('.tw-tab-content[data-tab-content="review"]', modalEl);
+        return !!panel?.classList.contains('active');
+    }
+
+    function requestReviewRender(reason = 'unknown') {
+        reviewView.needsRender = true;
+        reviewView.lastRenderRequest = reason;
+        if (!isReviewTabActive()) return false;
+        renderReviewTable();
+        return true;
+    }
+
     function setMainTab(tab) {
         currentMainTab = tab || 'chat';
         if (!modalEl) return;
@@ -6379,7 +6466,7 @@
             ensureBatchRun();
             renderBatchRun();
         } else if (currentMainTab === 'review') {
-            renderReviewTable();
+            requestReviewRender('tab-open');
         } else if (currentMainTab === 'logs') {
             renderLogOutput();
         }
@@ -6584,7 +6671,7 @@
             updateBatchButtons(null);
             renderBatchTimeline(null);
             renderLogOutput();
-            renderReviewTable();
+            requestReviewRender('batch-run-render');
             return;
         }
 
@@ -6619,7 +6706,7 @@
         updateBatchButtons(run);
         renderBatchTimeline(run);
         renderLogOutput();
-        renderReviewTable();
+        requestReviewRender('batch-run-render');
     }
 
     // 사용 모델 미니 표시 (v0.7.48: 배치 활성 프롬프트 표시 제거 — Phase 슬롯 사용)
@@ -6934,7 +7021,6 @@
         reviewView.compareRunId = null;
         reviewView.filter = filter;
         setMainTab('review');
-        renderReviewTable();
     }
 
     function renderBatchTimeline(run) {
@@ -7912,6 +7998,8 @@
 
     function renderReviewTable() {
         if (!modalEl) return;
+        reviewView.needsRender = false;
+        reviewView.hasRendered = true;
         // 렌더 시작 시각 기록 (대량 run 감시용)
         renderReviewTable._t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
         const summaryEl = $('.tw-review-summary', modalEl);

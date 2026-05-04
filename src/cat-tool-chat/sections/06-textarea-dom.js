@@ -11,13 +11,65 @@
             .find(item => normalizeId(extractStringIdFromItem(item)) === targetId) || null;
     }
 
-    function findTranslationTextareaInItem(item) {
-        if (!item) return null;
-        const preferred = item.querySelector('textarea[placeholder="请输入译文"]');
-        if (preferred && !preferred.readOnly && !preferred.disabled) return preferred;
+    const TRANSLATION_TEXTAREA_SELECTORS = Object.freeze([
+        'textarea[data-tms-lang-input]',
+        'textarea[data-tms-translation-input]',
+        'textarea[data-role="translation"]',
+        'textarea[aria-label*="译文"]',
+        'textarea[aria-label*="translation" i]',
+        'textarea[placeholder*="译文"]',
+        'textarea[placeholder*="translation" i]',
+        'textarea.translation-input',
+    ]);
 
-        return [...item.querySelectorAll('textarea')]
-            .find(ta => !ta.readOnly && !ta.disabled) || null;
+    function isWritableTranslationTextarea(textarea) {
+        return !!(textarea
+            && textarea.tagName === 'TEXTAREA'
+            && !textarea.readOnly
+            && !textarea.disabled
+            && !modalEl?.contains(textarea));
+    }
+
+    function getElementDepthWithin(root, el) {
+        if (!root || !el) return Number.MAX_SAFE_INTEGER;
+        let depth = 0;
+        let cur = el;
+        while (cur && cur !== root) {
+            depth += 1;
+            cur = cur.parentElement;
+        }
+        return cur === root ? depth : Number.MAX_SAFE_INTEGER;
+    }
+
+    function findPreferredTranslationTextarea(item) {
+        if (!item) return null;
+        const candidates = [...item.querySelectorAll('textarea')]
+            .filter(isWritableTranslationTextarea);
+        if (!candidates.length) return null;
+
+        const score = (textarea, index) => {
+            const selectorRank = TRANSLATION_TEXTAREA_SELECTORS.findIndex(selector => {
+                try { return textarea.matches(selector); }
+                catch (_) { return false; }
+            });
+            return {
+                textarea,
+                selectorRank: selectorRank >= 0 ? selectorRank : TRANSLATION_TEXTAREA_SELECTORS.length,
+                depth: getElementDepthWithin(item, textarea),
+                index,
+            };
+        };
+        return candidates
+            .map(score)
+            .sort((a, b) => (
+                a.selectorRank - b.selectorRank
+                || a.depth - b.depth
+                || a.index - b.index
+            ))[0]?.textarea || null;
+    }
+
+    function findTranslationTextareaInItem(item) {
+        return findPreferredTranslationTextarea(item);
     }
 
     function findTranslationTextareaForStringId(stringId) {

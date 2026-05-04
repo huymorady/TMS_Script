@@ -104,7 +104,7 @@
             updateBatchButtons(null);
             renderBatchTimeline(null);
             renderLogOutput();
-            renderReviewTable();
+            requestReviewRender('batch-run-render');
             return;
         }
 
@@ -139,7 +139,7 @@
         updateBatchButtons(run);
         renderBatchTimeline(run);
         renderLogOutput();
-        renderReviewTable();
+        requestReviewRender('batch-run-render');
     }
 
     // 사용 모델 미니 표시 (v0.7.48: 배치 활성 프롬프트 표시 제거 — Phase 슬롯 사용)
@@ -454,7 +454,6 @@
         reviewView.compareRunId = null;
         reviewView.filter = filter;
         setMainTab('review');
-        renderReviewTable();
     }
 
     function renderBatchTimeline(run) {

@@ -10,7 +10,7 @@
     // 리뷰 탭 필터/정렬 상태 (메모리 only — 세션 한정)
     // 비교 모드 상태 추가 — compareMode/compareRunId 가 set 되면
     // 검토 표 대신 직전 run 비교 표가 렌더된다.
-    const reviewView = { filter: 'all', sort: 'id', compareMode: false, compareRunId: null, compareIncludeOverrides: false, lastFailedIds: [], showOnlyFailed: false };
+    const reviewView = { filter: 'all', sort: 'id', compareMode: false, compareRunId: null, compareIncludeOverrides: false, lastFailedIds: [], showOnlyFailed: false, needsRender: true, hasRendered: false };
     // 로그 탭 필터/검색 상태
     const logView = { level: 'all', query: '' };
 

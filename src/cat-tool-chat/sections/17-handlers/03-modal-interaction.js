@@ -96,6 +96,20 @@
         }
     }
 
+    function isReviewTabActive() {
+        if (!modalEl || currentMainTab !== 'review') return false;
+        const panel = $('.tw-tab-content[data-tab-content="review"]', modalEl);
+        return !!panel?.classList.contains('active');
+    }
+
+    function requestReviewRender(reason = 'unknown') {
+        reviewView.needsRender = true;
+        reviewView.lastRenderRequest = reason;
+        if (!isReviewTabActive()) return false;
+        renderReviewTable();
+        return true;
+    }
+
     function setMainTab(tab) {
         currentMainTab = tab || 'chat';
         if (!modalEl) return;
@@ -111,7 +125,7 @@
             ensureBatchRun();
             renderBatchRun();
         } else if (currentMainTab === 'review') {
-            renderReviewTable();
+            requestReviewRender('tab-open');
         } else if (currentMainTab === 'logs') {
             renderLogOutput();
         }

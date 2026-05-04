@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.16)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.17)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -155,13 +155,15 @@
 **주요 entry point.**
 - `findStringItemByStringId(stringId)` — `data-key="stringItem{ID}"`
 - `extractStringIdFromItem(item)` — `stringItem(\d+)` 명시 패턴만 허용
+- `TRANSLATION_TEXTAREA_SELECTORS` — data/ARIA/class/placeholder 기반 번역 textarea 후보 우선순위
+- `findPreferredTranslationTextarea(item)` — selector rank → DOM depth → DOM 순서로 writable textarea 선택
 - `findTranslationTextarea(stringId)` — explicit → active → focused fallback
 - `findTranslationTextareaStrict(stringId)` — explicit only (apply/adopt 안전 경로)
 - `injectTextareaValue(textarea, value)` — `Object.getOwnPropertyDescriptor` setter + `input/change/n-input` 이벤트
 
 **주의사항.**
 - v0.7.32 #D6-P2-9: 채팅 apply/adopt에서 strict 강제 → 다른 셀 자동 쓰기 사고 차단
-- placeholder `请输入译文` 하드코드 (i18n 위험)
+- v0.8.17: exact placeholder 의존을 제거하고 `TRANSLATION_TEXTAREA_SELECTORS`와 `getElementDepthWithin`로 다국어 UI/nested editor fallback을 완화
 - triple event dispatch (Vue Naive UI 호환)
 
 ---
@@ -248,7 +250,8 @@
 **목적.** TMS DOM에서 active 세그먼트 위치, stringId 추출, 채팅·배치 통합 상태 조회.
 
 **주요 entry point.**
-- `findActiveStringItem()` — `.active` → focused textarea ancestor → top-most visible
+- `findActiveStringItem()` — `.active` → focused textarea ancestor → visible top/left fallback
+- `getVisibleStringItemCandidates(items)` — visible `.string-item` 후보를 `rect.top`, `rect.left` 순으로 정렬
 - `extractStringIdFromItem(item)` — `stringItem(\d+)` 명시 패턴만 허용
 - `getCurrentStringId(verbose)`
 - `getSegmentWorkState(stringId)` →
@@ -262,6 +265,7 @@
 **주의사항.**
 - finalCandidate 우선순위: phase45 revision (t≠null) → phase45 keep(phase3 유지) → phase3 → chat AI message
 - v0.8.16: `resolveFinalCandidate`가 `phase45_revision|phase45_keep|phase3|chat|none` 상태와 source를 함께 반환한다. 기존 `status`는 채팅/배치 존재 여부 의미로 유지
+- v0.8.17: 스크롤 fallback은 grid-like layout에서도 안정적이도록 visible item 후보를 top/left 기준으로 고른다
 - 스크롤 fallback (`rect.top < window.innerHeight/2`) 가정 깨지면 fragile
 - v0.8.12: 임의 tail number fallback 제거. `data-key`에 `stringItemNNN`이 없으면 ID를 알 수 없는 것으로 처리
 
@@ -405,12 +409,12 @@ run = {
 **주요 entry point.**
 - `createModal()` (factory)
 - `modalEl` (cached)
-- `setMainTab(tabName)`
+- `setMainTab(tabName)`, `requestReviewRender(reason)`
 - 컨텐츠 렌더러: `renderChatHistory()`, `renderBatchRun()`, `renderReviewTable()`, `renderLogOutput()`
 
 **주의사항.**
-- 모든 탭이 DOM에 존재(display:none 토글)
-- 헤더에 `tw-seg-info` (좁은 화면 overflow 위험)
+- review 탭 표는 숨은 상태에서 즉시 재렌더하지 않고 `reviewView.needsRender`로 지연한다
+- 헤더 `tw-seg-info`는 좁은 모달에서 2줄 clamp로 접힌다
 
 ---
 

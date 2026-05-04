@@ -1,4 +1,4 @@
-# cat-tool-chat 검증 매트릭스 (v0.8.16)
+# cat-tool-chat 검증 매트릭스 (v0.8.17)
 
 이 문서는 패치 종류별로 어떤 검증을 실행할지 정하는 기준표다.
 
@@ -51,6 +51,7 @@ git diff --stat
 | localStorage 상태 구조 | `npm run build`, `npm run verify`, `npm run test:local` | export/import, backup/restore 수동 smoke | 상태 schema 변경은 복원/정리 경로까지 영향이 간다. |
 | IndexedDB backup/restore | `npm run build`, `npm run verify`, `npm run test:local` | 수동 backup, 부분 restore, rollback 상황 확인 | 실패 시 부분 손실이 생기면 치명적이다. |
 | 리뷰 적용/textarea 주입 | `npm run build`, `npm run verify`, `npm run test:local` | 실제 TMS textarea 적용 smoke | 실제 DOM과 TMS 저장 상태가 관여한다. |
+| DOM targeting / lazy review render | `npm run build`, `node --test tools\source-layout.tests.js`, `npm run verify`, `npm run test:local` | 실제 TMS에서 다른 언어 UI/좁은 모달 smoke | selector fallback과 숨은 탭 렌더 지연은 실제 DOM 구조 영향을 받는다. |
 | release/version bump | `npm run build`, `npm run verify` | `git diff -- cat-tool-chat.user.js` | header, constants, 배포 파일 버전이 맞아야 한다. |
 | push 전 최종 확인 | `git status --short --branch`, 필요한 테스트 | `git fetch origin`, push 후 `git rev-parse HEAD`, `git rev-parse origin/main` | 로컬과 원격 HEAD 일치를 확인한다. |
 

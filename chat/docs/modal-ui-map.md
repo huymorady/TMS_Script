@@ -7,7 +7,7 @@
 - 버튼/탭/렌더 함수/상태 저장소의 연결고리를 한눈에 본다.
 - 새 패치 전에 어느 범위를 건드려야 하는지 빠르게 판단한다.
 
-기준 버전: `v0.8.16`
+기준 버전: `v0.8.17`
 
 주요 소스:
 - 모달 HTML: `src/cat-tool-chat/sections/16-modal/01-template.js`
@@ -83,7 +83,7 @@ flowchart TD
 |---|---|
 | `chat` | 별도 재렌더 없음. 세그먼트 로드 후 `renderChatHistory()`가 주로 갱신 |
 | `batch` | `ensureBatchRun()`, `renderBatchRun()` |
-| `review` | `renderReviewTable()` |
+| `review` | `requestReviewRender('tab-open')` → `renderReviewTable()` |
 | `logs` | `renderLogOutput()` |
 
 ---
@@ -212,7 +212,7 @@ flowchart TD
 | 배치 초기화 | `onBatchReset` | active batch run local record | `17-handlers/04-batch-render.js` |
 | 컴팩트 토글 | `toggleLsFlag` | `COMPACT_MODE` | `17-handlers/01-attach-handlers.js` |
 | prompt log 토글 | `toggleLsFlag` | `VERBOSE_PROMPT_LOG_ENABLED` | `17-handlers/01-attach-handlers.js` |
-| summary card 클릭 | `onBatchSummaryCardClick` | `reviewView.filter`, review tab 이동 | `17-handlers/04-batch-render.js` |
+| summary card 클릭 | `onBatchSummaryCardClick` | `reviewView.filter`, review tab 이동, lazy review render | `17-handlers/04-batch-render.js` |
 | 세그먼트 overlay | `openSegmentsOverlay`, `closeSegmentsOverlay` | run segments preview | `17-handlers/04-batch-render.js` |
 
 중요 보호 장치:

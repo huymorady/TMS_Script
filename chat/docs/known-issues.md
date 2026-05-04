@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.16 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.17 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -24,7 +24,6 @@
 | § | 라인 | 분류 | 내용 | 권장 조치 |
 |---|---|---|---|---|
 | §1 | 89 | 아키텍처 | `SCHEMA_MIGRATIONS`가 비어 있고 step 등록 강제 메커니즘 없음 | pre-commit 체크: `CURRENT_SCHEMA_VERSION` bump 시 step 추가 강제 |
-| §6 | 1428 | i18n | placeholder `请输入译文` 하드코드. TMS 다국어 UI 시 깨짐 | data attribute 기반 탐색 (예: `data-tms-lang-input`) |
 | §9 | 2490–2510 | 마이그 | 카테고리 ID 검증: 미래 ID(예: 99) silently drop. 버전 패스 없음 | snapshot에 `CATEGORY_ID_SET` 버전 저장, load 시 검증, 업그레이드 절차 문서화 |
 
 ---
@@ -44,7 +43,7 @@
 ### §6 / §7 (DOM · 세션)
 | 라인 | 분류 | 내용 | 권장 |
 |---|---|---|---|
-| §6 L1433 | 안전 | `findTranslationTextarea` fallback이 nested editor에서 오선택 가능 | DOM tree depth 우선 또는 data 속성 |
+| - | - | 현재 활성 이슈 없음 | - |
 
 ### §8 (IDB 백업)
 | 라인 | 분류 | 내용 | 권장 |
@@ -54,7 +53,6 @@
 ### §10/10b/10c (활성 세그먼트)
 | 라인 | 분류 | 내용 | 권장 |
 |---|---|---|---|
-| L2776 | 휴리스틱 | scroll fallback이 grid layout 가정 깨짐 | `rect.left` 기반 grid fallback |
 | - | - | 현재 활성 이슈 없음 | - |
 
 ### §11 / §12 (applied · override)
@@ -77,8 +75,7 @@
 ### §16 / §17 (UI · 핸들러)
 | 라인 | 분류 | 내용 | 권장 |
 |---|---|---|---|
-| §16 L4020 | 반응형 | `tw-seg-info` 헤더가 모바일 미고려 | breakpoint + collapsible |
-| §16 L4045–4100 | 성능 | 모든 탭 미리 렌더 | review 탭 lazy / virtual scroll |
+| - | - | 현재 활성 이슈 없음 | - |
 
 ### §18 / §19 (Show/Hide · 채팅)
 | 라인 | 분류 | 내용 | 권장 |
@@ -133,6 +130,7 @@
 | §1/§7/§15/§18 0.8.14 | 보관/성능 설정 | `LS_KEYS.STORAGE_TUNING` 기반으로 세션 TTL, 세션 백업 주기, batch run 보관 수, 오래된 run 기준일, 세그먼트 감지 간격을 워크스페이스 탭에서 조정 가능하게 하고 `saveBatchRuns`의 `skipGc === true` 계약을 명시적으로 정규화 |
 | §4/§15 0.8.15 | API/재시도 계약 | `fetchBatchNotes`가 100개 기본 청크에서 retryable 414/431/502/503/504 실패 시 청크를 절반으로 줄여 재시도하고, phase 결과 readback은 매 snapshot의 `fetchOk`를 검사한다. stale 결과는 짧은 확인 루프를 한 번 더 돈 뒤 최종 실패 처리 |
 | §5/§10 0.8.16 | 토큰/언어/최종 후보 | `TOKEN_PATTERN_PARTS`와 `buildTokenPattern`으로 보호 토큰 패턴을 조각화하고, `containsCjkIdeograph` 테스트로 Hangul/Kana false positive를 방지. `resolveFinalCandidate`가 `phase45_revision/phase45_keep/phase3/chat/none` 상태를 명시 |
+| §6/§10/§16 0.8.17 | DOM/반응형/렌더 | 번역 textarea 탐색을 `TRANSLATION_TEXTAREA_SELECTORS` + depth 기반 선택으로 바꾸고, visible segment fallback은 `rect.left` tie-break를 사용한다. 숨은 review 탭 렌더는 `requestReviewRender`로 지연하며, 좁은 모달에서 `tw-seg-info`를 2줄 clamp로 접는다 |
 
 ---
 

@@ -1,6 +1,8 @@
 
     function renderReviewTable() {
         if (!modalEl) return;
+        reviewView.needsRender = false;
+        reviewView.hasRendered = true;
         // 렌더 시작 시각 기록 (대량 run 감시용)
         renderReviewTable._t0 = (typeof performance !== 'undefined' ? performance.now() : Date.now());
         const summaryEl = $('.tw-review-summary', modalEl);

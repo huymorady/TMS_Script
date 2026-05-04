@@ -13,6 +13,14 @@ const batchActionsPath = path.join(
   "17-handlers",
   "07-batch-actions.js",
 );
+const batchRenderPath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "17-handlers",
+  "04-batch-render.js",
+);
 const attachHandlersPath = path.join(
   repoRoot,
   "src",
@@ -96,6 +104,37 @@ const activeSegmentPath = path.join(
   "cat-tool-chat",
   "sections",
   "10-active-segment.js",
+);
+const textareaDomPath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "06-textarea-dom.js",
+);
+const modalTemplatePath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "16-modal",
+  "01-template.js",
+);
+const modalStylesPath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "16-modal",
+  "02-styles.js",
+);
+const modalInteractionPath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "17-handlers",
+  "03-modal-interaction.js",
 );
 const appliedFromBatchPath = path.join(
   repoRoot,
@@ -211,6 +250,22 @@ function readCompactHelpersSource() {
 
 function readActiveSegmentSource() {
   return fs.readFileSync(activeSegmentPath, "utf8");
+}
+
+function readTextareaDomSource() {
+  return fs.readFileSync(textareaDomPath, "utf8");
+}
+
+function readModalTemplateSource() {
+  return fs.readFileSync(modalTemplatePath, "utf8");
+}
+
+function readModalStylesSource() {
+  return fs.readFileSync(modalStylesPath, "utf8");
+}
+
+function readModalInteractionSource() {
+  return fs.readFileSync(modalInteractionPath, "utf8");
 }
 
 function readAppliedFromBatchSource() {
@@ -816,4 +871,55 @@ test("token language and final candidate helpers are explicit", () => {
   ].forEach((snippet) => {
     assert.ok(activeSegment.includes(snippet), `active segment should include ${snippet}`);
   });
+});
+
+test("DOM targeting and responsive review UI helpers are explicit", () => {
+  const textareaDom = readTextareaDomSource();
+  const activeSegment = readActiveSegmentSource();
+  const modalTemplate = readModalTemplateSource();
+  const modalStyles = readModalStylesSource();
+  const modalInteraction = readModalInteractionSource();
+  const batchRender = fs.readFileSync(batchRenderPath, "utf8");
+  const batchActions = readBatchActionsSource();
+
+  [
+    "const TRANSLATION_TEXTAREA_SELECTORS = Object.freeze",
+    "function isWritableTranslationTextarea(",
+    "function getElementDepthWithin(",
+    "function findPreferredTranslationTextarea(",
+    "findPreferredTranslationTextarea(item)",
+  ].forEach((snippet) => {
+    assert.ok(textareaDom.includes(snippet), `textarea DOM helpers should include ${snippet}`);
+  });
+
+  [
+    "function getVisibleStringItemCandidates(",
+    "rect.left",
+  ].forEach((snippet) => {
+    assert.ok(activeSegment.includes(snippet), `active segment fallback should include ${snippet}`);
+  });
+
+  assert.ok(
+    modalTemplate.includes("needsRender: true") && modalTemplate.includes("hasRendered: false"),
+    "review view should carry lazy render state",
+  );
+  assert.ok(
+    modalInteraction.includes("function requestReviewRender(") &&
+      modalInteraction.includes("reviewView.needsRender = true") &&
+      modalInteraction.includes("currentMainTab === 'review'"),
+    "modal interaction should gate hidden review rendering",
+  );
+  assert.ok(
+    batchRender.includes("requestReviewRender('batch-run-render')"),
+    "batch render should request review rendering lazily",
+  );
+  assert.ok(
+    batchActions.includes("reviewView.needsRender = false") &&
+      batchActions.includes("reviewView.hasRendered = true"),
+    "actual review table render should mark lazy state",
+  );
+  assert.ok(
+    /\.tw-seg-info[\s\S]{0,220}-webkit-line-clamp:\s*2/.test(modalStyles),
+    "narrow header styles should clamp segment info",
+  );
 });

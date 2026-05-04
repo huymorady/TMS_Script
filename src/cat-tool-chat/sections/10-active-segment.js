@@ -2,6 +2,26 @@
     // ========================================================================
     // §10 활성 세그먼트 식별 (TMS Naive UI 기반, API Logger 독립)
     // ========================================================================
+    function getVisibleStringItemCandidates(items) {
+        const vw = window.innerWidth || document.documentElement.clientWidth || 0;
+        const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+        return [...(items || [])]
+            .map((item, index) => ({ item, index, rect: item.getBoundingClientRect() }))
+            .filter(({ rect }) => (
+                rect.bottom >= 0
+                && rect.top <= vh
+                && rect.right >= 0
+                && rect.left <= vw
+            ))
+            .sort((a, b) => {
+                const topA = a.rect.top >= 0 ? a.rect.top : vh + Math.abs(a.rect.top);
+                const topB = b.rect.top >= 0 ? b.rect.top : vh + Math.abs(b.rect.top);
+                const leftA = a.rect.left >= 0 ? a.rect.left : vw + Math.abs(a.rect.left);
+                const leftB = b.rect.left >= 0 ? b.rect.left : vw + Math.abs(b.rect.left);
+                return topA - topB || leftA - leftB || a.index - b.index;
+            });
+    }
+
     function findActiveStringItem() {
         // 1순위: .string-item.active (포커스된 세그먼트)
         const active = document.querySelector('.string-item.active');
@@ -14,14 +34,10 @@
             if (item) return item;
         }
 
-        // 3순위: 화면 상단에 보이는 첫 .string-item (스크롤 위치 기반)
+        // 3순위: 화면에 보이는 .string-item 중 위쪽, 왼쪽 순서 우선 (grid layout fallback)
         const items = document.querySelectorAll('.string-item');
-        for (const item of items) {
-            const rect = item.getBoundingClientRect();
-            if (rect.top >= 0 && rect.top < window.innerHeight / 2) {
-                return item;
-            }
-        }
+        const visible = getVisibleStringItemCandidates(items);
+        if (visible.length) return visible[0].item;
 
         return null;
     }

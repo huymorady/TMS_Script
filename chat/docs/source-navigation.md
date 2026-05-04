@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.16)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.17)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -75,7 +75,7 @@
 | §3 | `sections/03-activity.js` | activity ring, activity meta copy, debug activity surface |
 | §4 | `sections/04-api.js` | TMS API wrapper, task poll, saved result readback |
 | §5 | `sections/05-batch-compact-helpers.js` | batch JSON parsing, placeholder/TB/hanja validation, token pattern builder |
-| §6 | `sections/06-textarea-dom.js` | TMS textarea 탐색, strict 탐색, 값 주입 |
+| §6 | `sections/06-textarea-dom.js` | TMS textarea selector/depth 탐색, strict 탐색, 값 주입 |
 | §7 | `sections/07-sessions.js` | chat session CRUD, TTL prune, workspace stats |
 | §8 | `sections/08-idb-backup.js` | IndexedDB ring backup, restore, rollback |
 | §9 | `sections/09-prompts.js` | system prompt, phase prompt slot, category guideline, frame |
@@ -299,6 +299,47 @@ validatePhase3Compact / validatePhase45Compact
 getSegmentWorkState
 -> resolveFinalCandidate
 -> finalCandidateStatus / finalCandidateSource
+```
+
+---
+
+## v0.8.17 DOM targeting / responsive review helper 지도
+
+위치:
+- `src/cat-tool-chat/sections/06-textarea-dom.js`
+- `src/cat-tool-chat/sections/10-active-segment.js`
+- `src/cat-tool-chat/sections/16-modal/01-template.js`
+- `src/cat-tool-chat/sections/16-modal/02-styles.js`
+- `src/cat-tool-chat/sections/17-handlers/03-modal-interaction.js`
+- `src/cat-tool-chat/sections/17-handlers/04-batch-render.js`
+- `src/cat-tool-chat/sections/17-handlers/07-batch-actions.js`
+
+| 함수/상태 | 현재 위치 | 역할 |
+|---|---:|---|
+| `TRANSLATION_TEXTAREA_SELECTORS` | `06-textarea-dom.js` | data/ARIA/class/placeholder 기반 번역 textarea 후보 우선순위 |
+| `isWritableTranslationTextarea` | `06-textarea-dom.js` | disabled/readOnly/modal 내부 textarea를 제외 |
+| `getElementDepthWithin` | `06-textarea-dom.js` | nested editor fallback에서 얕은 textarea를 우선하기 위한 depth 계산 |
+| `findPreferredTranslationTextarea` | `06-textarea-dom.js` | selector rank → DOM depth → DOM 순서로 최적 textarea 선택 |
+| `getVisibleStringItemCandidates` | `10-active-segment.js` | visible `.string-item` 후보를 top/left 기준으로 정렬 |
+| `reviewView.needsRender/hasRendered` | `16-modal/01-template.js` | 숨은 review 탭 렌더 요청/실제 렌더 여부 |
+| `requestReviewRender` | `17-handlers/03-modal-interaction.js` | review 탭이 보일 때만 `renderReviewTable` 실행 |
+
+현재 연결:
+
+```text
+findTranslationTextareaInItem
+-> findPreferredTranslationTextarea
+   -> TRANSLATION_TEXTAREA_SELECTORS
+   -> getElementDepthWithin
+
+findActiveStringItem
+-> getVisibleStringItemCandidates
+   -> rect.top / rect.left sort
+
+renderBatchRun
+-> requestReviewRender('batch-run-render')
+   -> hidden이면 reviewView.needsRender=true
+   -> review tab이면 renderReviewTable
 ```
 
 ---
