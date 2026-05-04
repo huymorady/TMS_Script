@@ -4,11 +4,12 @@
 > **인증**: `sessionid` 쿠키 + `X-CSRFToken` 헤더 (double-submit)
 > **백엔드**: Django + gunicorn + Celery (비동기 작업), CloudFront 프록시
 > **프론트엔드**: Vue 3 + Naive UI + TailwindCSS (SPA, hash 기반 라우팅)
-> **최종 업데이트**: 2026-04-23 (당前文件 실측 + string_notes 발견)
-> **테스트 진행 상태**: A-1, B-1, B-2 전체 완료 / 워크플로우 스크립트 실측 보강 / 프로젝트 워크플로우 사전 조사 완료 / A-2, A-3, A-4, B-3~5, C-* 진행 중
+> **최종 업데이트**: 2026-05-05 (cat-tool-tb v5.0~v5.1 실측 보강)
+> **테스트 진행 상태**: A-1, B-1, B-2 전체 완료 / 워크플로우 스크립트 실측 보강 / 프로젝트 워크플로우 사전 조사 완료 / cat-tool-tb v5.0~v5.1 API 실측 반영 / A-2, A-3, A-4, B-3~5, C-* 진행 중
 
 ## 📋 목차
 
+0. [v5.0~v5.1 보강 요약](#v50v51-보강-요약)
 1. [엔드포인트 요약표](#엔드포인트-요약표)
 2. [인증 & 공통 규약](#인증--공통-규약)
 3. [엔드포인트 상세](#엔드포인트-상세)
@@ -22,6 +23,20 @@
 6. [검증된 동작 / 미확인 가설](#검증된-동작--미확인-가설)
 7. [주의사항 & 함정](#주의사항--함정)
 8. [변경 이력](#변경-이력)
+
+## v5.0~v5.1 보강 요약
+
+> 출처: `cat-tool-tb.user.js` v5.0 → v5.0.1 → v5.1 개발 과정 실측.
+> 검증 범위: `tms.skyunion.net`, projectId 46/77, languageId 27, `claude-sonnet-4-6` 중심.
+
+- `prefix_prompt_tran/`은 번역 엔드포인트지만, 실제로는 **자유 프롬프트 주입형 LLM 호출**처럼 사용할 수 있음.
+- `prefix_prompt` 22,563자까지 정상 처리 확인. 멀티라인, 표, 마커, 복잡한 지시가 모두 반영됨.
+- 서버는 `prefix_prompt` 뒤에 대상 세그먼트의 **원문 텍스트만** 자동으로 덧붙임. 시스템 메시지, 언어쌍, TM, 용어집, 노트는 자동 주입되지 않는 것으로 확인됨.
+- `prefix_prompt_tran/` 결과는 `task_results/`가 아니라 대상 세그먼트의 `active_result.result`에 저장됨.
+- v5.0~v5.1 실측에서는 `is_associated: false`도 `active_result.result`를 덮어썼음. 따라서 `false`를 "저장 안 됨" 모드로 보면 안 됨.
+- 더미 세그먼트로 검수/분석용 호출을 할 때는 호출 전 `active_result.result`와 `translator_type`을 백업하고, 완료 후 `results_active/`로 복원해야 함.
+- `model_list/`의 `data`는 객체 배열이 아니라 단순 문자열 배열임. `models[0].name` 접근은 실패함.
+- `translator_type`은 `1`(수동 입력 또는 TM 적용 추정), `2`(AI 번역)가 관찰됨. 전체 매핑은 아직 B-3로 남김.
 
 ## 엔드포인트 요약표
 
@@ -147,6 +162,8 @@ POST /api/translate/strings/{string_id}/gpt_translate/
 
 **용도**: 사용자 지시문을 주입한 LLM 번역. **배치 처리 & 다언어 동시 지원**.
 
+v5.0~v5.1 실측 기준으로는 번역 UI용 엔드포인트이면서도, `prefix_prompt`를 거의 그대로 모델에 전달하는 **일반 목적 LLM 호출 통로**처럼 동작한다. 단, 응답은 항상 대상 세그먼트의 `active_result.result`에 저장되는 부산물이 있다.
+
 **요청**
 ```
 POST /api/translate/projects/{project_id}/prefix_prompt_tran/
@@ -166,7 +183,7 @@ POST /api/translate/projects/{project_id}/prefix_prompt_tran/
 | `language_id_list` | int[] | 타겟 언어 배열 (다언어 동시 가능) |
 | `string_id_list` | int[] | 세그먼트 ID 배열 (배치 가능) |
 | `prefix_prompt` | string | 사용자 지시문 |
-| `is_associated` | bool | ⚠️ 복잡한 동작 → [검증된 동작](#검증된-동작--미확인-가설) 참조 |
+| `is_associated` | bool | ⚠️ 저장 여부를 제어하는 안전 스위치가 아님 → [검증된 동작](#검증된-동작--미확인-가설) 참조 |
 | `model` | string | LLM 모델 |
 
 **응답 (즉시)**
@@ -179,6 +196,8 @@ POST /api/translate/projects/{project_id}/prefix_prompt_tran/
 - task_id 받고 `task_results/{uuid}/` 폴링으로 완료 확인
 - **실제 번역 결과는 task_results 응답이 아니라 서버가 직접 DB에 저장**
 - Celery task 이름: `translate.prefix_prompt_tran`
+- `task_results/`의 `SUCCESS`는 작업 완료 신호일 뿐, 실제 결과 본문은 포함하지 않음
+- v5.0~v5.1 실측: 단일 세그먼트는 5초 폴링 1회로 SUCCESS 가능, 9개 배치는 약 20초 관찰
 
 **결과 조회 경로 (2026-04-23 실측 정정)**
 
@@ -193,15 +212,31 @@ POST /api/translate/projects/{project_id}/prefix_prompt_tran/
 → **클라이언트는 항상 `strings/?id=...`의 `active_result.result`를 조회해야 함**.
 → `results_active/`는 **수동 저장용 POST 전용** 엔드포인트이며, 조회는 `strings/` 를 통해야 함.
 
-**프롬프트 자유도 (2026-04-23 실측)**
+**프롬프트 자유도 (2026-04-23~2026-05-05 실측)**
 
 `prefix_prompt`는 **완전한 자유 텍스트**로 확인됨. 다음이 모두 가능:
 
 - 멀티라인 (줄바꿈, `\n` 모두 가능)
-- 수 KB 길이 (3000자 이상 실측 정상 작동)
+- 수 KB~2만자대 길이 (3KB+, 9,761자, 22,563자 정상 처리 확인)
 - 특수 문자 (이모지, HTML 엔티티, 백틱 등)
 - 구조화된 섹션 (`=== 섹션 ===` 등 마커 포함)
 - **페르소나/대화 이력 인젝션**이 LLM에 실제로 반영됨 (소녀 말투 테스트 등 검증)
+- 마크다운 표, JSON 스키마 강제, 고유 마커 기반 출력 제한도 정상 작동
+
+**서버 자동 주입 컨텍스트 (2026-05-05 실측)**
+
+`prefix_prompt_tran/` 호출 시 서버가 자동으로 덧붙이는 것은 `string_id_list[i]`에 해당하는 **원문 텍스트**뿐으로 관찰됨.
+
+| 항목 | 자동 주입 여부 |
+|---|---|
+| 원문 텍스트 | ✅ |
+| 시스템 메시지 / 번역가 역할 | ❌ |
+| 언어쌍 지시 | ❌ |
+| TM / 용어집 / TB | ❌ |
+| 세그먼트 노트 | ❌ |
+| 추가 user 메시지 | ❌ |
+
+→ `prefix_prompt`가 모델 입력의 대부분을 차지한다. 다만 서버가 끝에 원문을 붙이므로, 검수/분석용 호출에서는 "뒤에 붙는 원문은 답변 대상이 아니라 참고 텍스트"라는 가드를 명시하는 것이 안전함.
 
 **권장 프롬프트 조립 패턴**
 
@@ -230,18 +265,20 @@ POST /api/translate/projects/{project_id}/prefix_prompt_tran/
 
 실제로 이 패턴으로 다턴 대화형 번역이 안정적으로 작동함 (v0.3.2 스크립트 검증).
 
-**`is_associated` 플래그 실측 (2026-04-23 재검증)**
+**`is_associated` 플래그 실측 (2026-04-23, 2026-05-05 재검증)**
 
-이전의 "강제/안전 모드" 가설은 부분 수정됨:
+2026-04-23 워크플로우 실측에서는 `false + 미번역 세그먼트`가 저장되지 않는 사례가 있었지만, 2026-05-05 cat-tool-tb v5.0~v5.1 실측에서는 `is_associated: false`도 `active_result.result`를 덮어썼음.
 
-| 상태 | `is_associated: true` | `is_associated: false` |
+| 실측일 | 조건 | 결과 |
 |---|---|---|
-| 기존 번역 있음 | 지시문을 번역에 적용 | 지시문을 번역에 적용 |
-| 기존 번역 없음 | ✅ **새 번역 생성 + 지시 반영** | ⚠️ **번역이 저장되지 않음** |
+| 2026-04-23 | 미번역 세그먼트 + `false` | task SUCCESS, 저장 스킵 사례 관찰 |
+| 2026-05-05 | project 46/77, language 27 + `false` | task SUCCESS, `active_result.result` 저장/덮어쓰기 관찰 |
 
-→ **워크플로우 구현에서는 `is_associated: true` 권장** (신규/기존 모두 안전).
-→ `false`는 기존 번역을 수정하는 맥락에서만 안전.
-→ 이전 A-1의 "`true`에서 지시 약하게 반영" 관찰은 LLM 확률적 변동으로 추정 (재현 불일치).
+**현재 구현 계약**
+- `is_associated: false`를 "저장 안 함" 또는 "읽기 전용" 모드로 쓰면 안 됨.
+- `prefix_prompt_tran/` 호출은 `true/false`와 무관하게 대상 세그먼트의 번역 칸을 덮어쓸 수 있다고 보고 방어해야 함.
+- 현재 chat 스크립트의 번역 워크플로우는 기존처럼 `is_associated: true`를 유지하는 편이 안전함.
+- 검수/분석용 더미 호출은 호출 전 `active_result.result`와 `translator_type`을 백업하고, 완료 후 `results_active/`로 복원해야 함.
 
 **두 가지 진입점 (B-2-c 검증)**
 1. **개별 세그먼트 모달** (Image 5): `string_id_list: [단일 ID]`
@@ -493,8 +530,9 @@ POST /api/translate/results_active/
 | 값 | 출처 | 확신도 |
 |---|---|---|
 | `null` | 빈 번역 (초기화) | ✅ |
+| `1` | 수동 입력 또는 TM 적용 추정 | ⚠️ 실측 1건 |
 | `2` | AI 번역 결과 | ✅ |
-| `0 / 1 / 3 / ...` | 미확인 (TODO: B-3) | ❓ |
+| `0 / 3 / ...` | 미확인 (TODO: B-3) | ❓ |
 
 **`chat` 필드**: 현재까지 항상 `[]`. LLM과의 대화 이력 저장 자리 추정. (TODO: C-2)
 
@@ -793,6 +831,8 @@ GET /api/translate/model_list/
 { "data": ["claude-sonnet-4-6", "gpt-5.2-chat", "deepseek-v3"] }
 ```
 
+**응답 구조 주의 (2026-05-05 재확인)**: `data`는 객체 배열이 아니라 단순 문자열 배열이다. `models[0].name`처럼 접근하면 실패하고, `models[0]`을 그대로 모델명으로 사용해야 함.
+
 #### ⑫ 사용자 설정 — `user_translate_configs/`
 
 **조회**: `GET /api/translate/user_translate_configs/?k_type={k_type}`
@@ -941,15 +981,16 @@ GET /api/translate/task_results/{task_uuid}/
 
 **`status` 값**
 - `SUCCESS` ✅ 확인됨
-- `STARTED` ✅ 확인됨 (B-2-a) — 작업 실행 중. `result: null`
+- `STARTED` ✅ 확인됨 (B-2-a) — 작업 실행 중. `result: null`, `{}` 또는 진행 카운터 가능
 - `PENDING` / `FAILURE` / `RETRY` ❓ 이 시스템에서 확인 안 됨 (TODO: B-5)
 
 **`result` 필드**
 - JSON 문자열 (이중 인코딩 주의!)
 - 파싱하면 `{TOTAL, SUCCESS, FAILURE, PROCESS}` 카운터
-- `PROCESS` = **처리 대상 총 수** (진행률 아님, `TOTAL`과 동일)
-- 진행률 = `SUCCESS / TOTAL`
-- **실제 번역 결과는 여기 없음** — 별도로 `results/` 나 `results_active/` 조회해야 함
+- `PROCESS` = **현재까지 처리된 수**. 작은 배치에서는 곧바로 `TOTAL`과 같아 보일 수 있음
+- 진행률은 `SUCCESS / TOTAL`을 우선 사용하고, `SUCCESS`가 아직 없으면 `PROCESS / TOTAL`을 보조값으로 사용
+- **실제 번역 결과는 여기 없음** — `strings/?id=...` 응답의 `data[0].active_result.result`를 조회해야 함
+- `FAILURE` 상태에서는 `traceback` 필드에 에러 정보가 들어올 수 있음
 
 **관찰된 Celery task 이름**
 - `translate.prefix_prompt_tran` (AI指令 — 개별/T메뉴 공용)
@@ -1196,13 +1237,14 @@ fetch(url, {
 
 #### ⑧ Celery task의 STARTED → SUCCESS 전이 (B-2-a 검증)
 - 첫 폴링에서 `STARTED` 상태 포착 가능 (작업 시작 직후)
-- `STARTED` 상태에서 `result: null`
+- `STARTED` 상태에서 `result: null`, `{}` 또는 진행 카운터 가능
 - 약 5초 후 2차 폴링에서 `SUCCESS` + 카운터 포함 `result`
 
-#### ⑨ `result.PROCESS` 필드 의미 (B-2-a 검증)
-- 배치 크기 3 → `PROCESS: 3`
-- `PROCESS = TOTAL` (진행률이 아닌 처리 대상 총 수)
-- 실제 진행률은 클라이언트가 `SUCCESS / TOTAL` 로 계산해야 함
+#### ⑨ `result.PROCESS` 필드 의미 (B-2-a 재검증 반영)
+- 배치 크기 3처럼 작은 작업은 첫 SUCCESS에서 `PROCESS = TOTAL`로 보일 수 있음
+- 21개/177개 실측에서는 `PROCESS`가 중간값으로 증가함
+- 현재 결론: `PROCESS`는 **현재까지 처리된 수**
+- 진행률은 `SUCCESS / TOTAL`을 우선 사용하고, `SUCCESS`가 없으면 `PROCESS / TOTAL`을 보조로 사용
 
 #### ⑩ 태그/플레이스홀더 자동 보존 (B-2-a 검증)
 - `%s`, `{0}` 등 번역 시 자동 유지
@@ -1254,11 +1296,12 @@ fetch(url, {
 - `results/`와 `results_history/`의 용도는 아마도 **검수 완료본 / 확정 이력** — 번역이 workflow 단계를 거쳐야 여기 나타날 것으로 추정
 
 #### ⑱ `prefix_prompt`는 구조화된 자유 텍스트 (2026-04-23 실측)
-- 수 KB 길이, 멀티라인, 특수문자, 이모지, 섹션 마커(`===`) 등 모두 정상 작동
+- 수 KB~2만자대 길이, 멀티라인, 특수문자, 이모지, 섹션 마커(`===`) 등 모두 정상 작동
+- 2026-05-05 추가 실측: 9,761자와 22,563자 모두 정상 처리
 - **페르소나 주입 효과 확인**: "애니메풍 소녀 말투" 같은 지시에 번역 스타일이 극단적으로 변함 (어미 `~요!`, `☆` 등 반영)
 - **대화 이력 인젝션 효과 확인**: `[사용자]`/`[AI]` 라벨로 이전 대화를 넣으면 LLM이 실제로 맥락으로 처리
 - 결론: 서버는 prefix_prompt를 LLM 최종 프롬프트에 거의 그대로 주입하는 것으로 보임
-- 한계: 상한 미확정 (3KB+ 정상, 100KB급은 미테스트)
+- 한계: 상한 미확정 (22,563자 정상, 100KB급은 미테스트)
 
 #### ⑲ DOM과 API string_id 정렬 (2026-04-23 워크플로우 스크립트 검증)
 - `.string-item` 의 `data-key="{prefix}stringItem{id}"` 패턴에서 **뒤쪽 숫자가 API의 `strings.id`와 정확히 일치**
@@ -1300,36 +1343,43 @@ fetch(url, {
 - `col` 번호가 note 종류 구분 (배치명/담당자/모듈/Key 등, 프로젝트별 스키마 고정)
 - 기존 세그먼트 상세 응답의 `extra_info: {}`와는 완전히 분리된 별도 엔드포인트
 
+#### ㉕ `prefix_prompt_tran/` 더미 세그먼트 호출과 복원 패턴 (2026-05-05)
+- `prefix_prompt_tran/`은 일반 LLM 호출처럼 쓸 수 있지만, 응답을 대상 세그먼트의 `active_result.result`에 저장함
+- `is_associated: false`도 v5.0~v5.1 실측에서는 저장/덮어쓰기 발생
+- 서버는 `prefix_prompt` 뒤에 원문 텍스트만 자동으로 붙임. TM, 용어집, 노트, 언어쌍은 자동 주입되지 않는 것으로 확인
+- 검수/분석용 더미 호출은 대상 세그먼트의 `active_result.result`와 `translator_type`을 먼저 백업해야 함
+- 호출 완료 후 `POST /api/translate/results_active/`에 `{language, result, translator_type, belong_to}`를 보내 원래 번역문으로 복원
+- 복원 후 `strings/?id=...`를 재조회해 `active_result.result`가 원래 값과 같은지 확인
+
 ### ⚠️ 부분 검증 (샘플 1~2회)
 
-#### ④ `is_associated` 플래그 동작 (2026-04-23 재검증 및 수정)
+#### ④ `is_associated` 플래그 동작 (2026-04-23, 2026-05-05 재검증)
 
-**관찰된 패턴 (워크플로우 스크립트 실측)**:
+**관찰된 패턴**:
 
-| 기존 번역 | `is_associated` | 결과 |
+| 실측일 | 조건 | 결과 |
 |---|---|---|
-| 있음 | `true` | 지시문 반영된 새 번역 (변경됨) |
-| 있음 | `false` | 지시문 반영된 새 번역 (변경됨) |
-| **없음** | **`true`** | ✅ **정상 번역 생성 + DB 저장** |
-| **없음** | **`false`** | ⚠️ **task SUCCESS이지만 저장 안 됨** |
+| 2026-04-23 | 미번역 세그먼트 + `false` | task SUCCESS, 저장 스킵 사례 관찰 |
+| 2026-05-05 | project 46/77, language 27 + `false` | task SUCCESS, `active_result.result` 저장/덮어쓰기 관찰 |
 
 **현재 결론**:
-- `true` = 세그먼트에 번역이 없어도 **새로 생성**하는 모드 (생성·수정 겸용)
-- `false` = **기존 번역을 수정**하는 모드. 기존 번역이 없으면 "수정할 게 없다"고 판단해 저장 없이 종료
+- `is_associated`는 저장 여부를 보장하는 스위치가 아님
+- `false`도 저장 부산물을 만들 수 있으므로, 읽기 전용 LLM 호출처럼 취급하면 위험함
+- 안전한 구현은 `prefix_prompt_tran/` 호출 전후로 대상 세그먼트를 백업/복원하는 방식
 
 **이전 가설과 차이**:
 - 이전에 "`true`에서 지시문 약하게 반영됨"이라 기록됐으나, **재현되지 않음** (LLM 확률 변동으로 보임)
-- 이전에 "없음/false" TODO였던 케이스가 "저장 안 됨"으로 확정
+- 이전에 "`false`는 미번역 세그먼트에서 저장 안 됨"으로 정리했으나, v5.0~v5.1 실측에서 반례가 생김
 
 **스크립트 구현 권고**:
 - 워크플로우 / 대화형 번역 모듈에서는 **`is_associated: true` 고정** 사용
-- `false`는 특수 용도(기존 번역 다듬기)에서만 고려
+- 검수/분석용 더미 세그먼트 호출에서는 `true/false`와 관계없이 백업/복원을 필수로 봄
 
-**미확인**: 기존 번역이 있을 때 `true`와 `false`의 결과 품질 차이가 통계적으로 유의한지 (A/B 대량 테스트 필요).
+**미확인**: `true`일 때 연관 세그먼트가 LLM 입력에 어떻게 추가되는지, 기존 번역이 있을 때 `true`와 `false`의 결과 품질 차이가 통계적으로 유의한지.
 
 ### ❓ 미확인 가설
 
-- `is_associated: false` + 번역 없음 상태의 동작
+- `is_associated: true`일 때 연관 세그먼트 자동 주입 방식
 - `use_note`의 AI指令 포함 여부 (페이로드에 필드 없음)
 - AI指令에 context window(주변 세그먼트) 자동 주입 여부
 - 동시 요청 시 rate limit
@@ -1348,10 +1398,11 @@ fetch(url, {
    - `data.result`가 문자열인데 그 안에 또 JSON
    - 파싱: `JSON.parse(response.data.result)`
 
-3. **`is_associated: false` + 미번역 세그먼트는 저장되지 않음**
-   - 서버는 task SUCCESS로 응답하지만 실제로 DB에 아무것도 안 씀
-   - 워크플로우/대화형 스크립트는 **`is_associated: true` 고정** 사용
-   - 상세: [is_associated 플래그 동작](#-is_associated-플래그-동작-2026-04-23-재검증-및-수정)
+3. **`prefix_prompt_tran/`은 대상 세그먼트 번역 칸을 덮어쓸 수 있음**
+   - `is_associated: false`도 v5.0~v5.1 실측에서는 저장/덮어쓰기 발생
+   - 검수/분석용 LLM 호출이라도 더미 세그먼트의 `active_result.result`가 바뀔 수 있음
+   - 호출 전 `active_result.result`와 `translator_type`을 백업하고, 완료 후 `results_active/`로 복원
+   - 상세: [prefix_prompt_tran/ 더미 세그먼트 호출과 복원 패턴](#-prefix_prompt_tran-더미-세그먼트-호출과-복원-패턴-2026-05-05)
 
 4. **번역 조회는 `strings/?id=...`의 `active_result`로만**
    - `results/` 와 `results_history/` 는 빈 배열 반환 (검수 완료용 추정)
@@ -1403,12 +1454,13 @@ fetch(url, {
 |---|---|
 | 2026-04-22 | 문서 최초 작성. 엔드포인트 19개 식별. A-1 완료. |
 | 2026-04-22 | **B-1 완료**. 주요 변경: (1) AI重写가 `gpt_translate/`의 `rewrite` 필드로 구현됨을 확인. (2) 세그먼트 상세 응답의 풍부한 메타정보(char_limit, match_terms, match_regexs, origin_string_html, active_result 등) 문서화. (3) 신규 엔드포인트 추가: `files/all/` (진행률 포함 파일 목록), `pre_tran_properties/` (預翻译 프리셋). 총 엔드포인트 22개. |
-| 2026-04-22 | **B-2-a 완료**. 주요 변경: (1) 預翻译 엔드포인트 확정: `POST /api/translate/projects/{pid}/pre_tran/`. (2) UI 토글 → 페이로드 필드 매핑 10개 확정 (limit_untran, memory_used, memory_threshold, gpt_used, google_used, use_note, auto_save, model, string_id_list, file_id_list). (3) task `STARTED` 상태 최초 포착, 폴링 흐름 실측. (4) `PROCESS = TOTAL` 의미 확정 (진행률 아님). (5) 上下文设置이 pre_tran/ 페이로드에 포함되지 않음 확인 → 별도 채널 존재 예상. |
+| 2026-04-22 | **B-2-a 완료**. 주요 변경: (1) 預翻译 엔드포인트 확정: `POST /api/translate/projects/{pid}/pre_tran/`. (2) UI 토글 → 페이로드 필드 매핑 10개 확정 (limit_untran, memory_used, memory_threshold, gpt_used, google_used, use_note, auto_save, model, string_id_list, file_id_list). (3) task `STARTED` 상태 최초 포착, 폴링 흐름 실측. (4) 작은 배치에서 `PROCESS = TOTAL`처럼 보이는 사례 기록(이후 2026-04-23 재검증에서 실시간 완료 카운터로 수정). (5) 上下文设置이 pre_tran/ 페이로드에 포함되지 않음 확인 → 별도 채널 존재 예상. |
 | 2026-04-22 | **B-2-d 완료**. 주요 변경: (1) 上下文设置 저장처 확정: `user_translate_configs/ k_type=ctx`. 키 3개 확인: `prev_num`, `next_num`, `use_translation`. (2) user_translate_configs POST 방식 확인: body가 배열 형태의 upsert (id 불필요, {k_type,key} 조합이 unique). (3) 조회/저장 type 불일치 확인: POST시 숫자, GET 응답은 문자열. (4) 신규 수수께끼: pre_tran/에 ctx 값이 안 들어감 → 서버가 세션 기반 조회하는지 미확정. |
 | 2026-04-22 | **B-2-b 완료** (ctx 간접 검증 병행). 주요 변경: (1) 当前文件 모드 페이로드 확정: `file_id_list` 사용, **`string_id_list` 필드 자체 생략**. (2) 두 모드의 mutually exclusive 구조 확인. (3) 예상외 발견: 预翻译 모달 확인 시 `user_translate_configs/`에 ctx 값 **중복 POST** 발생. 모달 내부 UI가 전역 ctx 저장소 공유. (4) ctx 서버 사용 여부는 단일 세그먼트 테스트로는 판별 불가 — TODO로 이관. (5) `limit_untran: false` + 当前文件은 기번역 세그먼트도 덮어쓰는 위험성 확인. |
 | 2026-04-22 | **B-2-c 완료 (B-2 시리즈 종료)**. 주요 변경: (1) T메뉴 AI指令 → 选中字符串이 `prefix_prompt_tran/` 재사용 확정. 개별 세그먼트 모달과 완전 동일 엔드포인트·페이로드. (2) 🆕 `result_clear/` 엔드포인트 발견 (清除译文). 두 모드 지원: `{lang_ids, str_ids}` (선택) vs `{lang_ids, file_id}` (파일). (3) 엔드포인트 간 필드명 불일치 문서화: `lang_ids`/`str_ids`/`file_id`(단수) 등 기존 네이밍과 다름. (4) 폴링 간격 5초 고정 재확인 (9개 배치 4회 폴링 관찰). (5) prefix_prompt_tran가 pre_tran보다 약 4배 느림 확인 (9개 기준 20s vs 5s). |
-| 2026-04-23 | **대화형 번역 워크플로우 스크립트 개발 실측 대폭 반영** (v0.3.2). 주요 변경: (1) **번역 결과 저장 위치 정정**: `results/`는 늘 빈 배열이며, 실제 번역은 `strings/?id=...` 응답의 `active_result.result`에 있음. 워크플로우 구현은 여기서 조회해야 함. (2) **`is_associated` 플래그 재해석**: `true`는 생성·수정 겸용 안전 모드, `false`는 **미번역 세그먼트에서 저장 스킵**. 대화형 스크립트는 `true` 고정 권장. (3) **`prefix_prompt` 자유도 확인**: 수 KB 멀티라인 + 구조화된 섹션 + 페르소나/대화 이력 인젝션이 모두 LLM에 실제 반영됨 (애니메풍 소녀 말투 등 검증). (4) **프론트엔드 DOM 구조 섹션 신설**: URL hash 구조, `.string-item.active` 활성 세그먼트 식별, `data-key="...stringItem{id}"` 패턴으로 API string_id 직접 추출, Naive UI textarea 값 주입(네이티브 setter 우회 + input/change 이벤트), CSRF 토큰 획득 등 유저스크립트 통합에 필요한 모든 패턴 문서화. (5) **Vue 3 + Naive UI + TailwindCSS + hash SPA** 프론트엔드 스택 명시. (6) 번역 조회 베스트 프랙티스 코드 스니펫 추가. |
+| 2026-04-23 | **대화형 번역 워크플로우 스크립트 개발 실측 대폭 반영** (v0.3.2). 주요 변경: (1) **번역 결과 저장 위치 정정**: `results/`는 늘 빈 배열이며, 실제 번역은 `strings/?id=...` 응답의 `active_result.result`에 있음. 워크플로우 구현은 여기서 조회해야 함. (2) **`is_associated` 플래그 재해석**: `true`는 생성·수정 겸용 안전 모드, `false`는 **미번역 세그먼트에서 저장 스킵 사례** 관찰(이후 2026-05-05 반례로 안전 규칙 수정). (3) **`prefix_prompt` 자유도 확인**: 수 KB 멀티라인 + 구조화된 섹션 + 페르소나/대화 이력 인젝션이 모두 LLM에 실제 반영됨 (애니메풍 소녀 말투 등 검증). (4) **프론트엔드 DOM 구조 섹션 신설**: URL hash 구조, `.string-item.active` 활성 세그먼트 식별, `data-key="...stringItem{id}"` 패턴으로 API string_id 직접 추출, Naive UI textarea 값 주입(네이티브 setter 우회 + input/change 이벤트), CSRF 토큰 획득 등 유저스크립트 통합에 필요한 모든 패턴 문서화. (5) **Vue 3 + Naive UI + TailwindCSS + hash SPA** 프론트엔드 스택 명시. (6) 번역 조회 베스트 프랙티스 코드 스니펫 추가. |
 | 2026-04-23 | **프로젝트 워크플로우 사전 조사 완료**. 주요 변경: (1) 🆕 **`string_notes/` 엔드포인트 발견**: 세그먼트 备注(엑셀 부가 컬럼) 조회·수정. 스키마(`id`, `content`, `row`, `col`, `strings[]`), 반복 파라미터로 배치 조회, 여러 언어 세그먼트가 하나의 note를 공유하는 `strings` 배열 구조 문서화. 프로젝트 워크플로우 분석 단계에서 LLM에 부가 맥락 주입용으로 활용 가능. (2) **`pre_tran/`은 `prefix_prompt` 무시 확정**: 필드를 보내도 200 OK지만 결과에 반영 안 됨. silently drop. 따라서 프로젝트 워크플로우에서 지시문 주입 시 `pre_tran/` 사용 불가, `prefix_prompt_tran/` 배치 호출로 전략 확정. (3) **`PROCESS` 필드 재해석**: 이전 "`PROCESS = TOTAL`"은 작은 배치(3개) 특성. 177개 실측에서 `PROCESS`가 실시간 완료 카운터임 확정. 진행률 UI는 `PROCESS/TOTAL*100`. (4) **성능 실측**: `pre_tran/` 177 세그먼트 355초 (약 2초/세그먼트), 21 세그먼트 50초. `prefix_prompt_tran/` 대비 2배 빠름, 서버 내부 병렬화 추정. (5) **`pre_tran/` 완료 시 SPA 재마운트 관찰**: `users/me/`, `projects/` 등이 다시 호출됨. 콘솔 휘발성 변수 사라짐. (6) 세그먼트 상세의 `end_of`, `extra_info` 관찰 추가. 엔드포인트 총 25개. |
+| 2026-05-05 | **cat-tool-tb v5.0~v5.1 실측 보강**. 주요 변경: (1) `prefix_prompt_tran/`을 자유 프롬프트형 LLM 호출 통로로 사용할 수 있음을 명시. (2) `prefix_prompt` 22,563자 정상 처리, 마커/JSON/마크다운 제어 안정성 기록. (3) 서버 자동 주입 컨텍스트가 원문 텍스트뿐이며 TM/용어집/노트/언어쌍은 자동 주입되지 않는 것으로 정리. (4) `is_associated:false`도 저장/덮어쓰기 가능하다는 반례 반영, 더미 세그먼트 백업/복원 패턴 추가. (5) `model_list/`가 문자열 배열임을 재확인. (6) `translator_type:1` 관찰 추가. |
 
 ## 📍 다음 업데이트 대기 항목
 
@@ -1423,13 +1475,13 @@ fetch(url, {
 - [x] ~~**`pre_tran/` prefix_prompt 지원 여부**~~ → silently drop 확정 (2026-04-23 완료)
 - [x] ~~**PROCESS 필드 재검증**~~ → 실시간 진행률 확정 (2026-04-23 완료)
 - [x] ~~**备注 조회 방법**~~ → `string_notes/` 발견 (2026-04-23 완료)
-- [ ] **B-3**: `translator_type` 전체 매핑
+- [ ] **B-3**: `translator_type` 전체 매핑 (`1` 수동/TM 추정, `2` AI 확인)
 - [ ] **B-2-e (신규)**: T메뉴 → AI指令 → `当前文件` 모드 페이로드 (pre_tran 패턴 재사용인지)
 - [ ] **ctx 서버 사용 추가 검증**: 문맥 의존도 높은 대사/스토리 세그먼트로 재테스트
 
 ### 중간 우선순위
 - [ ] **A-2**: 배치 크기 한계 (`prefix_prompt_tran/` 50+ 세그먼트 배치, URL 길이 포함)
-- [ ] **A-3**: `prefix_prompt` 길이 하드 제한 (멀티라인·3KB+ 정상 작동 확인, 상한 미확정)
+- [ ] **A-3**: `prefix_prompt` 길이 하드 제한 (22,563자 정상 작동 확인, 상한 미확정)
 - [ ] **A-4**: AI指令과 노트 관계 (`prefix_prompt_tran/`이 `use_note` 필드 지원하는지)
 - [ ] **B-4**: 谷歌翻译 엔드포인트
 - [ ] **B-5**: task 에러 케이스 (`FAILURE`, `traceback`)
