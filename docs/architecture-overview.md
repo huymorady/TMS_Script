@@ -3,6 +3,7 @@
 대상 파일: `cat-tool-chat.user.js` (배포용 단일 IIFE), `src/cat-tool-chat/` (manifest 기반 원본).
 관련 문서:
 - 모듈별 상세: [section-reference.md](section-reference.md)
+- 소스 위치 / 함수 역할 안내: [source-navigation.md](source-navigation.md)
 - 알려진 이슈 / 개선 후보: [known-issues.md](known-issues.md)
 - 배치 탭 v1 스펙: [chat-modal-batch-tabs-spec-plan.md](chat-modal-batch-tabs-spec-plan.md)
 

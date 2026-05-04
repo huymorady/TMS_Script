@@ -1,7 +1,7 @@
 # TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.2)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
-상위 문서: [architecture-overview.md](architecture-overview.md). 이슈는 [known-issues.md](known-issues.md).
+상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
 
 각 섹션 항목 형식:
 - **목적** — 한두 줄
@@ -398,6 +398,20 @@ run = {
 - Phase 실행 분해: `validateBatchPhaseStart`, `confirmBatchStorageOverwrite`, `confirmBatchOverridePreservation`, `prepareBatchPhaseRun`, `executeBatchPhaseTask`, `handleBatchPhaseSuccess`, `handleBatchPhaseFailure`
 - 검토: `applyBatchTranslationsByIds`, `onReviewOverrideGc`, `onToggleFailedOnly`
 - 토글: 메인탭, compact mode, prompt log toggle, settings
+
+**Phase 실행 helper 역할 (v0.8.2).**
+
+| 함수 | 원본 파일 | 역할 |
+|---|---|---|
+| `validateBatchPhaseStart` | `sections/17-handlers/07-batch-actions.js` | 실행 중 상태, 수집 여부, phase 선행 조건 검사 |
+| `confirmBatchStorageOverwrite` | `sections/17-handlers/07-batch-actions.js` | `storageStringId` 기존 내용 조회와 덮어쓰기 확인 |
+| `confirmBatchOverridePreservation` | `sections/17-handlers/07-batch-actions.js` | 직접 수정 override가 있는 phase 재실행 확인 |
+| `prepareBatchPhaseRun` | `sections/17-handlers/07-batch-actions.js` | 모델/상태/lastError를 실행 상태로 정리하고 persist |
+| `executeBatchPhaseTask` | `sections/17-handlers/07-batch-actions.js` | prompt 생성, attempt_id, API 호출, polling, 결과 readback, validation |
+| `handleBatchPhaseSuccess` | `sections/17-handlers/07-batch-actions.js` | 검증 결과 저장, 로그, 화면 갱신, 성공 toast |
+| `handleBatchPhaseFailure` | `sections/17-handlers/07-batch-actions.js` | workflowCode를 상태로 매핑하고 실패 로그/화면/toast 처리 |
+
+더 자세한 위치 찾기 규칙은 [source-navigation.md](source-navigation.md)를 기준으로 한다.
 
 **주의사항.**
 - compact mode + prompt log toggle 패턴 중복 (DRY 후보)

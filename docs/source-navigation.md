@@ -1,0 +1,139 @@
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.2)
+
+이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
+
+대상:
+- 배포 파일: `cat-tool-chat.user.js`
+- 원본 소스: `src/cat-tool-chat/`
+- 조립 순서: `src/cat-tool-chat/manifest.json`
+
+중요 원칙:
+- `cat-tool-chat.user.js`는 빌드 결과물이다. 직접 수정하지 않는다.
+- 실제 수정은 `src/cat-tool-chat/` 아래 원본 파일에서 한다.
+- 원본을 수정한 뒤 `npm run build`로 배포 파일을 다시 만든다.
+- 구조나 함수 역할이 바뀌면 이 문서와 `section-reference.md`를 같이 갱신한다.
+
+---
+
+## 문서 읽는 순서
+
+1. 전체 흐름을 보고 싶으면 `docs/architecture-overview.md`를 먼저 본다.
+2. 파일 위치와 함수 책임을 찾고 싶으면 이 문서를 본다.
+3. 섹션별 세부 함수와 상태 키를 찾고 싶으면 `docs/section-reference.md`를 본다.
+4. 아직 남은 개선 후보는 `docs/known-issues.md`를 본다.
+5. 빌드/watch/최신성 검사는 `docs/build-workflow.md`를 본다.
+
+---
+
+## 전역 문서화 규칙
+
+새 함수, 헬퍼, 파일 분리를 추가할 때는 아래 규칙을 따른다.
+
+1. 함수가 외부 이벤트의 진입점이면 `entry point`로 문서화한다.
+   - 예: 버튼 클릭, 단축키, API 호출 시작, modal open.
+   - 대표: `onRunBatchPhase`, `onSend`, `showSettingsPanel`.
+
+2. 함수가 특정 단계 하나만 맡으면 `helper`로 문서화한다.
+   - 예: 검증, confirm, 상태 준비, 결과 저장, 실패 처리.
+   - helper는 이름만 보고 역할을 추측할 수 있어야 한다.
+
+3. 한 흐름에서 helper가 3개 이상으로 나뉘면 역할 표를 추가한다.
+   - 표 위치: 해당 섹션의 `section-reference.md`.
+   - 표 열: `함수`, `위치`, `역할`, `주요 상태/호출`, `실패 처리`.
+
+4. 함수 위치는 파일 경로 + 함수명으로 적는다.
+   - 라인 번호는 참고용으로만 쓴다. 편집 후 쉽게 밀리기 때문이다.
+   - 예: `sections/17-handlers/07-batch-actions.js :: executeBatchPhaseTask`.
+
+5. 흐름 순서가 바뀌면 `architecture-overview.md`도 갱신한다.
+   - 예: 배치 phase 실행 순서, 채팅 적용 순서, 백업/복원 순서.
+
+6. unresolved 항목은 `known-issues.md`, 해결된 항목은 `해결됨 / 회귀 보호` 섹션에 남긴다.
+   - 코드만 고치고 known issue를 지우면 나중에 왜 사라졌는지 추적하기 어렵다.
+
+7. 새 원본 파일을 추가하면 `manifest.json`과 `section-reference.md`를 함께 갱신한다.
+   - `manifest.json` 누락 시 배포 파일에 들어가지 않는다.
+   - `section-reference.md` 누락 시 다음 작업자가 위치를 찾기 어렵다.
+
+8. 구조를 보호할 가치가 있으면 `tools/source-layout.tests.js`에 구조 테스트를 추가한다.
+   - 예: 대형 함수가 다시 커지지 않게 helper 위임을 검사.
+
+---
+
+## 현재 소스 위치 지도
+
+| 영역 | 원본 위치 | 찾을 내용 |
+|---|---|---|
+| header / IIFE | `00-userscript-header.js`, `01-iife-open.js`, `99-iife-close.js` | Tampermonkey 메타, IIFE 시작/종료 |
+| §1 | `sections/01-constants.js` | `SCRIPT_VERSION`, `LS_KEYS`, schema, backup 상수, category catalog |
+| §2 | `sections/02-utils.js` | DOM helper, localStorage helper, logging, masking, confirm modal |
+| §3 | `sections/03-activity.js` | activity ring, debug activity surface |
+| §4 | `sections/04-api.js` | TMS API wrapper, task poll, saved result readback |
+| §5 | `sections/05-batch-compact-helpers.js` | batch JSON parsing, placeholder/TB/hanja validation |
+| §6 | `sections/06-textarea-dom.js` | TMS textarea 탐색, strict 탐색, 값 주입 |
+| §7 | `sections/07-sessions.js` | chat session CRUD, TTL prune, workspace stats |
+| §8 | `sections/08-idb-backup.js` | IndexedDB ring backup, restore, rollback |
+| §9 | `sections/09-prompts.js` | system prompt, phase prompt slot, category guideline, frame |
+| §10 | `sections/10-active-segment.js` | active segment detection, current string state |
+| §11 | `sections/11-applied-from-batch.js` | batch 적용 추적, drift/orphan cleanup |
+| §12 | `sections/12-review-overrides.js` | review override 저장, GC, imported run 연결 정리 |
+| §13 | `sections/13-batch-to-chat.js` | batch 결과를 chat session seed로 변환 |
+| §14 | `sections/14-context-and-prompts.js` | segment context, final prefix prompt assembly |
+| §15 | `sections/15-batch-state.js` | batch run state, run id, attempt id, persist, lock |
+| §16 | `sections/16-modal/*` | modal template, styles, shared selectors |
+| §17 | `sections/17-handlers/*` | modal event handlers, review controls, batch actions |
+| §18 | `sections/18-modal-lifecycle.js` | modal show/hide, active segment watcher |
+| §19 | `sections/19-chat-flow.js` | chat render/send/adopt/apply actions |
+| §20 | `sections/20-settings/*` | settings overlay, phase prompt UI, category UI, workspace UI, import/export |
+| §21 | `sections/21-hotkeys-debug.js` | Alt+Z, public debug surface, load banner |
+
+---
+
+## v0.8.2 배치 phase 실행 helper 지도
+
+위치: `src/cat-tool-chat/sections/17-handlers/07-batch-actions.js`
+
+`onRunBatchPhase(phaseTag)`는 이제 실행 순서만 지휘한다. 실제 작업은 아래 helper들이 나눠 맡는다.
+
+| 함수 | 현재 위치 | 역할 | 주요 상태/호출 | 실패 처리 |
+|---|---:|---|---|---|
+| `validateBatchPhaseStart` | L474 | phase 실행 전 기본 조건 검사 | `run.status`, `run.segments`, `run.phase12`, `run.phase3` | `toast`, `false` 반환 |
+| `confirmBatchStorageOverwrite` | L496 | storage cell 덮어쓰기 위험 확인 | `fetchSavedResultSnapshot`, `parseWorkflowJson`, `twConfirm` | 조회 실패/거부 시 `false` 반환 |
+| `confirmBatchOverridePreservation` | L539 | 직접 수정 override가 있는 phase 재실행 확인 | `countReviewOverridesForRun`, `twConfirm` | 거부 시 `false` 반환 |
+| `prepareBatchPhaseRun` | L560 | 실행 직전 상태를 running으로 전환 | `getSelectedModel`, `persistBatchRun`, `renderBatchRun` | 별도 catch 없음 |
+| `executeBatchPhaseTask` | L570 | prompt 생성부터 결과 검증까지 실행 | `makeAttemptId`, `buildPromptForPhase`, `callPrefixPromptTran`, `pollTask`, `waitForExpectedBatchResult`, `validateParsedPhase` | workflow error를 throw |
+| `handleBatchPhaseSuccess` | L619 | 성공 결과 저장과 화면 갱신 | `storePhaseResult`, `persistBatchRun`, `renderBatchRun` | validation warn은 로그로 표시 |
+| `handleBatchPhaseFailure` | L631 | 실패 상태 매핑과 사용자 알림 | `workflowCode`, `persistBatchRun`, `renderBatchRun`, `toast` | 상태를 `stale`/`bedrock_timeout`/`failed` 등으로 저장 |
+| `onRunBatchPhase` | L645 | 위 helper들을 순서대로 호출하는 orchestration | `withBatchLock`, `ensureBatchRun` | catch에서 `handleBatchPhaseFailure` 호출 |
+
+현재 순서:
+
+```text
+onRunBatchPhase
+-> validateBatchPhaseStart
+-> confirmBatchStorageOverwrite
+-> confirmBatchOverridePreservation
+-> prepareBatchPhaseRun
+-> executeBatchPhaseTask
+-> handleBatchPhaseSuccess
+   또는 handleBatchPhaseFailure
+```
+
+이 구조의 목적:
+- 진입 함수는 흐름만 읽히게 유지한다.
+- API/poll/readback 같은 무거운 실행은 `executeBatchPhaseTask`로 모은다.
+- 사용자 확인 로직은 실행 전에 끝낸다.
+- 저장 성공과 실패 처리는 서로 다른 함수로 둔다.
+
+---
+
+## 다음 함수 분리 때 체크리스트
+
+- [ ] 새 helper 이름만 보고 역할이 보이는가?
+- [ ] helper 하나가 한 가지 이유로만 바뀌는가?
+- [ ] 외부 이벤트 진입점과 내부 helper가 구분되어 있는가?
+- [ ] `section-reference.md`에 함수 역할 표를 추가했는가?
+- [ ] 전체 흐름 순서가 바뀌었다면 `architecture-overview.md`도 갱신했는가?
+- [ ] 알려진 이슈를 해결했다면 `known-issues.md`의 해결 섹션으로 옮겼는가?
+- [ ] 구조가 다시 무너지기 쉬우면 `tools/source-layout.tests.js`에 회귀 테스트를 추가했는가?
+- [ ] `npm run build` 후 `npm run verify`로 배포 파일 최신성을 확인했는가?
