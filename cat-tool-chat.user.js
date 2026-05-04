@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.6
+// @version      0.8.7
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,7 +14,7 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.6)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.7)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~48
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............ ~151
@@ -48,7 +48,7 @@
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.6';
+    const SCRIPT_VERSION = '0.8.7';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -9514,7 +9514,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         const nameInput = $('.tw-prompt-name', overlay);
         const contentTextarea = $('.tw-prompt-content', overlay);
 
-        function refresh() {
+        function refreshSystemPrompts() {
             const prompts = loadPrompts();
             const activeId = getActivePromptId();
             listEl.innerHTML = prompts.map(p => {
@@ -9527,39 +9527,58 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                           ${badgeHtml}
                         </div>`;
             }).join('');
-            $$('.tw-settings-list-item', listEl).forEach(item => {
-                item.addEventListener('click', () => {
-                    currentEditingId = item.dataset.id;
-                    const p = prompts.find(x => x.id === currentEditingId);
-                    nameInput.value = p.name;
-                    contentTextarea.value = p.content;
-                    $$('.tw-settings-list-item', listEl).forEach(el => el.classList.remove('active'));
-                    item.classList.add('active');
-                });
-            });
+            attachSystemPromptListHandlers(prompts);
             const p = prompts.find(x => x.id === currentEditingId) || prompts[0];
             currentEditingId = p.id;
             nameInput.value = p.name;
             contentTextarea.value = p.content;
         }
-        refresh();
 
-        $('.tw-btn-settings-close', overlay).addEventListener('click', () => {
+        function attachSystemPromptHandlers() {
+            const closeBtn = $('.tw-btn-settings-close', overlay);
+            const newBtn = $('.tw-btn-settings-new', overlay);
+            const saveBtn = $('.tw-btn-settings-save', overlay);
+            const deleteBtn = $('.tw-btn-settings-delete', overlay);
+
+            if (closeBtn) closeBtn.addEventListener('click', onSettingsCloseClick);
+            if (newBtn) newBtn.addEventListener('click', onSettingsNewPromptClick);
+            if (saveBtn) saveBtn.addEventListener('click', onSettingsSavePromptClick);
+            if (deleteBtn) deleteBtn.addEventListener('click', onSettingsDeletePromptClick);
+        }
+
+        function attachSystemPromptListHandlers(prompts) {
+            $$('.tw-settings-list-item', listEl).forEach(item => {
+                item.addEventListener('click', () => selectSystemPromptForEdit(item.dataset.id, prompts));
+            });
+        }
+
+        function selectSystemPromptForEdit(id, prompts) {
+            currentEditingId = id;
+            const p = prompts.find(x => x.id === currentEditingId);
+            if (!p) return;
+            nameInput.value = p.name;
+            contentTextarea.value = p.content;
+            $$('.tw-settings-list-item', listEl).forEach(el => {
+                el.classList.toggle('active', el.dataset.id === currentEditingId);
+            });
+        }
+
+        function onSettingsCloseClick() {
             overlay.remove();
             renderAllPromptSelects(modalEl);
-        });
+        }
 
-        $('.tw-btn-settings-new', overlay).addEventListener('click', () => {
+        function onSettingsNewPromptClick() {
             const prompts = loadPrompts();
             const newId = `p_${Date.now()}`;
             prompts.push({ id: newId, name: '새 프롬프트', content: '' });
             savePrompts(prompts);
             currentEditingId = newId;
-            refresh();
+            refreshSystemPrompts();
             nameInput.focus();
-        });
+        }
 
-        $('.tw-btn-settings-save', overlay).addEventListener('click', () => {
+        function onSettingsSavePromptClick() {
             const name = nameInput.value.trim() || '이름 없음';
             const content = contentTextarea.value;
             const prompts = loadPrompts();
@@ -9568,12 +9587,12 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 p.name = name;
                 p.content = content;
                 savePrompts(prompts);
-                refresh();
+                refreshSystemPrompts();
                 toast('저장됨', 'success');
             }
-        });
+        }
 
-        $('.tw-btn-settings-delete', overlay).addEventListener('click', async () => {
+        async function onSettingsDeletePromptClick() {
             const prompts = loadPrompts();
             if (prompts.length <= 1) {
                 toast('최소 1개의 프롬프트는 유지해야 합니다.', 'error');
@@ -9605,11 +9624,14 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 setActivePromptId(filtered[0].id);
             }
             currentEditingId = filtered[0].id;
-            refresh();
+            refreshSystemPrompts();
             // 폴백된 활성 ID가 메인 모달의 드롭다운에도 반영되도록
             renderAllPromptSelects(modalEl);
             toast(isActive ? '삭제됨. 활성 프롬프트가 변경되었습니다.' : '삭제됨', 'success');
-        });
+        }
+
+        refreshSystemPrompts();
+        attachSystemPromptHandlers();
 
         // ==== 세션 관리 탭 ====
         function refreshSessionStats() {

@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.6 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.7 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -15,7 +15,6 @@
 
 | § | 라인 | 분류 | 내용 | 권장 조치 |
 |---|---|---|---|---|
-| §20 | 전체 | 유지보수 | 0.8.6에서 카테고리 카드/편집/툴바 handler 분리는 완료. 시스템 프롬프트 list/editor handler는 아직 큰 함수 안의 lexical scope에 일부 의존한다 | 다음 패치에서 `attachSystemPromptEditorHandlers`로 분리 |
 | §9 | 2540–2600 | 유지보수 | `BATCH_PHASE_FRAME` + `BATCH_PHASE_PROMPT_DEFAULTS`가 코드 하드코드. V3.1 spec 변경 시 재배포 필요 | JSON 외부 설정으로 분리 (서버 또는 LS 폴백). 마이그 step 동반 |
 
 ---
@@ -149,6 +148,7 @@
 | §17 0.8.4 | 유지보수 | review table click/keydown/change 액션을 `attachReviewTableHandlers`와 named helper로 분리하고 구조 테스트로 고정 |
 | §20 0.8.5 | 유지보수 | 설정 탭 전환과 워크스페이스 run/override/slot/activity/danger/session handler를 `attachSettingsTabHandlers`, `attachWorkspaceHandlers`, `onWorkspace*` helper로 분리하고 구조 테스트로 고정 |
 | §20 0.8.6 | 유지보수/UX | 카테고리 카드/편집/툴바 handler를 `attachCategoryGuidelineHandlers` 계열 named helper로 분리하고, single-expand 카드 빠른 클릭 race를 lock으로 완화 |
+| §20 0.8.7 | 유지보수 | 시스템 프롬프트 목록/닫기/새로 만들기/저장/삭제 handler를 `attachSystemPromptHandlers` 계열 named helper로 분리하고 구조 테스트로 고정 |
 
 ---
 

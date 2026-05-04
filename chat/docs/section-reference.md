@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.6)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.7)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -494,6 +494,19 @@ run = {
 - 카테고리: search, single-expand 카드 그리드, inline editor (400ms debounce save)
 - 워크스페이스: 세션 prune/clear, run GC, override GC, IDB 슬롯, backup/restore, export/import, danger zone (factory reset)
 
+**System prompt helper 역할 (v0.8.7).**
+
+| 함수 | 원본 파일 | 역할 | 주요 상태/호출 | 실패 처리 |
+|---|---|---|---|---|
+| `refreshSystemPrompts` | `04-system-prompts.js` | 프롬프트 목록과 편집 입력값을 현재 선택 기준으로 동기화 | `loadPrompts`, `getActivePromptId`, `attachSystemPromptListHandlers` | 현재 ID가 없으면 첫 번째 프롬프트로 fallback |
+| `attachSystemPromptHandlers` | `04-system-prompts.js` | 닫기/새로 만들기/저장/삭제 버튼 handler 연결 | `.tw-btn-settings-*`, `onSettings*` handlers | 버튼이 없으면 해당 handler 연결 생략 |
+| `attachSystemPromptListHandlers` | `04-system-prompts.js` | 목록 item click을 선택 helper로 위임 | `.tw-settings-list-item`, `selectSystemPromptForEdit` | item이 없으면 반복 없음 |
+| `selectSystemPromptForEdit` | `04-system-prompts.js` | 선택한 프롬프트를 name/content 입력에 반영하고 active class 갱신 | `currentEditingId`, `nameInput`, `contentTextarea` | ID가 없으면 return |
+| `onSettingsCloseClick` | `04-system-prompts.js` | overlay 닫기와 메인 prompt select 재렌더 | `overlay.remove`, `renderAllPromptSelects` | 별도 실패 처리 없음 |
+| `onSettingsNewPromptClick` | `04-system-prompts.js` | 새 프롬프트 생성, 저장, 선택, focus | `loadPrompts`, `savePrompts`, `refreshSystemPrompts` | 저장 실패 처리는 기존 저장 helper 계약 유지 |
+| `onSettingsSavePromptClick` | `04-system-prompts.js` | 현재 프롬프트 이름/본문 저장 | `currentEditingId`, `savePrompts`, `toast` | 대상 프롬프트가 없으면 조용히 return |
+| `onSettingsDeletePromptClick` | `04-system-prompts.js` | 삭제 confirm과 활성 프롬프트 fallback 처리 | `twConfirm`, `setActivePromptId`, `renderAllPromptSelects` | 최소 1개 유지, confirm 취소 시 return |
+
 **Category guideline helper 역할 (v0.8.6).**
 
 | 함수 | 원본 파일 | 역할 | 주요 상태/호출 | 실패 처리 |
@@ -530,6 +543,7 @@ run = {
 - v0.7.47: 토큰 미터 (Phase 1+2 / 3 / 4+5 셀, 30k warn / 60k danger)
 - v0.7.48: 단일 💬 배지 (chat/batch 분리 폐기)
 - v0.8.6: 카테고리 카드/편집/툴바 handler는 `attachCategoryGuidelineHandlers`와 named helper로 분리
+- v0.8.7: 시스템 프롬프트 목록/편집 버튼 handler는 `attachSystemPromptHandlers`와 named helper로 분리
 
 ---
 

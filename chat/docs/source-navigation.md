@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.6)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.7)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -88,6 +88,35 @@
 | §21 | `sections/21-hotkeys-debug.js` | Alt+Z, public debug surface, load banner |
 
 ---
+
+## v0.8.7 system prompt helper 지도
+
+위치:
+- `src/cat-tool-chat/sections/20-settings/04-system-prompts.js`
+
+| 함수 | 현재 위치 | 역할 |
+|---|---:|---|
+| `refreshSystemPrompts` | `04-system-prompts.js` | 시스템 프롬프트 목록과 편집 textarea를 현재 선택 기준으로 다시 그림 |
+| `attachSystemPromptHandlers` | `04-system-prompts.js` | 닫기/새로 만들기/저장/삭제 버튼 handler를 연결 |
+| `attachSystemPromptListHandlers` | `04-system-prompts.js` | 목록 item click을 선택 helper로 위임 |
+| `selectSystemPromptForEdit` | `04-system-prompts.js` | 선택한 프롬프트를 편집 영역에 반영하고 active 표시를 갱신 |
+| `onSettingsCloseClick` | `04-system-prompts.js` | 설정 overlay를 닫고 메인 prompt select를 다시 그림 |
+| `onSettingsNewPromptClick` | `04-system-prompts.js` | 새 프롬프트 생성 후 선택/렌더/focus 처리 |
+| `onSettingsSavePromptClick` | `04-system-prompts.js` | 현재 편집 중인 프롬프트 이름과 본문 저장 |
+| `onSettingsDeletePromptClick` | `04-system-prompts.js` | 삭제 confirm, 활성 프롬프트 fallback, select 재렌더 처리 |
+
+현재 연결:
+
+```text
+refreshSystemPrompts
+-> attachSystemPromptListHandlers -> selectSystemPromptForEdit
+
+attachSystemPromptHandlers
+-> onSettingsCloseClick
+-> onSettingsNewPromptClick
+-> onSettingsSavePromptClick
+-> onSettingsDeletePromptClick
+```
 
 ## v0.8.6 category guideline helper 지도
 

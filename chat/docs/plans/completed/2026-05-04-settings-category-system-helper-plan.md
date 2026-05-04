@@ -4,6 +4,8 @@
 
 **Goal:** v0.8.6에서 카테고리 가이드라인 handler를 분리하고, v0.8.7에서 시스템 프롬프트 list/editor handler를 분리해 §20 설정 패널의 남은 큰 함수 의존을 줄인다.
 
+**Status:** 완료. v0.8.6은 카테고리 handler 분리와 빠른 카드 클릭 lock을 적용했고, v0.8.7은 시스템 프롬프트 list/editor handler 분리를 적용했다.
+
 **Architecture:** 기존 manifest 기반 `src/cat-tool-chat/sections/20-settings/*` 구조를 유지한다. `showSettingsPanel()` 안의 lexical scope는 보존하되, UI 이벤트 연결과 실제 click/input 처리만 named helper로 분리한다. 저장 schema, UI 레이아웃, prompt/category 데이터 포맷은 바꾸지 않는다.
 
 **Tech Stack:** Tampermonkey userscript, manifest 기반 userscript build, Node.js `node:test` 구조 테스트, local ignored regression tests.

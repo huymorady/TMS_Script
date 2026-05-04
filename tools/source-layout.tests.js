@@ -53,6 +53,14 @@ const settingsCategoryPath = path.join(
   "20-settings",
   "03-category-guidelines.js",
 );
+const settingsSystemPromptsPath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "20-settings",
+  "04-system-prompts.js",
+);
 const settingsWorkspacePath = path.join(
   repoRoot,
   "src",
@@ -88,6 +96,10 @@ function readSettingsShellSource() {
 
 function readSettingsCategorySource() {
   return fs.readFileSync(settingsCategoryPath, "utf8");
+}
+
+function readSettingsSystemPromptsSource() {
+  return fs.readFileSync(settingsSystemPromptsPath, "utf8");
 }
 
 function readSettingsWorkspaceSource() {
@@ -366,5 +378,39 @@ test("category guideline settings delegate card toolbar and editor events to nam
     "closeBtn.addEventListener('click', (ev) => {",
   ].forEach((inlinePattern) => {
     assert.ok(!source.includes(inlinePattern), `category settings should not inline ${inlinePattern}`);
+  });
+});
+
+test("system prompt settings delegate list and editor events to named helpers", () => {
+  const source = readSettingsSystemPromptsSource();
+
+  [
+    "function refreshSystemPrompts(",
+    "function attachSystemPromptHandlers(",
+    "function attachSystemPromptListHandlers(",
+    "function selectSystemPromptForEdit(",
+    "function onSettingsCloseClick(",
+    "function onSettingsNewPromptClick(",
+    "function onSettingsSavePromptClick(",
+    "async function onSettingsDeletePromptClick(",
+  ].forEach((signature) => {
+    assert.ok(source.includes(signature), `${signature} should be defined`);
+  });
+
+  [
+    "refreshSystemPrompts();",
+    "attachSystemPromptHandlers();",
+  ].forEach((call) => {
+    assert.ok(source.includes(call), `system prompt settings should include ${call}`);
+  });
+
+  [
+    "item.addEventListener('click', () => {",
+    "$('.tw-btn-settings-close', overlay).addEventListener('click', () => {",
+    "$('.tw-btn-settings-new', overlay).addEventListener('click', () => {",
+    "$('.tw-btn-settings-save', overlay).addEventListener('click', () => {",
+    "$('.tw-btn-settings-delete', overlay).addEventListener('click', async () => {",
+  ].forEach((inlinePattern) => {
+    assert.ok(!source.includes(inlinePattern), `system prompt settings should not inline ${inlinePattern}`);
   });
 });

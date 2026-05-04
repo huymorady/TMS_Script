@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.6 기준)
+# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.7 기준)
 
 대상 파일: `cat-tool-chat.user.js` (배포용 단일 IIFE), `src/cat-tool-chat/` (manifest 기반 원본).
 관련 문서:
@@ -45,7 +45,7 @@
 | §17 | 이벤트 핸들러 | L5394 | `attachHandlers` — 버튼/탭/입력 전부 |
 | §18 | Show/Hide + 자동 감지 | L8067 | `showModal`, `loadSegmentInfo`(token+epoch), 0.5s polling watcher |
 | §19 | 채팅 흐름 | L8260 | `onSend` (snapshot 가드), 인라인 액션, `onAdoptTranslation` |
-| §20 | 설정 패널 | L8647 | 3-tab overlay: 시스템 프롬프트 / 카테고리 / 워크스페이스. 탭/카테고리/워크스페이스 handler는 v0.8.x helper 경유 |
+| §20 | 설정 패널 | L8647 | 3-tab overlay: 시스템 프롬프트 / 카테고리 / 워크스페이스. 시스템 프롬프트/카테고리/워크스페이스 handler는 v0.8.x helper 경유 |
 | §21 | 단축키 + 디버그 surface | L10139 | Alt+Z, `window.tmsWorkflow`, 디버그 게이트 |
 
 ---
