@@ -52,6 +52,8 @@ const requestStringId = currentStringId;
 | 반복 작업 절차 | `patch-playbook.md` |
 | 해결된 이슈 | `known-issues.md` 해결 섹션 |
 
+주석 정리 맵은 삭제하거나 줄인 주석의 현재 판단과 근거 요약을 찾는 안내 문서로 쓴다. 삭제한 주석의 정확한 원문은 git 이력에서 확인하고, 지금 기준으로 왜 줄였는지와 어떤 문서를 보면 되는지는 `comment-rationale-map.md`에 남긴다.
+
 긴 설명이 필요하면 코드에는 짧은 경고만 남기고, 문서에 상세 설명을 쓴다.
 
 ---

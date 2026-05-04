@@ -11,6 +11,7 @@
 - 검증 매트릭스: [verification-matrix.md](verification-matrix.md)
 - 패치 플레이북: [patch-playbook.md](patch-playbook.md)
 - 주석 / 문서화 정책: [comment-policy.md](comment-policy.md)
+- 주석 정리 맵: [comment-rationale-map.md](comment-rationale-map.md)
 - 패치 역사 노트: [patch-history.md](patch-history.md)
 - 알려진 이슈와 해결 기록: [known-issues.md](known-issues.md)
 - 빌드와 watch 흐름: [build-workflow.md](build-workflow.md)

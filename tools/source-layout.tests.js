@@ -10,6 +10,12 @@ const docsReadmePath = path.join(repoRoot, "chat", "docs", "README.md");
 const patchPlaybookPath = path.join(repoRoot, "chat", "docs", "patch-playbook.md");
 const sourceNavigationPath = path.join(repoRoot, "chat", "docs", "source-navigation.md");
 const commentPolicyPath = path.join(repoRoot, "chat", "docs", "comment-policy.md");
+const commentRationaleMapPath = path.join(
+  repoRoot,
+  "chat",
+  "docs",
+  "comment-rationale-map.md",
+);
 const batchActionsPath = path.join(
   repoRoot,
   "src",
@@ -257,6 +263,10 @@ function readCommentPolicySource() {
   return fs.readFileSync(commentPolicyPath, "utf8");
 }
 
+function readCommentRationaleMapSource() {
+  return fs.readFileSync(commentRationaleMapPath, "utf8");
+}
+
 function readAllChatSourceChunks() {
   return readManifestFiles()
     .map((file) => path.join(repoRoot, "src", "cat-tool-chat", file))
@@ -477,6 +487,35 @@ test("comment policy is documented and linked", () => {
       `docs should link comment policy with ${snippet}`,
     );
   });
+});
+
+test("comment rationale map is documented and linked", () => {
+  const map = readCommentRationaleMapSource();
+  const readme = readDocsReadmeSource();
+  const policy = readCommentPolicySource();
+
+  assert.ok(
+    readme.includes("[comment-rationale-map.md](comment-rationale-map.md)"),
+    "docs README should link the comment rationale map",
+  );
+  assert.ok(
+    policy.includes("comment-rationale-map.md"),
+    "comment policy should point cleanup rationale summaries to the map",
+  );
+
+  [
+    "# cat-tool-chat 주석 정리 맵",
+    "원문 아카이브가 아님",
+    "유지 여부",
+    "폐기 기준",
+    "보관 기준",
+  ].forEach((snippet) => {
+    assert.ok(map.includes(snippet), `comment rationale map should include ${snippet}`);
+  });
+
+  for (let section = 1; section <= 8; section += 1) {
+    assert.ok(map.includes(`§${section}`), `comment rationale map should cover §${section}`);
+  }
 });
 
 test("userscript comments avoid known Korean typo regressions", () => {
