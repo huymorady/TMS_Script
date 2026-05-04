@@ -8,6 +8,7 @@
         if (!run) throw new Error('활성 batch run이 없습니다.');
         const phase45Ok = !!run.phase45?.validation?.ok;
         const requested = options.phase || 'auto';
+        const allowFallback = options.allowFallback !== false;
         const phase = (requested === 'phase45' || (requested === 'auto' && phase45Ok)) ? 'phase45' : 'phase3';
 
         const phase3Item = (run.phase3?.parsed?.translations || []).find(t => normalizeId(t.id) === id);
@@ -15,12 +16,17 @@
         const segItem = (run.segments || []).find(s => normalizeId(s.id) === id);
 
         let candidateText = '';
+        let fallbackUsed = false;
         if (phase === 'phase45' && revisionItem && revisionItem.t !== null && revisionItem.t !== undefined) {
             candidateText = String(revisionItem.t);
         } else if (phase3Item) {
             candidateText = String(phase3Item.t || '');
         }
-        if (!candidateText) throw new Error(`#${id} 배치 결과에서 사용할 텍스트가 없습니다.`);
+        if (!candidateText && allowFallback && typeof segItem?.active_result?.result === 'string') {
+            candidateText = String(segItem.active_result.result || '');
+            fallbackUsed = true;
+        }
+        if (!candidateText && !allowFallback) throw new Error(`#${id} 배치 결과에서 사용할 텍스트가 없습니다.`);
 
         const sysLines = [];
         sysLines.push(`이 세션은 batch run ${run.runId || '?'} 의 ${phase} 결과로 시드되었습니다.`);
@@ -33,6 +39,9 @@
                 const reasons = Array.isArray(revisionItem.r) && revisionItem.r.length ? ` [근거: ${revisionItem.r.join(', ')}]` : '';
                 sysLines.push(`Phase 3 수정안: ${revisionItem.t}${reasons}`);
             }
+        }
+        if (!candidateText && allowFallback) {
+            sysLines.push('배치 결과 텍스트가 비어 있어 후보 없이 채팅 세션만 생성되었습니다.');
         }
 
         // 같은 gid의 다른 세그먼트 샘플 (톤/스타일 일관성 참고용, 최대 5개)
@@ -75,11 +84,11 @@
         const systemText = sysLines.join('\n');
 
         const session = getSession(id);
-        session.messages = [{ role: 'ai', content: candidateText }];
+        session.messages = candidateText ? [{ role: 'ai', content: candidateText }] : [];
         session.system = systemText;
         session.source = 'batch_import';
         session.importedFromRunId = run.runId || null;
         session.importedAt = new Date().toISOString();
         setSession(id, session);
-        return { phase, text: candidateText };
+        return { phase, text: candidateText, fallbackUsed };
     }

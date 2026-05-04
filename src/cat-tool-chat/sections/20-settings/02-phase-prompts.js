@@ -6,7 +6,7 @@
             listEl.innerHTML = BATCH_PHASE_SLOT_KEYS.map(slot => {
                 const label = BATCH_PHASE_SLOT_LABELS[slot] || slot;
                 const isCustom = typeof stored[slot] === 'string';
-                const content = isCustom ? stored[slot] : (BATCH_PHASE_PROMPT_DEFAULTS[slot] || '');
+                const content = isCustom ? stored[slot] : getBatchPhasePromptDefault(slot);
                 const len = content.length;
                 const statusCls = isCustom ? 'is-custom' : 'is-fallback';
                 const statusText = isCustom ? '사용자 편집' : '기본값(폴백)';

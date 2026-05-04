@@ -35,7 +35,7 @@
     // ========================================================================
     // §14b 프롬프트 조립
     // ========================================================================
-    function buildPrefixPrompt(systemPrompt, segmentContext, history, userMessage, sessionSystem) {
+    function buildPrefixPrompt(systemPrompt, segmentContext, history, userMessage, sessionSystem, options = {}) {
         const sections = [];
 
         if (systemPrompt && systemPrompt.trim()) {
@@ -61,10 +61,11 @@
         sections.push(`=== 현재 요청 ===\n${userMessage}`);
         // v0.3.3: 워크플로우 모드에서는 기본 OUTPUT_RULE 생략
         // (v3.1 프롬프트 등 JSON 출력을 요구하는 시스템 프롬프트에서 사용)
-        const isWorkflowMode = systemPrompt && (
+        // v0.8.19: 호출부가 명시 플래그를 넘길 수 있게 하되, 기존 substring 감지는 호환용으로 유지.
+        const isWorkflowMode = options.isWorkflowMode === true || (systemPrompt && (
             systemPrompt.includes('[WORKFLOW_MODE]') ||
             systemPrompt.includes('CURRENT_PHASE')
-        );
+        ));
         if (!isWorkflowMode) {
             sections.push(OUTPUT_RULE);
         }

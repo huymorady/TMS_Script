@@ -144,7 +144,9 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
 
             // 대화 이력은 방금 추가한 user를 제외하고 과거만
             const history = session.messages.slice(0, -1);
-            const prefixPrompt = buildPrefixPrompt(systemPrompt, segmentCtx, history, userMessage, session.system || null);
+            const prefixPrompt = buildPrefixPrompt(systemPrompt, segmentCtx, history, userMessage, session.system || null, {
+                isWorkflowMode: false,
+            });
 
             // v0.7.17 (#3): 운영 중 원문/대화/프롬프트가 콘솔에 그대로 남는 걸 막는다.
             //   verbose 레벨일 때만 전체 본문 출력, 그 외에는 길이/마스킹 요약만.

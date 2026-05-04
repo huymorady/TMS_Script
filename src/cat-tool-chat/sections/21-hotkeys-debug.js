@@ -112,6 +112,9 @@
             pruneCorruptedStorageQuarantine, parseCorruptedStorageTimestamp, copyActivityMeta,
             normalizeStorageTuning, loadStorageTuning, saveStorageTuning,
             resetStorageTuning, getStorageTuningValue, getBatchRunRetentionPolicy,
+            normalizeBatchPhasePromptConfig, loadBatchPhasePromptConfig, saveBatchPhasePromptConfig,
+            migrateBatchPhasePromptConfigStorage, getBatchPhaseFrame, getBatchPhasePromptDefault,
+            createCategorySnapshotMeta, normalizeActiveCategoryIdsWithMeta,
         };
     }
 

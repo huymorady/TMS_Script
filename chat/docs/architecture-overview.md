@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.18 기준)
+# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.19 기준)
 
 대상 파일: `cat-tool-chat.user.js` (배포용 단일 IIFE), `src/cat-tool-chat/` (manifest 기반 원본).
 관련 문서:
@@ -26,7 +26,7 @@
 
 | § | 영역 | 라인 | 핵심 책임 |
 |---|---|---|---|
-| §1 | 상수 & 설정 | L48 | `LS_KEYS`, `SCRIPT_VERSION`, `CURRENT_SCHEMA_VERSION=2`, IDB 백업 설정, `CATEGORY_CATALOG`(0–21) |
+| §1 | 상수 & 설정 | L48 | `LS_KEYS`, `SCRIPT_VERSION`, `CURRENT_SCHEMA_VERSION=3`, IDB 백업 설정, `CATEGORY_CATALOG`/version(0–21) |
 | §2 | 유틸리티 | L198 | DOM 헬퍼, `lsGet/Set` (손상 시 격리/정리), 로깅, URL params, `twConfirm`, debug surface setting helper |
 | §3 | Activity ring | L361 | 200건 ring buffer 감사 로그 + LS 동기화 + meta copy + 디버그 surface 게이트 |
 | §4 | API 래퍼 | L567 | `apiJson`, `callPrefixPromptTran`, `pollTask`, stale 응답 가드 |
@@ -34,7 +34,7 @@
 | §6 | textarea 탐색·주입 | L1406 | selector/depth 기반 `findTranslationTextarea(Strict)`, native setter + Vue 이벤트 |
 | §7 | 세션 관리 | L1496 | 세션 CRUD, 30일 TTL 자동 정리 |
 | §8 | IndexedDB ring 백업 | L2098 | 5-슬롯 round-robin, threshold/phase45 trigger, 복원 |
-| §9 | 시스템 프롬프트 | L2444 | chat 프롬프트, Phase 슬롯 3종, Frame, 카테고리 가이드라인 |
+| §9 | 시스템 프롬프트 | L2444 | chat 프롬프트, Phase 슬롯 3종, config-backed Frame/default seed, 카테고리 가이드라인 |
 | §10/10b/10c | 활성 세그먼트 | L2765 | DOM 기반 ID 추출, visible item fallback, 채팅·배치 통합 상태 |
 | §11 | applied-from-batch | L2910 | 배치 자동 적용 추적(djb2 해시), drift 감지 |
 | §12 | 리뷰 override | L2985 | (runId, stringId) 키 override + 백업 카운터 |
@@ -103,7 +103,7 @@ happy path 한 번을 함수 체인으로 따라가면:
 | `APPLIED_FROM_BATCH` | §11 | recordAppliedFromBatch, prune | getAppliedFromBatch, review render | 영구 (TTL 없음) | ✗ | v2: full text 제거, signature writeback |
 | `REVIEW_OVERRIDES` | §12 | setReviewOverride, GC | loadReviewOverrides, getReviewOverride | 영구 (orphan 가능) | ✓ | v2: string entry→object writeback |
 | `COMPACT_MODE` | §17 | toggle | settings init | 영구 | ✗ | 없음 |
-| `SCHEMA_VERSION` | §2/§8 | ensureSchemaVersion | ensureSchemaVersion | 단일 정수 | ✓ | v2 applied/override migration |
+| `SCHEMA_VERSION` | §2/§8 | ensureSchemaVersion | ensureSchemaVersion | 단일 정수 | ✓ | v2 applied/override, v3 phase prompt config |
 | `BACKUP_NEXT_SLOT` | §8 | _nextBackupSlot | _nextBackupSlot | ring index | ✗ | 없음 |
 | `OVERRIDE_WRITE_COUNTER` | §8/§12 | bump | bump | 누적 카운터 | ✓ | 없음 |
 | `SESSION_WRITE_COUNTER` | §8/§7 | bump | bump | 누적 카운터 | ✓ | 없음 |
@@ -112,7 +112,8 @@ happy path 한 번을 함수 체인으로 따라가면:
 | `CATEGORY_GUIDELINES` | §9 | saveCategoryGuidelines | loadCategoryGuidelines | id 0–21 | ✓ | id 화이트리스트 필터 |
 | `CATEGORY_GUIDELINES_ENABLED` | §9 | save | load | 글로벌 toggle | ✓ | 없음 |
 | `VERBOSE_PROMPT_LOG_ENABLED` | §9 | save | load | 글로벌 toggle (debug) | ✗ | 없음 |
-| `BATCH_PHASE_PROMPTS` | §9/§15 | setBatchPhasePrompt, reset | loadBatchPhasePrompts | 슬롯 3개 | ✓ | 없음 (키 하드코드) |
+| `BATCH_PHASE_PROMPTS` | §9/§15 | setBatchPhasePrompt, reset | loadBatchPhasePrompts | 사용자 편집 슬롯 3개 | ✓ | 없음 |
+| `BATCH_PHASE_PROMPT_CONFIG` | §9/§15 | save/migrateBatchPhasePromptConfig | getBatchPhaseFrame, getBatchPhasePromptDefault | frame/default seed config | ✗ | v3 normalize/writeback |
 
 ### 4.2 백업 커버리지 비대칭
 
@@ -152,6 +153,7 @@ happy path 한 번을 함수 체인으로 따라가면:
 | Debug surface opt-in | §3/§21 | v0.7.26 → v0.7.36, helper 중앙화 v0.8.10 |
 | `onSend` detached DOM guard | §19 | v0.8.10 |
 | Applied/override schema migration v2 | §1/§11/§12 | v0.8.18 |
+| Phase prompt config migration v3 + category snapshot meta | §1/§9/§15/§17 | v0.8.19 |
 
 ---
 

@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.18 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.19 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -15,7 +15,7 @@
 
 | § | 라인 | 분류 | 내용 | 권장 조치 |
 |---|---|---|---|---|
-| §9 | 2540–2600 | 유지보수 | `BATCH_PHASE_FRAME` + `BATCH_PHASE_PROMPT_DEFAULTS`가 코드 하드코드. V3.1 spec 변경 시 재배포 필요 | JSON 외부 설정으로 분리 (서버 또는 LS 폴백). 마이그 step 동반 |
+| - | - | 현재 활성 이슈 없음 | - | - |
 
 ---
 
@@ -23,7 +23,7 @@
 
 | § | 라인 | 분류 | 내용 | 권장 조치 |
 |---|---|---|---|---|
-| §9 | 2490–2510 | 마이그 | 카테고리 ID 검증: 미래 ID(예: 99) silently drop. 버전 패스 없음 | snapshot에 `CATEGORY_ID_SET` 버전 저장, load 시 검증, 업그레이드 절차 문서화 |
+| - | - | 현재 활성 이슈 없음 | - | - |
 
 ---
 
@@ -62,8 +62,7 @@
 ### §13 / §14 / §15 (조립 · 워크플로우)
 | 라인 | 분류 | 내용 | 권장 |
 |---|---|---|---|
-| §13 L3241–3245 | 에러 | `importBatchResultToChat` 결과 없으면 throw | `allowFallback=true` 옵션 |
-| §14b L3377–3384 | 감지 | workflow 모드 substring 검색 — fragile | explicit `{isWorkflowMode}` 플래그 |
+| - | - | 현재 활성 이슈 없음 | - |
 
 ### §16 / §17 (UI · 핸들러)
 | 라인 | 분류 | 내용 | 권장 |
@@ -125,6 +124,7 @@
 | §5/§10 0.8.16 | 토큰/언어/최종 후보 | `TOKEN_PATTERN_PARTS`와 `buildTokenPattern`으로 보호 토큰 패턴을 조각화하고, `containsCjkIdeograph` 테스트로 Hangul/Kana false positive를 방지. `resolveFinalCandidate`가 `phase45_revision/phase45_keep/phase3/chat/none` 상태를 명시 |
 | §6/§10/§16 0.8.17 | DOM/반응형/렌더 | 번역 textarea 탐색을 `TRANSLATION_TEXTAREA_SELECTORS` + depth 기반 선택으로 바꾸고, visible segment fallback은 `rect.left` tie-break를 사용한다. 숨은 review 탭 렌더는 `requestReviewRender`로 지연하며, 좁은 모달에서 `tw-seg-info`를 2줄 clamp로 접는다 |
 | §1/§11/§12 0.8.18 | 저장소 마이그레이션 | `CURRENT_SCHEMA_VERSION=2`와 `SCHEMA_MIGRATIONS[2]`를 추가하고 applied/override 레거시 데이터를 one-time writeback한다. applied는 full text 대신 `hash+textLength` signature만 저장하며, override GC는 실제 `BATCH_RUNS` 키와 stale activeRunId를 같은 index helper로 판정한다 |
+| §9/§13/§14 0.8.19 | 프롬프트/카테고리 계약 | `CURRENT_SCHEMA_VERSION=3`과 `BATCH_PHASE_PROMPT_CONFIG`를 추가해 Phase frame/default seed를 LS-backed config로 정규화한다. Phase category snapshot은 catalog version/droppedIds를 남기며, batch-to-chat import는 `allowFallback` 기본 허용, prefix prompt는 explicit `isWorkflowMode` 옵션을 지원한다 |
 
 ---
 

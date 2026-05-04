@@ -3,7 +3,7 @@
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.18';
+    const SCRIPT_VERSION = '0.8.19';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -39,16 +39,22 @@
         //   내부 키는 phase12 / phase3 / phase45 (run.phaseXX 데이터 호환), 표시명은
         //   설정 탭에서 Phase 1 / Phase 2 / Phase 3.
         BATCH_PHASE_PROMPTS: 'tms_workflow_batch_phase_prompts_v1',
+        // v0.8.19: Phase frame/default seed 설정. 코드 fallback을 LS 설정으로 감싸
+        //   이후 프롬프트 스펙 변경 시 런타임 config를 먼저 교체할 수 있게 한다.
+        BATCH_PHASE_PROMPT_CONFIG: 'tms_workflow_batch_phase_prompt_config_v1',
         STORAGE_TUNING: 'tms_workflow_storage_tuning_v1',
     };
 
     // v0.7.7 (#10): 현재 스키마 버전. 신규 LS key/필드를 추가하거나 기존 구조를 변경할 때 +1.
     // 마이그레이션 step은 SCHEMA_MIGRATIONS에 등록한다.
-    const CURRENT_SCHEMA_VERSION = 2;
+    const CURRENT_SCHEMA_VERSION = 3;
     const SCHEMA_MIGRATIONS = {
         2: function migrateTo2() {
             migrateAppliedFromBatchStorage();
             migrateReviewOverridesStorage();
+        },
+        3: function migrateTo3() {
+            migrateBatchPhasePromptConfigStorage();
         },
     };
 
@@ -74,6 +80,7 @@
     // v0.7.38 (#D12): Phase 1+2 출력의 active_categories[].id와 일치하는 22개 카테고리 카탈로그.
     //   V3.1 워크플로우 프롬프트 명세 그대로. 0번은 항상 활성(공통 가이드라인).
     //   실제 가이드라인 텍스트는 LS_KEYS.CATEGORY_GUIDELINES에 사용자가 채워 넣음.
+    const CATEGORY_CATALOG_VERSION = 1;
     const CATEGORY_CATALOG = Object.freeze([
         { id: 0,  name: '📌 공통 번역 가이드라인 (항상 활성)' },
         { id: 1,  name: '🖥️ 인터페이스(UI)' },

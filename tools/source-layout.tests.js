@@ -206,6 +206,20 @@ const backupPath = path.join(
   "sections",
   "08-idb-backup.js",
 );
+const promptsPath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "09-prompts.js",
+);
+const batchToChatPath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "13-batch-to-chat.js",
+);
 
 function readManifestFiles() {
   return JSON.parse(fs.readFileSync(manifestPath, "utf8")).files;
@@ -313,6 +327,14 @@ function readSessionsSource() {
 
 function readBackupSource() {
   return fs.readFileSync(backupPath, "utf8");
+}
+
+function readPromptsSource() {
+  return fs.readFileSync(promptsPath, "utf8");
+}
+
+function readBatchToChatSource() {
+  return fs.readFileSync(batchToChatPath, "utf8");
 }
 
 function extractOnRunBatchPhase(source) {
@@ -680,7 +702,8 @@ test("small known-issue fixes are backed by named guards", () => {
     "segment context should include the explicit Context ID label",
   );
   assert.ok(
-    batchActions.includes("run.activeCategoryIds = normalizeActiveCategoryIds(rawCats);"),
+    batchActions.includes("normalizeActiveCategoryIdsWithMeta(rawCats)") &&
+      batchActions.includes("run.activeCategoryIds = categoryMeta.ids;"),
     "Phase result storage should normalize category ids through CATEGORY_ID_SET",
   );
 });
@@ -945,8 +968,9 @@ test("applied and override storage migrations are explicit", () => {
   const backup = readBackupSource();
 
   [
-    "const CURRENT_SCHEMA_VERSION = 2",
+    "const CURRENT_SCHEMA_VERSION = 3",
     "2: function migrateTo2",
+    "3: function migrateTo3",
     "migrateAppliedFromBatchStorage",
     "migrateReviewOverridesStorage",
   ].forEach((snippet) => {
@@ -1011,4 +1035,67 @@ test("applied and override storage migrations are explicit", () => {
     const haystack = `${sessions}\n${backup}`;
     assert.ok(haystack.includes(snippet), `restore/import callers should pass Set contract: ${snippet}`);
   });
+});
+
+test("prompt config and category snapshots are migration backed", () => {
+  const constants = readConstantsSource();
+  const prompts = readPromptsSource();
+  const batchState = readBatchStateSource();
+  const batchActions = readBatchActionsSource();
+  const batchToChat = readBatchToChatSource();
+  const context = readContextSource();
+  const chat = readChatFlowSource();
+
+  [
+    "BATCH_PHASE_PROMPT_CONFIG: 'tms_workflow_batch_phase_prompt_config_v1'",
+    "const CURRENT_SCHEMA_VERSION = 3",
+    "3: function migrateTo3",
+    "migrateBatchPhasePromptConfigStorage",
+    "const CATEGORY_CATALOG_VERSION = 1",
+  ].forEach((snippet) => {
+    assert.ok(constants.includes(snippet), `constants should include ${snippet}`);
+  });
+
+  [
+    "const BATCH_PHASE_PROMPT_CONFIG_VERSION = 1",
+    "const BATCH_PHASE_PROMPT_CONFIG_DEFAULT",
+    "function normalizeBatchPhasePromptConfig(",
+    "function loadBatchPhasePromptConfig(",
+    "function saveBatchPhasePromptConfig(",
+    "function migrateBatchPhasePromptConfigStorage(",
+    "function getBatchPhaseFrame(",
+    "function getBatchPhasePromptDefault(",
+    "function normalizeActiveCategoryIdsWithMeta(",
+    "droppedIds",
+    "catalogVersion: CATEGORY_CATALOG_VERSION",
+  ].forEach((snippet) => {
+    assert.ok(prompts.includes(snippet), `prompts should include ${snippet}`);
+  });
+
+  assert.ok(
+    batchState.includes("activeCategoryMeta: createCategorySnapshotMeta([])") &&
+      batchState.includes("getBatchPhaseFrame()") &&
+      batchState.includes("getBatchPhasePromptDefault(slot)"),
+    "batch state should store category meta and read phase prompts through config helpers",
+  );
+  assert.ok(
+    batchActions.includes("const categoryMeta = normalizeActiveCategoryIdsWithMeta(rawCats);") &&
+      batchActions.includes("run.activeCategoryMeta = categoryMeta.meta;"),
+    "phase result storage should persist category normalization metadata",
+  );
+  assert.ok(
+    batchToChat.includes("const allowFallback = options.allowFallback !== false") &&
+      batchToChat.includes("session.messages = candidateText ?"),
+    "batch import should allow empty-result fallback without seeding a blank AI message",
+  );
+  assert.ok(
+    context.includes("function buildPrefixPrompt(systemPrompt, segmentContext, history, userMessage, sessionSystem, options = {})") &&
+      context.includes("options.isWorkflowMode === true"),
+    "prefix prompt assembly should expose an explicit workflow-mode option",
+  );
+  assert.ok(
+    chat.includes("buildPrefixPrompt(systemPrompt, segmentCtx, history, userMessage, session.system || null, {") &&
+      chat.includes("isWorkflowMode: false"),
+    "normal chat send should pass the explicit workflow-mode flag",
+  );
 });

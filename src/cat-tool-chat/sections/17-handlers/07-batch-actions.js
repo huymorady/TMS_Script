@@ -369,6 +369,7 @@
                 validations: {},
                 // v0.7.38 (#D12): 새 수집 = 새 분석 사이클. 이전 활성 카테고리 초기화.
                 activeCategoryIds: [],
+                activeCategoryMeta: createCategorySnapshotMeta([]),
             });
             appendBatchLog(`파일 전체 TB 용어 ${tbSummary.length}개 준비`);
             if (storageSnapshot.raw) {
@@ -456,9 +457,16 @@
             //   실패 시 또는 cats 누락 시 [0]만 남겨 공통 가이드는 유지.
             if (validation.ok) {
                 const rawCats = Array.isArray(parsed?.cats) ? parsed.cats : [];
-                run.activeCategoryIds = normalizeActiveCategoryIds(rawCats);
+                const categoryMeta = normalizeActiveCategoryIdsWithMeta(rawCats);
+                run.activeCategoryIds = categoryMeta.ids;
+                run.activeCategoryMeta = categoryMeta.meta;
+                if (categoryMeta.meta.droppedIds.length) {
+                    appendBatchLog(`Phase 1 카테고리: 알 수 없는 ID ${categoryMeta.meta.droppedIds.join(', ')} 무시됨 (catalog v${categoryMeta.meta.catalogVersion})`, 'warn');
+                }
             } else {
-                run.activeCategoryIds = normalizeActiveCategoryIds([]);
+                const categoryMeta = normalizeActiveCategoryIdsWithMeta([]);
+                run.activeCategoryIds = categoryMeta.ids;
+                run.activeCategoryMeta = categoryMeta.meta;
             }
         } else if (phaseTag === '3') {
             run.phase3 = phaseResult;

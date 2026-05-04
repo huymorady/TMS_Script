@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.18
+// @version      0.8.19
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,7 +14,7 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.18)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.19)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~48
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............ ~151
@@ -48,7 +48,7 @@
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.18';
+    const SCRIPT_VERSION = '0.8.19';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -84,16 +84,22 @@
         //   내부 키는 phase12 / phase3 / phase45 (run.phaseXX 데이터 호환), 표시명은
         //   설정 탭에서 Phase 1 / Phase 2 / Phase 3.
         BATCH_PHASE_PROMPTS: 'tms_workflow_batch_phase_prompts_v1',
+        // v0.8.19: Phase frame/default seed 설정. 코드 fallback을 LS 설정으로 감싸
+        //   이후 프롬프트 스펙 변경 시 런타임 config를 먼저 교체할 수 있게 한다.
+        BATCH_PHASE_PROMPT_CONFIG: 'tms_workflow_batch_phase_prompt_config_v1',
         STORAGE_TUNING: 'tms_workflow_storage_tuning_v1',
     };
 
     // v0.7.7 (#10): 현재 스키마 버전. 신규 LS key/필드를 추가하거나 기존 구조를 변경할 때 +1.
     // 마이그레이션 step은 SCHEMA_MIGRATIONS에 등록한다.
-    const CURRENT_SCHEMA_VERSION = 2;
+    const CURRENT_SCHEMA_VERSION = 3;
     const SCHEMA_MIGRATIONS = {
         2: function migrateTo2() {
             migrateAppliedFromBatchStorage();
             migrateReviewOverridesStorage();
+        },
+        3: function migrateTo3() {
+            migrateBatchPhasePromptConfigStorage();
         },
     };
 
@@ -119,6 +125,7 @@
     // v0.7.38 (#D12): Phase 1+2 출력의 active_categories[].id와 일치하는 22개 카테고리 카탈로그.
     //   V3.1 워크플로우 프롬프트 명세 그대로. 0번은 항상 활성(공통 가이드라인).
     //   실제 가이드라인 텍스트는 LS_KEYS.CATEGORY_GUIDELINES에 사용자가 채워 넣음.
+    const CATEGORY_CATALOG_VERSION = 1;
     const CATEGORY_CATALOG = Object.freeze([
         { id: 0,  name: '📌 공통 번역 가이드라인 (항상 활성)' },
         { id: 1,  name: '🖥️ 인터페이스(UI)' },
@@ -2872,18 +2879,17 @@
         return lsSet(LS_KEYS.VERBOSE_PROMPT_LOG_ENABLED, !!enabled);
     }
     // v0.7.43: Phase별 프롬프트 슬롯. 내부 키 set은 phase12/phase3/phase45로 고정.
-    //   - 각 슬롯이 비어있거나 미설정이면 getWorkflowBasePrompt() (chat 프롬프트 목록)으로 폴백.
-    //   - 향후 v0.7.44+에서 BATCH_PHASE_PROMPT_DEFAULTS에 시드 채울 예정.
+    //   - 각 슬롯이 비어있거나 미설정이면 BATCH_PHASE_PROMPT_CONFIG의 default seed로 폴백.
     const BATCH_PHASE_SLOT_KEYS = ['phase12', 'phase3', 'phase45'];
     const BATCH_PHASE_SLOT_LABELS = {
         phase12: 'Phase 1 — 분석',
         phase3: 'Phase 2 — 번역',
         phase45: 'Phase 3 — 검수',
     };
-    // v0.7.44: 모든 Phase 슬롯 위에 자동 prepend되는 코드 고정 frame.
+    // v0.8.19: 모든 Phase 슬롯 위에 자동 prepend되는 frame의 안전 fallback.
+    //   실제 런타임 값은 LS_KEYS.BATCH_PHASE_PROMPT_CONFIG에서 정규화해 읽는다.
     //   역할 1줄 + 하드 출력 규칙(5 safety guarantees). 슬롯 본문에서 중복 작성 금지.
-    //   frame은 LS에 저장되지 않고 코드 업데이트로만 변한다.
-    const BATCH_PHASE_FRAME = [
+    const BATCH_PHASE_FRAME_FALLBACK = [
         '# 역할',
         '너는 중국어(zh-Hans) → 한국어(ko) 게임 번역 전문가다. 아래 단계 지시에 따라 작업한다.',
         '',
@@ -2894,10 +2900,10 @@
         '4. 입력에서 지정한 attempt_id를 응답 JSON 최상위에 "attempt_id" 필드로 그대로 복사한다.',
         '5. 본문 외 reason, summary, notes, warnings, next_step 등 자유 서술 필드 금지. (스키마에 정의된 것만 허용)',
     ].join('\n');
-    // v0.7.44: 디폴트 시드 — 사용자가 슬롯을 비워두면 이 본문이 사용된다.
+    // v0.8.19: 디폴트 시드 fallback — 사용자가 슬롯을 비워두고 config도 없으면 이 본문이 사용된다.
     //   Frame과 builder의 extraBlocks(스키마/Allowed IDs/직전 raw)와 결합되어 최종 프롬프트가 된다.
     //   기존 monolith(~9.4k chars)와 달리 phase별로만 필요한 지시만 담는다.
-    const BATCH_PHASE_PROMPT_DEFAULTS = {
+    const BATCH_PHASE_PROMPT_DEFAULT_FALLBACKS = Object.freeze({
         phase12: [
             '# Phase 1 — 세그먼트 분석 및 그룹화',
             '',
@@ -2955,7 +2961,54 @@
             '- t는 한국어 번역만. 설명, 영어 표기, 메타 정보 혼입 금지.',
             '- placeholder/숫자/URL은 Phase 2 결과의 원문 토큰을 그대로 유지.',
         ].join('\n'),
-    };
+    });
+    const BATCH_PHASE_PROMPT_CONFIG_VERSION = 1;
+    const BATCH_PHASE_PROMPT_CONFIG_DEFAULT = Object.freeze({
+        version: BATCH_PHASE_PROMPT_CONFIG_VERSION,
+        frame: BATCH_PHASE_FRAME_FALLBACK,
+        defaults: BATCH_PHASE_PROMPT_DEFAULT_FALLBACKS,
+    });
+    function normalizeBatchPhasePromptConfig(raw) {
+        const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+        const rawDefaults = (src.defaults && typeof src.defaults === 'object' && !Array.isArray(src.defaults))
+            ? src.defaults
+            : {};
+        const defaults = {};
+        for (const slot of BATCH_PHASE_SLOT_KEYS) {
+            const value = rawDefaults[slot];
+            defaults[slot] = (typeof value === 'string')
+                ? value
+                : (BATCH_PHASE_PROMPT_CONFIG_DEFAULT.defaults[slot] || '');
+        }
+        const frame = (typeof src.frame === 'string' && src.frame.trim())
+            ? src.frame
+            : BATCH_PHASE_PROMPT_CONFIG_DEFAULT.frame;
+        return {
+            version: BATCH_PHASE_PROMPT_CONFIG_VERSION,
+            frame,
+            defaults,
+        };
+    }
+    function loadBatchPhasePromptConfig() {
+        return normalizeBatchPhasePromptConfig(lsGet(LS_KEYS.BATCH_PHASE_PROMPT_CONFIG, null));
+    }
+    function saveBatchPhasePromptConfig(config) {
+        return lsSet(LS_KEYS.BATCH_PHASE_PROMPT_CONFIG, normalizeBatchPhasePromptConfig(config));
+    }
+    function migrateBatchPhasePromptConfigStorage() {
+        return saveBatchPhasePromptConfig(lsGet(LS_KEYS.BATCH_PHASE_PROMPT_CONFIG, null));
+    }
+    function resetBatchPhasePromptConfig() {
+        return saveBatchPhasePromptConfig(BATCH_PHASE_PROMPT_CONFIG_DEFAULT);
+    }
+    function getBatchPhaseFrame() {
+        return loadBatchPhasePromptConfig().frame;
+    }
+    function getBatchPhasePromptDefault(slot) {
+        const k = _normalizeBatchPhasePromptSlot(slot);
+        if (!k) return '';
+        return loadBatchPhasePromptConfig().defaults[k] || '';
+    }
     function _normalizeBatchPhasePromptSlot(slot) {
         return BATCH_PHASE_SLOT_KEYS.includes(slot) ? slot : null;
     }
@@ -2980,7 +3033,7 @@
         if (!k) return '';
         const map = loadBatchPhasePrompts();
         if (typeof map[k] === 'string') return map[k];
-        return BATCH_PHASE_PROMPT_DEFAULTS[k] || '';
+        return getBatchPhasePromptDefault(k);
     }
     function setBatchPhasePrompt(slot, content) {
         const k = _normalizeBatchPhasePromptSlot(slot);
@@ -3045,18 +3098,38 @@
         run.promptLog.push(entry);
         _gcPromptLog(run.promptLog);
     }
+    function createCategorySnapshotMeta(droppedIds) {
+        const cleanDropped = Array.from(new Set((Array.isArray(droppedIds) ? droppedIds : [])
+            .map(Number)
+            .filter(id => Number.isInteger(id))))
+            .sort((a, b) => a - b);
+        return {
+            catalogVersion: CATEGORY_CATALOG_VERSION,
+            droppedIds: cleanDropped,
+        };
+    }
     // v0.7.38 (#D12): Phase 1+2 compact 결과의 cats 배열을 정규화.
     //   숫자 또는 {id:number}만 받고 카탈로그에 있는 것만 유지 + 중복 제거 + 0번은 항상 포함.
     //   0번 슬롯이 비어있어도 활성 표시는 한다 (사용자가 채워두면 자동 주입).
-    function normalizeActiveCategoryIds(rawIds) {
+    //   v0.8.19: 알 수 없는 미래 ID는 droppedIds 메타로 남겨 silent drop을 피한다.
+    function normalizeActiveCategoryIdsWithMeta(rawIds) {
         const out = new Set([0]); // 0번은 항상 활성
+        const dropped = [];
         if (Array.isArray(rawIds)) {
             for (const v of rawIds) {
                 const id = (typeof v === 'object' && v) ? Number(v.id) : Number(v);
-                if (Number.isInteger(id) && CATEGORY_ID_SET.has(id)) out.add(id);
+                if (!Number.isInteger(id)) continue;
+                if (CATEGORY_ID_SET.has(id)) out.add(id);
+                else dropped.push(id);
             }
         }
-        return [...out].sort((a, b) => a - b);
+        return {
+            ids: [...out].sort((a, b) => a - b),
+            meta: createCategorySnapshotMeta(dropped),
+        };
+    }
+    function normalizeActiveCategoryIds(rawIds) {
+        return normalizeActiveCategoryIdsWithMeta(rawIds).ids;
     }
     // v0.7.38 (#D12): Phase 3/4+5 프롬프트에 끼울 카테고리 가이드라인 블록 빌드.
     //   activeIds 중 content가 채워진 것만 포함. 모두 비어있으면 빈 문자열.
@@ -3892,6 +3965,7 @@
         if (!run) throw new Error('활성 batch run이 없습니다.');
         const phase45Ok = !!run.phase45?.validation?.ok;
         const requested = options.phase || 'auto';
+        const allowFallback = options.allowFallback !== false;
         const phase = (requested === 'phase45' || (requested === 'auto' && phase45Ok)) ? 'phase45' : 'phase3';
 
         const phase3Item = (run.phase3?.parsed?.translations || []).find(t => normalizeId(t.id) === id);
@@ -3899,12 +3973,17 @@
         const segItem = (run.segments || []).find(s => normalizeId(s.id) === id);
 
         let candidateText = '';
+        let fallbackUsed = false;
         if (phase === 'phase45' && revisionItem && revisionItem.t !== null && revisionItem.t !== undefined) {
             candidateText = String(revisionItem.t);
         } else if (phase3Item) {
             candidateText = String(phase3Item.t || '');
         }
-        if (!candidateText) throw new Error(`#${id} 배치 결과에서 사용할 텍스트가 없습니다.`);
+        if (!candidateText && allowFallback && typeof segItem?.active_result?.result === 'string') {
+            candidateText = String(segItem.active_result.result || '');
+            fallbackUsed = true;
+        }
+        if (!candidateText && !allowFallback) throw new Error(`#${id} 배치 결과에서 사용할 텍스트가 없습니다.`);
 
         const sysLines = [];
         sysLines.push(`이 세션은 batch run ${run.runId || '?'} 의 ${phase} 결과로 시드되었습니다.`);
@@ -3917,6 +3996,9 @@
                 const reasons = Array.isArray(revisionItem.r) && revisionItem.r.length ? ` [근거: ${revisionItem.r.join(', ')}]` : '';
                 sysLines.push(`Phase 3 수정안: ${revisionItem.t}${reasons}`);
             }
+        }
+        if (!candidateText && allowFallback) {
+            sysLines.push('배치 결과 텍스트가 비어 있어 후보 없이 채팅 세션만 생성되었습니다.');
         }
 
         // 같은 gid의 다른 세그먼트 샘플 (톤/스타일 일관성 참고용, 최대 5개)
@@ -3959,13 +4041,13 @@
         const systemText = sysLines.join('\n');
 
         const session = getSession(id);
-        session.messages = [{ role: 'ai', content: candidateText }];
+        session.messages = candidateText ? [{ role: 'ai', content: candidateText }] : [];
         session.system = systemText;
         session.source = 'batch_import';
         session.importedFromRunId = run.runId || null;
         session.importedAt = new Date().toISOString();
         setSession(id, session);
-        return { phase, text: candidateText };
+        return { phase, text: candidateText, fallbackUsed };
     }
 
     // ========================================================================
@@ -4004,7 +4086,7 @@
     // ========================================================================
     // §14b 프롬프트 조립
     // ========================================================================
-    function buildPrefixPrompt(systemPrompt, segmentContext, history, userMessage, sessionSystem) {
+    function buildPrefixPrompt(systemPrompt, segmentContext, history, userMessage, sessionSystem, options = {}) {
         const sections = [];
 
         if (systemPrompt && systemPrompt.trim()) {
@@ -4030,10 +4112,11 @@
         sections.push(`=== 현재 요청 ===\n${userMessage}`);
         // v0.3.3: 워크플로우 모드에서는 기본 OUTPUT_RULE 생략
         // (v3.1 프롬프트 등 JSON 출력을 요구하는 시스템 프롬프트에서 사용)
-        const isWorkflowMode = systemPrompt && (
+        // v0.8.19: 호출부가 명시 플래그를 넘길 수 있게 하되, 기존 substring 감지는 호환용으로 유지.
+        const isWorkflowMode = options.isWorkflowMode === true || (systemPrompt && (
             systemPrompt.includes('[WORKFLOW_MODE]') ||
             systemPrompt.includes('CURRENT_PHASE')
-        );
+        ));
         if (!isWorkflowMode) {
             sections.push(OUTPUT_RULE);
         }
@@ -4281,6 +4364,7 @@
             //   새 run 생성 시 빈 배열로 시작 → Phase 1+2 성공 직후 storePhaseResult가 채움.
             //   카탈로그 0번(공통 가이드)은 normalizeActiveCategoryIds가 항상 포함시킨다.
             activeCategoryIds: [],
+            activeCategoryMeta: createCategorySnapshotMeta([]),
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
         };
@@ -4398,19 +4482,20 @@
 
     function getWorkflowBasePrompt(phaseTag) {
         // v0.7.43: Phase별 사용자 슬롯이 있으면 그 본문을 사용.
-        // v0.7.44: 슬롯 본문(또는 디폴트 시드) 위에 BATCH_PHASE_FRAME을 항상 prepend.
-        // v0.7.46: legacy chat active prompt 폴백 로직 제거. 22개 카테고리 가이드라인급 디폴트 시드가
-        //   코드에 상주하므로 슬롯이 비어도 디폴트가 감당. 둘 다 비어 있는 상황은 설계상 발생 불가.
+        // v0.7.44: 슬롯 본문(또는 디폴트 시드) 위에 Phase frame을 항상 prepend.
+        // v0.7.46: legacy chat active prompt 폴백 로직 제거.
+        // v0.8.19: frame/default seed는 BATCH_PHASE_PROMPT_CONFIG를 통해 읽는다.
         const slot = phaseTagToSlot(phaseTag);
         if (!slot) {
             throw new Error(`getWorkflowBasePrompt: 알 수 없는 phaseTag "${phaseTag}". '1+2'/'3'/'4+5' 중 하나여야 합니다.`);
         }
-        const stored = (getBatchPhasePrompt(slot) || '').trim();
-        const body = stored || (BATCH_PHASE_PROMPT_DEFAULTS[slot] || '').trim();
+        const storedMap = loadBatchPhasePrompts();
+        const stored = (storedMap[slot] || '').trim();
+        const body = stored || (getBatchPhasePromptDefault(slot) || '').trim();
         if (!body) {
             throw new Error(`Phase 프롬프트 슬롯 [${slot}] 본문과 디폴트 시드가 모두 비어 있습니다. 설정 탭에서 프롬프트를 채워주세요.`);
         }
-        return `${BATCH_PHASE_FRAME}\n\n${body}`;
+        return `${getBatchPhaseFrame()}\n\n${body}`;
     }
 
     function formatBatchSegmentList(run) {
@@ -8616,6 +8701,7 @@
                 validations: {},
                 // v0.7.38 (#D12): 새 수집 = 새 분석 사이클. 이전 활성 카테고리 초기화.
                 activeCategoryIds: [],
+                activeCategoryMeta: createCategorySnapshotMeta([]),
             });
             appendBatchLog(`파일 전체 TB 용어 ${tbSummary.length}개 준비`);
             if (storageSnapshot.raw) {
@@ -8703,9 +8789,16 @@
             //   실패 시 또는 cats 누락 시 [0]만 남겨 공통 가이드는 유지.
             if (validation.ok) {
                 const rawCats = Array.isArray(parsed?.cats) ? parsed.cats : [];
-                run.activeCategoryIds = normalizeActiveCategoryIds(rawCats);
+                const categoryMeta = normalizeActiveCategoryIdsWithMeta(rawCats);
+                run.activeCategoryIds = categoryMeta.ids;
+                run.activeCategoryMeta = categoryMeta.meta;
+                if (categoryMeta.meta.droppedIds.length) {
+                    appendBatchLog(`Phase 1 카테고리: 알 수 없는 ID ${categoryMeta.meta.droppedIds.join(', ')} 무시됨 (catalog v${categoryMeta.meta.catalogVersion})`, 'warn');
+                }
             } else {
-                run.activeCategoryIds = normalizeActiveCategoryIds([]);
+                const categoryMeta = normalizeActiveCategoryIdsWithMeta([]);
+                run.activeCategoryIds = categoryMeta.ids;
+                run.activeCategoryMeta = categoryMeta.meta;
             }
         } else if (phaseTag === '3') {
             run.phase3 = phaseResult;
@@ -9339,7 +9432,9 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
 
             // 대화 이력은 방금 추가한 user를 제외하고 과거만
             const history = session.messages.slice(0, -1);
-            const prefixPrompt = buildPrefixPrompt(systemPrompt, segmentCtx, history, userMessage, session.system || null);
+            const prefixPrompt = buildPrefixPrompt(systemPrompt, segmentCtx, history, userMessage, session.system || null, {
+                isWorkflowMode: false,
+            });
 
             // v0.7.17 (#3): 운영 중 원문/대화/프롬프트가 콘솔에 그대로 남는 걸 막는다.
             //   verbose 레벨일 때만 전체 본문 출력, 그 외에는 길이/마스킹 요약만.
@@ -9868,7 +9963,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             listEl.innerHTML = BATCH_PHASE_SLOT_KEYS.map(slot => {
                 const label = BATCH_PHASE_SLOT_LABELS[slot] || slot;
                 const isCustom = typeof stored[slot] === 'string';
-                const content = isCustom ? stored[slot] : (BATCH_PHASE_PROMPT_DEFAULTS[slot] || '');
+                const content = isCustom ? stored[slot] : getBatchPhasePromptDefault(slot);
                 const len = content.length;
                 const statusCls = isCustom ? 'is-custom' : 'is-fallback';
                 const statusText = isCustom ? '사용자 편집' : '기본값(폴백)';
@@ -11446,6 +11541,9 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             pruneCorruptedStorageQuarantine, parseCorruptedStorageTimestamp, copyActivityMeta,
             normalizeStorageTuning, loadStorageTuning, saveStorageTuning,
             resetStorageTuning, getStorageTuningValue, getBatchRunRetentionPolicy,
+            normalizeBatchPhasePromptConfig, loadBatchPhasePromptConfig, saveBatchPhasePromptConfig,
+            migrateBatchPhasePromptConfigStorage, getBatchPhaseFrame, getBatchPhasePromptDefault,
+            createCategorySnapshotMeta, normalizeActiveCategoryIdsWithMeta,
         };
     }
 

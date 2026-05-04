@@ -7,7 +7,7 @@
 - 버튼/탭/렌더 함수/상태 저장소의 연결고리를 한눈에 본다.
 - 새 패치 전에 어느 범위를 건드려야 하는지 빠르게 판단한다.
 
-기준 버전: `v0.8.18`
+기준 버전: `v0.8.19`
 
 주요 소스:
 - 모달 HTML: `src/cat-tool-chat/sections/16-modal/01-template.js`
@@ -366,7 +366,7 @@ flowchart TD
 | UI | handler/render | 상태/저장소 | 파일 |
 |---|---|---|---|
 | Phase 슬롯 | `refreshPhasePromptSlots` | `BATCH_PHASE_PROMPTS` | `20-settings/02-phase-prompts.js` |
-| Phase preview/reset/save | Phase prompt handlers | `BATCH_PHASE_FRAME`, defaults | `20-settings/02-phase-prompts.js` |
+| Phase preview/reset/save | Phase prompt handlers | `BATCH_PHASE_PROMPT_CONFIG`, default seed | `20-settings/02-phase-prompts.js` |
 | 카테고리 카드 | `refreshCategoryGuidelines` | `CATEGORY_GUIDELINES`, run active ids | `20-settings/03-category-guidelines.js` |
 | 카드 click | `onCategoryCardClick` | `_expandedCategoryId`, `_categoryExpandLock` | `20-settings/03-category-guidelines.js` |
 | textarea 저장 | `commitCategoryGuidelineEdit` | `CATEGORY_GUIDELINES` | `20-settings/03-category-guidelines.js` |

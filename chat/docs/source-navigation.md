@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.18)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.19)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -70,7 +70,7 @@
 | 영역 | 원본 위치 | 찾을 내용 |
 |---|---|---|
 | header / IIFE | `00-userscript-header.js`, `01-iife-open.js`, `99-iife-close.js` | Tampermonkey 메타, IIFE 시작/종료 |
-| §1 | `sections/01-constants.js` | `SCRIPT_VERSION`, `LS_KEYS`, schema, backup 상수, category catalog |
+| §1 | `sections/01-constants.js` | `SCRIPT_VERSION`, `LS_KEYS`, schema, backup 상수, category catalog/version |
 | §2 | `sections/02-utils.js` | DOM helper, localStorage helper, 손상 LS 격리/정리, logging, masking, confirm modal |
 | §3 | `sections/03-activity.js` | activity ring, activity meta copy, debug activity surface |
 | §4 | `sections/04-api.js` | TMS API wrapper, task poll, saved result readback |
@@ -78,7 +78,7 @@
 | §6 | `sections/06-textarea-dom.js` | TMS textarea selector/depth 탐색, strict 탐색, 값 주입 |
 | §7 | `sections/07-sessions.js` | chat session CRUD, TTL prune, workspace stats |
 | §8 | `sections/08-idb-backup.js` | IndexedDB ring backup, restore, rollback |
-| §9 | `sections/09-prompts.js` | system prompt, phase prompt slot, category guideline, frame |
+| §9 | `sections/09-prompts.js` | system prompt, phase prompt slot/config, category guideline/snapshot meta, frame |
 | §10 | `sections/10-active-segment.js` | active segment detection, current string state |
 | §11 | `sections/11-applied-from-batch.js` | batch 적용 추적, drift/orphan cleanup |
 | §12 | `sections/12-review-overrides.js` | review override 저장, GC, imported run 연결 정리 |
@@ -193,6 +193,47 @@ onReviewOverrideGc
 -> buildReviewOverrideGcIndex({ clearStaleActive: false })
 -> gcOrphanReviewOverrides()
    -> buildReviewOverrideGcIndex({ clearStaleActive: true })
+```
+
+## v0.8.19 prompt config / category snapshot helper 지도
+
+위치:
+- `src/cat-tool-chat/sections/01-constants.js`
+- `src/cat-tool-chat/sections/09-prompts.js`
+- `src/cat-tool-chat/sections/13-batch-to-chat.js`
+- `src/cat-tool-chat/sections/14-context-and-prompts.js`
+- `src/cat-tool-chat/sections/15-batch-state.js`
+- `src/cat-tool-chat/sections/17-handlers/07-batch-actions.js`
+
+| 함수/상태 | 현재 위치 | 역할 |
+|---|---:|---|
+| `SCHEMA_MIGRATIONS[3]` | `01-constants.js` | phase prompt config를 one-time normalize/writeback하는 진입점 |
+| `LS_KEYS.BATCH_PHASE_PROMPT_CONFIG` | `01-constants.js` | Phase frame/default seed의 런타임 설정 저장 키 |
+| `CATEGORY_CATALOG_VERSION` | `01-constants.js` | phase category snapshot에 남길 카탈로그 버전 |
+| `normalizeBatchPhasePromptConfig` | `09-prompts.js` | raw config를 `{version, frame, defaults}` 형태로 정규화 |
+| `loadBatchPhasePromptConfig` / `saveBatchPhasePromptConfig` | `09-prompts.js` | prompt config LS load/save |
+| `migrateBatchPhasePromptConfigStorage` | `09-prompts.js` | schema v3에서 config 기본값/누락 슬롯을 writeback |
+| `getBatchPhaseFrame` / `getBatchPhasePromptDefault` | `09-prompts.js` | 배치 prompt builder가 frame/default seed를 읽는 단일 경로 |
+| `createCategorySnapshotMeta` | `09-prompts.js` | `{catalogVersion, droppedIds}` 메타 생성 |
+| `normalizeActiveCategoryIdsWithMeta` | `09-prompts.js` | 활성 category IDs와 silent-drop 방지용 meta를 함께 반환 |
+| `importBatchResultToChat(..., {allowFallback})` | `13-batch-to-chat.js` | 결과 텍스트가 없어도 fallback 허용 시 빈 세션 생성 |
+| `buildPrefixPrompt(..., {isWorkflowMode})` | `14-context-and-prompts.js` | workflow JSON prompt 여부를 호출부가 명시할 수 있게 함 |
+
+현재 연결:
+
+```text
+ensureSchemaVersion
+-> SCHEMA_MIGRATIONS[3]
+   -> migrateBatchPhasePromptConfigStorage
+
+getWorkflowBasePrompt
+-> loadBatchPhasePrompts
+-> getBatchPhasePromptDefault
+-> getBatchPhaseFrame
+
+storePhaseResult(Phase 1)
+-> normalizeActiveCategoryIdsWithMeta
+-> run.activeCategoryIds / run.activeCategoryMeta
 ```
 
 ---

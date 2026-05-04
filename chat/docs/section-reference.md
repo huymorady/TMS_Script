@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.18)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.19)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -18,19 +18,20 @@
 
 **주요 entry point.**
 - `LS_KEYS` — 스키마 키 dict
-- `CURRENT_SCHEMA_VERSION = 2`, `SCHEMA_MIGRATIONS[2]` — applied/override 저장소 마이그레이션
+- `CURRENT_SCHEMA_VERSION = 3`, `SCHEMA_MIGRATIONS[2]`, `SCHEMA_MIGRATIONS[3]` — applied/override 및 phase prompt config 저장소 마이그레이션
 - `BACKUP_DB_NAME`, `BACKUP_SLOT_COUNT = 5`, `OVERRIDE_BACKUP_THRESHOLD = 10`, `SESSION_BACKUP_THRESHOLD = 30`
 - `STORAGE_TUNING_DEFAULTS`, `STORAGE_TUNING_LIMITS` — 워크스페이스 보관/성능 설정의 기본값과 허용 범위
 - `BATCH_NOTES_CHUNK_SIZE`, `BATCH_NOTES_CHUNK_MIN` — `string_notes` adaptive 조회의 기본/최소 청크
 - `BATCH_STALE_CONFIRM_ATTEMPTS`, `BATCH_STALE_CONFIRM_INTERVAL_MS` — stale 결과 최종 확인 루프 한도
-- `CATEGORY_CATALOG` (frozen `[{id, name}]`, 22개)
-- `DEFAULT_PROMPT`, `BATCH_PHASE_FRAME`(§9 참조)
+- `CATEGORY_CATALOG_VERSION = 1`, `CATEGORY_CATALOG` (frozen `[{id, name}]`, 22개)
+- `DEFAULT_PROMPT`, `LS_KEYS.BATCH_PHASE_PROMPT_CONFIG`(§9 참조)
 
 **의존.** Pure constants. §2 이상 모든 § 참조.
 
 **주의사항.**
 - v0.7.7 #10: 스키마 마이그레이션 placeholder. 키 변경 시 step 등록 + `CURRENT_SCHEMA_VERSION` bump 필수
 - v0.8.18: 첫 실사용 step `migrateTo2()`가 `migrateAppliedFromBatchStorage`와 `migrateReviewOverridesStorage`를 호출한다
+- v0.8.19: `migrateTo3()`가 `migrateBatchPhasePromptConfigStorage`를 호출해 phase frame/default seed config를 writeback한다
 - v0.7.7 #12: ring 5 슬롯 round-robin (modulo)
 - v0.7.38 #D12: 카테고리 0–21 V3.1 spec 고정. 변경 시 LS 마이그 필요
 - v0.7.43: phase 슬롯 키 하드코드 `phase12 / phase3 / phase45`
@@ -222,7 +223,7 @@
 
 ## §9 시스템 프롬프트 (L2444–2763)
 
-**목적.** chat 시스템 프롬프트, 카테고리 가이드라인(0–21), Phase 슬롯(3), Frame, verbose log toggle.
+**목적.** chat 시스템 프롬프트, 카테고리 가이드라인(0–21), Phase 슬롯(3), Phase frame/default config, verbose log toggle.
 
 **주요 entry point.**
 - `loadPrompts()`, `savePrompts(prompts)`
@@ -232,16 +233,18 @@
 - `loadCategoryGuidelinesEnabled()`, `saveCategoryGuidelinesEnabled(bool)`
 - `loadVerbosePromptLogEnabled()`, `saveVerbosePromptLogEnabled(bool)`
 - `loadBatchPhasePrompts()`, `setBatchPhasePrompt(slot, content)`, `resetBatchPhasePrompt(slot)`
-- `BATCH_PHASE_FRAME` (const) — role + 5 안전 규칙
-- `BATCH_PHASE_PROMPT_DEFAULTS` — slot별 시드 텍스트
+- `normalizeBatchPhasePromptConfig`, `loadBatchPhasePromptConfig`, `saveBatchPhasePromptConfig`
+- `migrateBatchPhasePromptConfigStorage`, `getBatchPhaseFrame`, `getBatchPhasePromptDefault`
+- `createCategorySnapshotMeta`, `normalizeActiveCategoryIdsWithMeta`, `normalizeActiveCategoryIds`
 - `extractCategoryChecklist(content)` — `### ✅ 체크리스트` 섹션 추출 (v0.7.46)
 
 **주의사항.**
 - v0.7.38 #D12: 카테고리 슬롯 (id 0 = 공통, 필수)
 - v0.7.40: 글로벌 enable toggle
 - v0.7.42: verbose prompt log opt-in (debug용, 1MB cap, phase당 최근 3건)
-- v0.7.43: phase 슬롯 폴백 (비면 `getWorkflowBasePrompt()` → chat 프롬프트)
-- v0.7.44: Frame 하드코드 (변경 시 리딜리버리 필요)
+- v0.7.43: phase 슬롯 폴백 (비면 default seed)
+- v0.8.19: Phase frame/default seed는 `LS_KEYS.BATCH_PHASE_PROMPT_CONFIG`를 통해 정규화해 읽는다. source fallback은 config 손상/누락 시 안전망이다
+- v0.8.19: Phase 1 category ID 정규화는 `{catalogVersion, droppedIds}` 메타를 함께 남긴다
 - v0.7.48: chat/batch 분리 API 제거 → 단일 active prompt
 
 ---
@@ -346,10 +349,11 @@
 **목적.** 배치 결과(Phase 3 또는 4+5) + 형제 세그먼트(최대 5) + TB + 글자수로 채팅 시드.
 
 **주요 entry point.**
-- `importBatchResultToChat(stringId, run, options = {phase: 'auto'})`
+- `importBatchResultToChat(stringId, run, options = {phase: 'auto', allowFallback: true})`
 
 **주의사항.**
 - auto: phase45.validation.ok이면 phase45, 아니면 phase3
+- v0.8.19: `allowFallback !== false`이면 phase 결과 텍스트가 없어도 active_result fallback 또는 빈 세션 생성으로 이어가며, 빈 AI 메시지는 만들지 않는다
 - v0.7.8 #3: 같은 gid 형제 5개 reference (revision changed 시 revision, 아니면 phase3)
 - system 메시지에 runId 클릭 가능 태그 (review jump)
 
@@ -361,10 +365,11 @@
 
 **주요 entry point.**
 - `buildSegmentContext(segment)` — `[원문] [글자수 제한] [용어집] [Context ID]`
-- `buildPrefixPrompt(systemPrompt, segmentContext, history, userMessage, sessionSystem)`
+- `buildPrefixPrompt(systemPrompt, segmentContext, history, userMessage, sessionSystem, {isWorkflowMode})`
 
 **주의사항.**
 - v0.3.3: workflow 모드(`[WORKFLOW_MODE]` / `CURRENT_PHASE` 포함)는 OUTPUT_RULE 추가 안 함
+- v0.8.19: `options.isWorkflowMode === true`가 우선이며, substring 감지는 기존 호환용 fallback으로만 남긴다
 
 ---
 
@@ -403,7 +408,7 @@ run = {
   phase3:  {raw, parsed: {translations: [{id, t, gid}]}, validation} | null,
   phase45: {raw, parsed: {revisions:    [{id, t|null, r, gid}]}, validation} | null,
   validations, logs: [{at, type, message}], lastExpectedPhase, lastError,
-  activeCategoryIds, createdAt, updatedAt,
+  activeCategoryIds, activeCategoryMeta, createdAt, updatedAt,
   promptLog?: [...]  // verbose toggle ON 시 phase당 최근 3건
 }
 ```
@@ -416,9 +421,11 @@ run = {
 - v0.7.34 #D8: cross-tab lease + active hijack 방지
 - v0.7.37 #D11: refetch/collect fail-closed + beforeunload lease 해제 + applied GC on overwrite
 - v0.7.38 #D12: activeCategoryIds 추출
+- v0.8.19: `activeCategoryMeta`는 `{catalogVersion, droppedIds}`로 unknown/future category ID drop을 추적한다
 - v0.7.40: 카테고리 enable toggle 반영
 - v0.7.42: verbose prompt log
 - v0.7.43/44: phase 슬롯 + Frame
+- v0.8.19: `getWorkflowBasePrompt`는 `getBatchPhaseFrame()`과 `getBatchPhasePromptDefault(slot)`을 통해 config-backed frame/default seed를 읽는다
 - v0.7.46: Phase 4+5는 체크리스트만 주입 (`checklistOnly:true`)
 - v0.8.15: `fetchBatchNotes`는 414/431/502/503/504 계열 실패에서 청크를 절반으로 줄여 같은 offset을 재시도한다. phase 결과 polling은 매 snapshot의 `fetchOk`를 검사하고, stale 판정은 짧은 확인 루프를 한 번 더 실행한다
 

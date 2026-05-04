@@ -70,18 +70,17 @@
         return lsSet(LS_KEYS.VERBOSE_PROMPT_LOG_ENABLED, !!enabled);
     }
     // v0.7.43: Phase별 프롬프트 슬롯. 내부 키 set은 phase12/phase3/phase45로 고정.
-    //   - 각 슬롯이 비어있거나 미설정이면 getWorkflowBasePrompt() (chat 프롬프트 목록)으로 폴백.
-    //   - 향후 v0.7.44+에서 BATCH_PHASE_PROMPT_DEFAULTS에 시드 채울 예정.
+    //   - 각 슬롯이 비어있거나 미설정이면 BATCH_PHASE_PROMPT_CONFIG의 default seed로 폴백.
     const BATCH_PHASE_SLOT_KEYS = ['phase12', 'phase3', 'phase45'];
     const BATCH_PHASE_SLOT_LABELS = {
         phase12: 'Phase 1 — 분석',
         phase3: 'Phase 2 — 번역',
         phase45: 'Phase 3 — 검수',
     };
-    // v0.7.44: 모든 Phase 슬롯 위에 자동 prepend되는 코드 고정 frame.
+    // v0.8.19: 모든 Phase 슬롯 위에 자동 prepend되는 frame의 안전 fallback.
+    //   실제 런타임 값은 LS_KEYS.BATCH_PHASE_PROMPT_CONFIG에서 정규화해 읽는다.
     //   역할 1줄 + 하드 출력 규칙(5 safety guarantees). 슬롯 본문에서 중복 작성 금지.
-    //   frame은 LS에 저장되지 않고 코드 업데이트로만 변한다.
-    const BATCH_PHASE_FRAME = [
+    const BATCH_PHASE_FRAME_FALLBACK = [
         '# 역할',
         '너는 중국어(zh-Hans) → 한국어(ko) 게임 번역 전문가다. 아래 단계 지시에 따라 작업한다.',
         '',
@@ -92,10 +91,10 @@
         '4. 입력에서 지정한 attempt_id를 응답 JSON 최상위에 "attempt_id" 필드로 그대로 복사한다.',
         '5. 본문 외 reason, summary, notes, warnings, next_step 등 자유 서술 필드 금지. (스키마에 정의된 것만 허용)',
     ].join('\n');
-    // v0.7.44: 디폴트 시드 — 사용자가 슬롯을 비워두면 이 본문이 사용된다.
+    // v0.8.19: 디폴트 시드 fallback — 사용자가 슬롯을 비워두고 config도 없으면 이 본문이 사용된다.
     //   Frame과 builder의 extraBlocks(스키마/Allowed IDs/직전 raw)와 결합되어 최종 프롬프트가 된다.
     //   기존 monolith(~9.4k chars)와 달리 phase별로만 필요한 지시만 담는다.
-    const BATCH_PHASE_PROMPT_DEFAULTS = {
+    const BATCH_PHASE_PROMPT_DEFAULT_FALLBACKS = Object.freeze({
         phase12: [
             '# Phase 1 — 세그먼트 분석 및 그룹화',
             '',
@@ -153,7 +152,54 @@
             '- t는 한국어 번역만. 설명, 영어 표기, 메타 정보 혼입 금지.',
             '- placeholder/숫자/URL은 Phase 2 결과의 원문 토큰을 그대로 유지.',
         ].join('\n'),
-    };
+    });
+    const BATCH_PHASE_PROMPT_CONFIG_VERSION = 1;
+    const BATCH_PHASE_PROMPT_CONFIG_DEFAULT = Object.freeze({
+        version: BATCH_PHASE_PROMPT_CONFIG_VERSION,
+        frame: BATCH_PHASE_FRAME_FALLBACK,
+        defaults: BATCH_PHASE_PROMPT_DEFAULT_FALLBACKS,
+    });
+    function normalizeBatchPhasePromptConfig(raw) {
+        const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+        const rawDefaults = (src.defaults && typeof src.defaults === 'object' && !Array.isArray(src.defaults))
+            ? src.defaults
+            : {};
+        const defaults = {};
+        for (const slot of BATCH_PHASE_SLOT_KEYS) {
+            const value = rawDefaults[slot];
+            defaults[slot] = (typeof value === 'string')
+                ? value
+                : (BATCH_PHASE_PROMPT_CONFIG_DEFAULT.defaults[slot] || '');
+        }
+        const frame = (typeof src.frame === 'string' && src.frame.trim())
+            ? src.frame
+            : BATCH_PHASE_PROMPT_CONFIG_DEFAULT.frame;
+        return {
+            version: BATCH_PHASE_PROMPT_CONFIG_VERSION,
+            frame,
+            defaults,
+        };
+    }
+    function loadBatchPhasePromptConfig() {
+        return normalizeBatchPhasePromptConfig(lsGet(LS_KEYS.BATCH_PHASE_PROMPT_CONFIG, null));
+    }
+    function saveBatchPhasePromptConfig(config) {
+        return lsSet(LS_KEYS.BATCH_PHASE_PROMPT_CONFIG, normalizeBatchPhasePromptConfig(config));
+    }
+    function migrateBatchPhasePromptConfigStorage() {
+        return saveBatchPhasePromptConfig(lsGet(LS_KEYS.BATCH_PHASE_PROMPT_CONFIG, null));
+    }
+    function resetBatchPhasePromptConfig() {
+        return saveBatchPhasePromptConfig(BATCH_PHASE_PROMPT_CONFIG_DEFAULT);
+    }
+    function getBatchPhaseFrame() {
+        return loadBatchPhasePromptConfig().frame;
+    }
+    function getBatchPhasePromptDefault(slot) {
+        const k = _normalizeBatchPhasePromptSlot(slot);
+        if (!k) return '';
+        return loadBatchPhasePromptConfig().defaults[k] || '';
+    }
     function _normalizeBatchPhasePromptSlot(slot) {
         return BATCH_PHASE_SLOT_KEYS.includes(slot) ? slot : null;
     }
@@ -178,7 +224,7 @@
         if (!k) return '';
         const map = loadBatchPhasePrompts();
         if (typeof map[k] === 'string') return map[k];
-        return BATCH_PHASE_PROMPT_DEFAULTS[k] || '';
+        return getBatchPhasePromptDefault(k);
     }
     function setBatchPhasePrompt(slot, content) {
         const k = _normalizeBatchPhasePromptSlot(slot);
@@ -243,18 +289,38 @@
         run.promptLog.push(entry);
         _gcPromptLog(run.promptLog);
     }
+    function createCategorySnapshotMeta(droppedIds) {
+        const cleanDropped = Array.from(new Set((Array.isArray(droppedIds) ? droppedIds : [])
+            .map(Number)
+            .filter(id => Number.isInteger(id))))
+            .sort((a, b) => a - b);
+        return {
+            catalogVersion: CATEGORY_CATALOG_VERSION,
+            droppedIds: cleanDropped,
+        };
+    }
     // v0.7.38 (#D12): Phase 1+2 compact 결과의 cats 배열을 정규화.
     //   숫자 또는 {id:number}만 받고 카탈로그에 있는 것만 유지 + 중복 제거 + 0번은 항상 포함.
     //   0번 슬롯이 비어있어도 활성 표시는 한다 (사용자가 채워두면 자동 주입).
-    function normalizeActiveCategoryIds(rawIds) {
+    //   v0.8.19: 알 수 없는 미래 ID는 droppedIds 메타로 남겨 silent drop을 피한다.
+    function normalizeActiveCategoryIdsWithMeta(rawIds) {
         const out = new Set([0]); // 0번은 항상 활성
+        const dropped = [];
         if (Array.isArray(rawIds)) {
             for (const v of rawIds) {
                 const id = (typeof v === 'object' && v) ? Number(v.id) : Number(v);
-                if (Number.isInteger(id) && CATEGORY_ID_SET.has(id)) out.add(id);
+                if (!Number.isInteger(id)) continue;
+                if (CATEGORY_ID_SET.has(id)) out.add(id);
+                else dropped.push(id);
             }
         }
-        return [...out].sort((a, b) => a - b);
+        return {
+            ids: [...out].sort((a, b) => a - b),
+            meta: createCategorySnapshotMeta(dropped),
+        };
+    }
+    function normalizeActiveCategoryIds(rawIds) {
+        return normalizeActiveCategoryIdsWithMeta(rawIds).ids;
     }
     // v0.7.38 (#D12): Phase 3/4+5 프롬프트에 끼울 카테고리 가이드라인 블록 빌드.
     //   activeIds 중 content가 채워진 것만 포함. 모두 비어있으면 빈 문자열.

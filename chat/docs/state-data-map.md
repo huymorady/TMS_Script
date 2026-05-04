@@ -1,11 +1,11 @@
-# cat-tool-chat 상태 / 저장소 지도 (v0.8.18)
+# cat-tool-chat 상태 / 저장소 지도 (v0.8.19)
 
 이 문서는 `cat-tool-chat.user.js`가 쓰는 상태와 저장소를 한눈에 찾기 위한 지도다.
 
 대상:
 - 원본 소스: `src/cat-tool-chat/`
 - 배포 파일: `cat-tool-chat.user.js`
-- 기준 버전: `SCRIPT_VERSION = 0.8.18`
+- 기준 버전: `SCRIPT_VERSION = 0.8.19`
 
 중요 원칙:
 - `localStorage`가 주 저장소다.
@@ -20,7 +20,7 @@
 | 상태 영역 | 저장 위치 / 키 | 주 소유 파일 | 주요 읽기/쓰기 흐름 | 주의점 |
 |---|---|---|---|---|
 | 시스템 프롬프트 | `LS_KEYS.SYSTEM_PROMPTS`, `LS_KEYS.ACTIVE_PROMPT_ID` | `sections/09-prompts.js`, `sections/20-settings/04-system-prompts.js` | 채팅 프롬프트 선택, 설정 UI 저장 | 배치 phase 프롬프트와 분리되어 있다. |
-| Phase 프롬프트 | `LS_KEYS.BATCH_PHASE_PROMPTS` | `sections/09-prompts.js`, `sections/20-settings/02-phase-prompts.js` | 배치 Phase 1/2/3 실행 prompt builder | 내부 슬롯명은 `phase12`, `phase3`, `phase45`다. |
+| Phase 프롬프트 | `LS_KEYS.BATCH_PHASE_PROMPTS`, `LS_KEYS.BATCH_PHASE_PROMPT_CONFIG` | `sections/09-prompts.js`, `sections/20-settings/02-phase-prompts.js` | 배치 Phase 1/2/3 실행 prompt builder | 내부 슬롯명은 `phase12`, `phase3`, `phase45`이고 frame/default seed는 config를 거친다. |
 | 카테고리 가이드라인 | `LS_KEYS.CATEGORY_GUIDELINES`, `LS_KEYS.CATEGORY_GUIDELINES_ENABLED` | `sections/09-prompts.js`, `sections/20-settings/03-category-guidelines.js` | Phase 2/3 프롬프트 주입, 설정 UI | 0번 공통 카테고리는 항상 활성 후보에 포함된다. |
 | 채팅 세션 | `LS_KEYS.SESSIONS` | `sections/07-sessions.js` | 채팅 렌더/전송/가져오기/내보내기 | TTL 정리와 run 연결 정리가 함께 걸려 있다. |
 | 배치 run | `LS_KEYS.BATCH_RUNS`, `LS_KEYS.ACTIVE_BATCH_RUN` | `sections/15-batch-state.js` | 배치 수집, phase 실행, 결과/로그/리뷰 화면 | GC는 최근 run 10개와 활성 run 중심이다. |
@@ -82,10 +82,12 @@
 | `CATEGORY_GUIDELINES_ENABLED` | 카테고리 가이드라인 주입 스위치 | `loadCategoryGuidelinesEnabled` |
 | `VERBOSE_PROMPT_LOG_ENABLED` | phase prompt log 저장 스위치 | `loadVerbosePromptLogEnabled` |
 | `BATCH_PHASE_PROMPTS` | Phase 1/2/3 프롬프트 슬롯 | `loadBatchPhasePrompts`, `setBatchPhasePrompt` |
+| `BATCH_PHASE_PROMPT_CONFIG` | Phase frame/default seed 설정 | `loadBatchPhasePromptConfig`, `getBatchPhaseFrame`, `getBatchPhasePromptDefault` |
 
 스키마 버전:
-- 현재 `CURRENT_SCHEMA_VERSION = 2`.
+- 현재 `CURRENT_SCHEMA_VERSION = 3`.
 - `SCHEMA_MIGRATIONS[2]`는 `APPLIED_FROM_BATCH`와 `REVIEW_OVERRIDES`를 v2 저장 구조로 writeback한다.
+- `SCHEMA_MIGRATIONS[3]`는 `BATCH_PHASE_PROMPT_CONFIG`를 기본 구조로 정규화해 writeback한다.
 - 새 저장 구조를 추가하면 `CURRENT_SCHEMA_VERSION`을 올리고 `SCHEMA_MIGRATIONS` step과 구조 테스트를 함께 추가한다.
 
 ### 3. IndexedDB 백업
@@ -189,6 +191,7 @@ snapshot 구조:
   initialStorageRaw,
   tbSummary,
   activeCategoryIds,
+  activeCategoryMeta,
   phase12: {
     attemptId,
     raw,
@@ -253,6 +256,7 @@ snapshot 구조:
 - `saveBatchRuns`는 기본적으로 최근 run 10개와 active run을 중심으로 정리한다.
 - `phase45_ready` 전환 시 백업이 트리거된다.
 - `skipGc: true` 경로를 쓰면 별도의 orphan cleanup이 필요할 수 있다.
+- `activeCategoryMeta`는 `{catalogVersion, droppedIds}`로 Phase 1 출력의 unknown/future category ID를 추적한다.
 
 ### Review overrides
 
@@ -386,6 +390,7 @@ snapshot 구조:
 
 위치:
 - `LS_KEYS.BATCH_PHASE_PROMPTS`
+- `LS_KEYS.BATCH_PHASE_PROMPT_CONFIG`
 - 소유: `sections/09-prompts.js`, `sections/20-settings/02-phase-prompts.js`
 
 대표 구조:
@@ -402,11 +407,12 @@ snapshot 구조:
 - 불러오기: `loadBatchPhasePrompts`, `getBatchPhasePrompt`
 - 저장: `setBatchPhasePrompt`
 - 초기화: `resetBatchPhasePrompt`
+- config 불러오기: `loadBatchPhasePromptConfig`, `getBatchPhaseFrame`, `getBatchPhasePromptDefault`
 - 화면 label: `BATCH_PHASE_SLOT_LABELS`
-- 기본 prompt: `BATCH_PHASE_PROMPT_DEFAULTS`
+- 기본 prompt: `BATCH_PHASE_PROMPT_CONFIG.defaults`
 
 주의:
-- phase frame은 코드 상수 `BATCH_PHASE_FRAME`이며 localStorage에 저장되지 않는다.
+- phase frame/default seed는 `BATCH_PHASE_PROMPT_CONFIG`로 정규화된다. source fallback은 config 손상/누락 시 안전망이다.
 - 슬롯이 없으면 기본 prompt로 fallback한다.
 
 ---

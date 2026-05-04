@@ -239,6 +239,7 @@
             //   새 run 생성 시 빈 배열로 시작 → Phase 1+2 성공 직후 storePhaseResult가 채움.
             //   카탈로그 0번(공통 가이드)은 normalizeActiveCategoryIds가 항상 포함시킨다.
             activeCategoryIds: [],
+            activeCategoryMeta: createCategorySnapshotMeta([]),
             createdAt: new Date().toISOString(),
             updatedAt: new Date().toISOString(),
         };
@@ -356,19 +357,20 @@
 
     function getWorkflowBasePrompt(phaseTag) {
         // v0.7.43: Phase별 사용자 슬롯이 있으면 그 본문을 사용.
-        // v0.7.44: 슬롯 본문(또는 디폴트 시드) 위에 BATCH_PHASE_FRAME을 항상 prepend.
-        // v0.7.46: legacy chat active prompt 폴백 로직 제거. 22개 카테고리 가이드라인급 디폴트 시드가
-        //   코드에 상주하므로 슬롯이 비어도 디폴트가 감당. 둘 다 비어 있는 상황은 설계상 발생 불가.
+        // v0.7.44: 슬롯 본문(또는 디폴트 시드) 위에 Phase frame을 항상 prepend.
+        // v0.7.46: legacy chat active prompt 폴백 로직 제거.
+        // v0.8.19: frame/default seed는 BATCH_PHASE_PROMPT_CONFIG를 통해 읽는다.
         const slot = phaseTagToSlot(phaseTag);
         if (!slot) {
             throw new Error(`getWorkflowBasePrompt: 알 수 없는 phaseTag "${phaseTag}". '1+2'/'3'/'4+5' 중 하나여야 합니다.`);
         }
-        const stored = (getBatchPhasePrompt(slot) || '').trim();
-        const body = stored || (BATCH_PHASE_PROMPT_DEFAULTS[slot] || '').trim();
+        const storedMap = loadBatchPhasePrompts();
+        const stored = (storedMap[slot] || '').trim();
+        const body = stored || (getBatchPhasePromptDefault(slot) || '').trim();
         if (!body) {
             throw new Error(`Phase 프롬프트 슬롯 [${slot}] 본문과 디폴트 시드가 모두 비어 있습니다. 설정 탭에서 프롬프트를 채워주세요.`);
         }
-        return `${BATCH_PHASE_FRAME}\n\n${body}`;
+        return `${getBatchPhaseFrame()}\n\n${body}`;
     }
 
     function formatBatchSegmentList(run) {
