@@ -4855,7 +4855,31 @@
 .tw-settings-tab.active { background: #2a2a2a; color: #4ade80; border-color: #4ade80; }
 .tw-settings-content { flex: 1; display: flex; gap: 12px; overflow: hidden; }
 .tw-settings-tab-prompts { flex-direction: column; }
-.tw-settings-prompt-
+.tw-settings-prompt-body { flex: 1; display: flex; gap: 12px; overflow: hidden; min-height: 0; }
+.tw-settings-list { width: 200px; background: #252525; border-radius: 6px; padding: 8px;
+    overflow-y: auto; }
+.tw-settings-list-item {
+    padding: 6px 10px; cursor: pointer; border-radius: 4px; margin-bottom: 2px;
+    font-size: 12px; color: #ccc;
+    display: flex; align-items: center; gap: 6px;
+}
+.tw-settings-list-item:hover { background: #2a2a2a; }
+.tw-settings-list-item.active { background: #4ade80; color: #000; font-weight: 500; }
+.tw-prompt-list-name {
+    flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.tw-prompt-badges {
+    display: inline-flex; gap: 2px; flex-shrink: 0; font-size: 11px;
+}
+.tw-prompt-badge {
+    display: inline-block; line-height: 1;
+}
+.tw-settings-editor { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.tw-prompt-header-row { display: flex; gap: 8px; align-items: center; }
+.tw-prompt-name {
+    flex: 1; background: #1a1a1a; color: #e0e0e0; border: 1px solid #3a3a3a;
+    padding: 6px 10px; border-radius: 4px; font-size: 13px;
+}
 .tw-prompt-content {
     flex: 1; background: #1a1a1a; color: #e0e0e0; border: 1px solid #3a3a3a;
     padding: 10px; border-radius: 4px; font-size: 12px; font-family: monospace;
@@ -8667,7 +8691,14 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             <div class="tw-settings-list"></div>
             <div class="tw-settings-editor">
                 <div class="tw-prompt-header-row">
-                    <input type="text" 
+                    <input type="text" class="tw-prompt-name" placeholder="프롬프트 이름">
+                    <button class="tw-btn tw-btn-ghost tw-btn-settings-new">+ 새 프롬프트</button>
+                </div>
+                <textarea class="tw-prompt-content" placeholder="시스템 프롬프트 내용을 입력하세요 (예: v3.1 프롬프트)"></textarea>
+                <div class="tw-settings-buttons">
+                    <button class="tw-btn tw-btn-ghost tw-btn-settings-delete">🗑️ 삭제</button>
+                    <button class="tw-btn tw-btn-primary tw-btn-settings-save" style="margin-left:auto">💾 저장</button>
+                </div>
             </div>
         </div>
     </div>
