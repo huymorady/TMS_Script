@@ -154,7 +154,7 @@
 
         const totalCount = descriptors.length;
         const shownCount = filtered.length;
-        // v0.7.3: 요약을 칩으로 시각화 (색상별 등급: ok/edit/warn/info/fail/muted)
+        // 요약은 칩으로 시각화해 번역/수정/경고/적용 상태를 같은 줄에서 비교한다.
         const chips = [];
         chips.push(`<span class="tw-summary-chip tw-summary-chip-info" title="Phase 2 번역 총 개수"><span class="tw-summary-chip-label">번역</span> <b>${translations.length}</b></span>`);
         if (usePhase45) {
@@ -190,7 +190,7 @@
         summaryEl.classList.add('tw-review-summary-chips');
         summaryEl.innerHTML = chips.join('');
 
-        // v0.7.7 (#6): chunked render — 50행 청크 + requestIdleCallback. renderToken 으로 중단.
+        // chunked render: 50행 청크와 requestIdleCallback으로 긴 review table 렌더를 끊어 처리한다.
         const REVIEW_CHUNK_SIZE = 50;
         const buildRowHtml = (d) => {
             const item = d.item;
@@ -324,7 +324,7 @@
 
     async function onBatchCollect() {
         return withBatchLock('collect', async () => {
-        // v0.7.29 (#D3-P1-3): 기존 실행 중 run을 메모리에서 갈아엎지 않도록 자체 방어.
+        // 기존 실행 중 run을 메모리에서 갈아엎지 않도록 collect 진입에서도 자체 방어한다.
         const existing = batchRun || restoreActiveBatchRun();
         if (existing && isBatchBusy(existing.status)) {
             toast(`이미 실행 중인 batch run이 있습니다 (${existing.status}). 완료 후 수집하세요.`, 'error');
@@ -348,7 +348,7 @@
             appendBatchLog(`备注 있는 세그먼트 ${Object.keys(notesByStringId).length}개 수집`);
 
             const storageSnapshot = await fetchSavedResultSnapshot(storageStringId);
-            // v0.7.37 (#D11-P1): 수집 단계에서도 fail-closed로 baseline 오염 차단.
+            // 수집 단계에서도 fail-closed로 baseline 오염을 차단한다.
             //   fetchOk=false면 raw=''이 되어 initialStorageRaw가 빈 문자열로 고정 →
             //   이후 phase 실행에서 stale/false-positive 판단의 원인이 된다.
             if (!storageSnapshot.fetchOk) {
@@ -367,7 +367,7 @@
                 phase3: null,
                 phase45: null,
                 validations: {},
-                // v0.7.38 (#D12): 새 수집 = 새 분석 사이클. 이전 활성 카테고리 초기화.
+                // 새 수집은 새 분석 사이클이므로 이전 활성 카테고리를 초기화한다.
                 activeCategoryIds: [],
                 activeCategoryMeta: createCategorySnapshotMeta([]),
             });
@@ -410,10 +410,10 @@
 
     function validateParsedPhase(run, phaseTag, parsed) {
         if (phaseTag === '1+2') return validatePhase12Compact(parsed, run.segments);
-        // v0.7.16 (#2): warn-only TB 검증에 run.tbSummary (API + visible 합본)를 우선 사용.
+        // warn-only TB 검증에는 run.tbSummary(API + visible 합본)를 우선 사용한다.
         // 수집 시점에 buildBatchTbSummary로 저장해 둔 전체 용어가 있으면 그걸 쓰고,
         // 비어 있으면(과거 run/마이그레이션) DOM의 visible terms로 폴백.
-        // v0.7.31 (#D5-P1-15): 동일 source의 다중 target 보존 — Map<src, target[]>.
+        // 동일 source의 다중 target을 보존한다. Map<src, target[]>.
         //   이전엔 Map.set으로 last-write-wins라 같은 source의 두 번째 target만 검사 기준이 됐다.
         const tbTerms = new Map();
         function _addTb(src, dst) {
@@ -440,10 +440,10 @@
 
     function storePhaseResult(run, phaseTag, raw, parsed, validation) {
         const phaseResult = { raw, parsed, validation, updatedAt: new Date().toISOString() };
-        // v0.7.27 (#D1-P0-1): downstream phase 결과 무효화.
+        // upstream phase 재실행 시 downstream phase 결과를 무효화한다.
         //   Phase 1+2 재실행 → phase3/phase45 stale, Phase 3 재실행 → phase45 stale.
         //   이전 코드는 상위 phase만 갈아끼우고 하위는 남겨둔 채로 renderReviewTable이
-        //   `usePhase45 = !!run.phase45?.validation?.ok`로 옥은 phase45 revision을 final 후보로
+        //   `usePhase45 = !!run.phase45?.validation?.ok`로 오래된 phase45 revision을 final 후보로
         //   쓰는 정합성 버그가 있었다.
         if (phaseTag === '1+2') {
             run.phase12 = phaseResult;
@@ -452,7 +452,7 @@
             delete run.validations['3'];
             delete run.validations['4+5'];
             run.status = validation.ok ? 'phase12_ready' : 'failed';
-            // v0.7.38 (#D12): Phase 1+2 성공 시점에 활성 카테고리 동기화.
+            // Phase 1+2 성공 시점에 활성 카테고리를 동기화한다.
             //   compact 스키마: 최상위 cats:[13,2] 또는 그룹별 cats가 합쳐진 형태.
             //   실패 시 또는 cats 누락 시 [0]만 남겨 공통 가이드는 유지.
             if (validation.ok) {
@@ -482,7 +482,7 @@
     }
 
     function validateBatchPhaseStart(run, phaseTag, phaseLabel) {
-        // v0.7.20 (#A1): 진입 시 한 번 더 방어. UI 비활성화가 어긋났더라도
+        // phase 진입 시 한 번 더 방어한다. UI 비활성화가 어긋났더라도
         //   동시 실행을 막아 storageStringId race를 차단.
         if (run && isBatchBusy(run.status)) {
             toast(`이미 실행 중입니다 (${run.status}). 완료 후 다시 시도하세요.`, 'error');
@@ -504,10 +504,10 @@
     }
 
     async function confirmBatchStorageOverwrite(run, phaseLabel) {
-        // v0.7.28 (#D2-P1-4): storage cell 하드 덮어쓰기 보호.
+        // storage cell 하드 덮어쓰기 보호.
         //   workflow JSON이 아닌 일반 번역이 들어있으면 (사람이 넣었을 가능성) 명시 수락 요구.
-        //   v0.7.18 이하의 'warn' 로그만으로는 실수로 덮어쓰는 걸 완전 차단 못함.
-        // v0.7.33 (#D7-P1-3): snapshot 조회 실패는 fail-closed.
+        //   warn 로그만으로는 실수 덮어쓰기를 막기 부족하므로 hard confirm으로 막는다.
+        // snapshot 조회 실패는 fail-closed.
         //   기존 catch는 dwarn만 하고 confirm을 생략한 채 진행해 사용자가
         //   storage cell 상태를 모르고 덮어쓸 수 있었다. fetchOk=false도
         //   동일하게 phase 실행 자체를 중단한다.
@@ -539,7 +539,7 @@
             }
             return true;
         } catch (e) {
-            // v0.7.33 (#D7-P1-3): snapshot 조회 자체 실패도 fail-closed.
+            // snapshot 조회 자체 실패도 fail-closed.
             appendBatchLog(`${phaseLabel} 실행 중단 — storage cell snapshot 조회 실패: ${e.message}`, 'error');
             toast(`storage cell 조회 실패로 ${phaseLabel} 실행 중단: ${e.message}`, 'error', 5000);
             return false;
@@ -589,12 +589,12 @@
     }
 
     async function executeBatchPhaseTask(run, phaseTag, phaseLabel) {
-        // v0.7.33 (#D7-P1-2): attempt_id 발급 — 매 실행마다 새 식별자를 prompt에 주입.
+        // attempt_id는 매 실행마다 새 식별자를 prompt에 주입해 응답 신선도를 확인한다.
         //   응답 JSON의 attempt_id가 echo되지 않거나 다르면 stale로 처리.
         const attemptId = makeAttemptId();
         const prompt = buildPromptForPhase(run, phaseTag, attemptId);
         appendBatchLog(`${phaseLabel} 실행 시작, prompt length=${prompt.length}, attemptId=${attemptId}`);
-        // v0.7.42: verbose prompt 로깅 ON일 때만 LLM에 전달한 prompt 본문을 run.promptLog 에 누적.
+        // verbose prompt 로깅 ON일 때만 LLM에 전달한 prompt 본문을 run.promptLog 에 누적.
         //   용량 cap과 phase당 건수 cap은 _gcPromptLog 가 처리.
         try {
             if (loadVerbosePromptLogEnabled()) {
@@ -611,10 +611,10 @@
             }
         } catch (e) { dwarn('promptLog 기록 실패', e); }
 
-        // v0.7.28 (#D2-P0-2): stale result 오판 차단을 위해 실행 직전 storage cell의
+        // stale result 오판 차단을 위해 실행 직전 storage cell의
         //   실제 raw를 snapshot으로 잡는다. 기존 in-memory `run.phase12?.raw` 기반은
         //   storage에 아직 남아있는 동일 phase의 과거 결과를 새 결과로 오인할 수 있었음.
-        // v0.7.33 (#D7-P1-3): snapshot 조회 실패는 fail-closed.
+        // snapshot 조회 실패는 fail-closed.
         const beforeSnapshot = await fetchSavedResultSnapshot(run.storageStringId);
         if (!beforeSnapshot.fetchOk) {
             throw makeWorkflowError(`${phaseLabel} 실행 직전 storage cell snapshot 조회 실패 — segment id 불일치 가능성. 페이지 새로고침 후 재시도하세요.`, 'SNAPSHOT_FAIL');
@@ -681,7 +681,7 @@
         }); // withBatchLock
     }
 
-    // v0.7.34 (#D8-P1-6): refetch도 batch lock 안에서. phase 실행 / 다른 탭 refetch와 storage cell race 방지.
+    // refetch도 batch lock 안에서 처리해 phase 실행/다른 탭 refetch와 storage cell race를 막는다.
     async function onBatchRefetchResult() {
         return withBatchLock('refetch', async () => {
         const run = ensureBatchRun();
@@ -692,9 +692,9 @@
 
         try {
             appendBatchLog(`storageStringId ${run.storageStringId} 결과 다시 읽기 시작`);
-            // v0.7.37 (#D11-P1): refetch도 D7과 동일하게 fail-closed.
-            //   segment id 불일치/서버 오류로 seg=null이면 raw=''이되어
-            //   stale 검사를 우회하고 staleCandidates 끌새 자리를 잡을 수 있다.
+            // refetch도 fail-closed로 처리한다.
+            //   segment id 불일치/서버 오류로 seg=null이면 raw=''이 되어
+            //   stale 검사를 우회하고 staleCandidates가 잘못 잡힐 수 있다.
             const { raw, fetchOk } = await fetchSavedResultSnapshot(run.storageStringId);
             if (!fetchOk) {
                 throw makeWorkflowError('storage cell snapshot 조회 실패 — segment id 불일치 또는 서버 오류. 페이지 새로고침 후 재시도하세요.', 'SNAPSHOT_FAIL');

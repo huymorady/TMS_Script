@@ -84,7 +84,7 @@
                 return;
             }
 
-            // v0.7.48: 활성 프롬프트는 단일이므로 채팅 활성 여부만 점검
+            // 활성 프롬프트는 단일이므로 채팅 활성 여부만 점검
             const isActive = getActivePromptId() === currentEditingId;
 
             const targetName = nameInput.value || '(이름 없음)';

@@ -206,7 +206,7 @@
         attachHandlers(el);
         restoreModalPosition(el);
         populateSelects(el);
-        // v0.7.6 (#7): 모달 폭이 좁아지면 toolbar 압축 클래스 토글 (ResizeObserver 미지원 환경은 무시)
+        // 모달 폭이 좁아지면 toolbar 압축 클래스 토글 (ResizeObserver 미지원 환경은 무시).
         try {
             if (typeof ResizeObserver !== 'undefined') {
                 const NARROW_PX = 900;

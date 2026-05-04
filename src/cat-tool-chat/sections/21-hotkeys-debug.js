@@ -62,7 +62,7 @@
     }, true);
 
     // 진단용: window에 함수 노출
-    // v0.7.32 (#D6-P2-10): debug surface gate — localStorage.tms_workflow_debug_surface === 'on'일 때만
+    // debug surface gate — localStorage.tms_workflow_debug_surface === 'on'일 때만
     //   getSegment / getCurrentStringId / getParams 등 상세 디버그 surface를 노출한다.
     //   open / close / version은 관리용으로 항상 남겨 둔다.
     {
@@ -129,5 +129,5 @@
 
     console.log('%c[TMS Workflow v' + SCRIPT_VERSION + '] 로드됨. Alt+Z로 모달 오픈 · 워크스페이스 탭에 📜 Activity / 🚨 위험 영역 카드 포함', 'background:#4ade80;color:#000;padding:2px 6px;border-radius:3px;font-weight:600');
     console.log('%c[TMS Workflow] 진단: window.tmsWorkflow.open() / window.tmsLog("verbose") · window.tmsActivity는 localStorage.tms_workflow_debug_surface=on 시 노출', 'color:#888');
-    // v0.7.12: 활성 인스턴스가 정확히 어떤 버전인지 확인할 수 있도록 window 노출
+    // 활성 인스턴스가 정확히 어떤 버전인지 확인할 수 있도록 window 노출
     try { window.tmsWorkflow = window.tmsWorkflow || {}; window.tmsWorkflow.version = SCRIPT_VERSION; } catch (_) {}

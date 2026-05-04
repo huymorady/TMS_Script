@@ -30,21 +30,20 @@
         toast(`로그 ${lines.length}건 다운로드 시작`, 'success');
     }
 
-    // v0.7.2: 비교 select를 제거하고 history 패널로 일원화—
-    // refreshCompareSelect는 이제 컨트롤만(exit 버튼 / override 체크박스 / history 렌더) 갱신
-    // v0.7.4: compare 종료/override 포함 컨트롤은 toolbar 외 상단 banner로 이동
+    // 비교 선택은 history 패널로 일원화되어, 이 함수는 compare banner와 컨트롤만 갱신한다.
+    // compare 종료/override 포함 컨트롤은 toolbar 밖 상단 banner에서 관리한다.
     function refreshCompareSelect(currentRun) {
         if (!modalEl) return;
         const banner = $('.tw-compare-banner-bar', modalEl);
         if (banner) banner.classList.toggle('tw-hidden', !reviewView.compareMode);
         const ovrChk = $('.tw-review-compare-overrides', modalEl);
         if (ovrChk) ovrChk.checked = !!reviewView.compareIncludeOverrides;
-        // v0.7.2: history 패널이 열려있으면 active/comparing 표시 갱신
+        // history 패널이 열려있으면 active/comparing 표시를 함께 갱신한다.
         const panel = $('.tw-review-history-panel', modalEl);
         if (panel && !panel.classList.contains('tw-hidden')) renderHistoryPanel();
     }
 
-    // v0.7.2: 비교 select 제거 후에도 남겨둔 프로그래마틱 입구—history 패널의 '비교' 버튼에서 호출
+    // 비교 select는 사라졌지만 history 패널의 '비교' 버튼용 프로그래마틱 입구는 유지한다.
     function onCompareSelectChange(/* legacy */) { /* no-op (kept for backward refs) */ }
 
     function onExitCompareMode() {
@@ -152,8 +151,8 @@
             try {
                 const text = String(reader.result || '');
                 const parsed = JSON.parse(text);
-                // v0.7.0 E1 보강: 다음 3가지 포맷 모두 허용
-                //   1) wrapper: { schema, schemaVersion, overrides: {...} }   (v0.6.10 export)
+                // override 가져오기는 다음 3가지 포맷을 모두 허용한다.
+                //   1) wrapper: { schema, schemaVersion, overrides: {...} }
                 //   2) raw bucket: { [runId]: { [stringId]: { text, updatedAt } | string } }
                 //      (사용자가 localStorage에서 직접 복사한 경우)
                 //   3) wrapper에 schemaVersion이 다르면 사용자 확인 후 강행
@@ -261,12 +260,12 @@
         reader.readAsText(file);
     }
 
-    // v0.7.0 G1-c: history 패널 — 이 파일의 과거 batch run을 나열하고
+    // history 패널은 이 파일의 과거 batch run을 나열하고
     // 활성 전환 / 삭제할 수 있게 함. compare-select와 달리 현재 활성 run도 포함.
     function onToggleHistory() {
         const panel = $('.tw-review-history-panel', modalEl);
         if (!panel) return;
-        // v0.7.1: 토글을 먼저 적용한 뒤 렌더링해야 함.
+        // 토글을 먼저 적용한 뒤 렌더링해야 함.
         // (renderHistoryPanel은 panel이 hidden이면 early-return하므로 순서가 중요)
         panel.classList.toggle('tw-hidden');
         if (!panel.classList.contains('tw-hidden')) renderHistoryPanel();
@@ -274,7 +273,7 @@
     function renderHistoryPanel() {
         const panel = $('.tw-review-history-panel', modalEl);
         if (!panel || panel.classList.contains('tw-hidden')) return;
-        // v0.7.4: 동적 리스트는 .tw-history-list에만 쓰고 패널 헤더는 보존 (이벤트 핸들러 유지)
+        // 동적 리스트는 .tw-history-list에만 쓰고 패널 헤더는 보존한다. 이벤트 핸들러 보호용.
         const listEl = $('.tw-history-list', panel);
         if (!listEl) return;
         const runs = loadBatchRuns();
@@ -304,7 +303,7 @@
             const badges = [];
             if (isActive) badges.push('<span class="tw-history-badge">현재</span>');
             if (isComparing) badges.push('<span class="tw-history-badge tw-history-badge-compare">비교 중</span>');
-            // v0.7.2: 비교 버튼은 활성/현재 비교 중 row에서는 숨김
+            // 비교 버튼은 활성 row나 현재 비교 중인 row에서는 숨긴다.
             const compareBtn = (!isActive && !isComparing)
                 ? `<button class="tw-btn tw-btn-ghost tw-btn-history-compare" data-run-id="${escapeHtml(r.runId)}" title="이 run을 활성 run과 비교 (LLM 결과 drift)">↔ 비교</button>`
                 : (isComparing ? `<button class="tw-btn tw-btn-ghost tw-btn-history-compare-exit" title="비교 종료">⨯ 비교 종료</button>` : '');
@@ -327,14 +326,14 @@
         }).join('');
         listEl.innerHTML = head + body;
     }
-    // v0.7.34 (#D8-P1-6): active 전환도 batch lock 안에서. 다른 탭에서 phase 실행 중인데
+    // active 전환도 batch lock 안에서 처리한다. 다른 탭에서 phase 실행 중인데
     //   여기서 active를 다른 run으로 바꾸면 phase 결과가 새 active run에 잘못 반영될 수 있다.
     function onActivateRun(runId) {
         return withBatchLock(`activate ${runId}`, async () => {
             if (!runId) return;
             const runs = loadBatchRuns();
             if (!runs[runId]) { toast('run을 찾을 수 없습니다.', 'error'); return; }
-            // v0.7.2: 새로 활성화하는 run을 비교 대상으로 두면 안 되므로 자기 비교 충돌 시 비교 종료
+            // 새로 활성화하는 run을 비교 대상으로 두면 안 되므로 자기 비교 충돌 시 비교 종료.
             if (reviewView.compareMode && reviewView.compareRunId === runId) {
                 reviewView.compareMode = false;
                 reviewView.compareRunId = null;
@@ -346,7 +345,7 @@
             toast(`run ${runId} 활성화`, 'success');
         });
     }
-    // v0.7.34 (#D8-P1-6): 삭제도 batch lock 안에서. phase 실행 중인 run을 다른 탭에서 지우면
+    // 삭제도 batch lock 안에서 처리한다. phase 실행 중인 run을 다른 탭에서 지우면
     //   storePhaseResult가 사라진 run에 쓰려다 race가 발생.
     async function onDeleteRun(runId) {
         return withBatchLock(`delete ${runId}`, async () => {
@@ -359,12 +358,12 @@
         const runs = loadBatchRuns();
         delete runs[runId];
         saveBatchRuns(runs);
-        // v0.7.8 (#4): dangling 정리 — 이 run을 importedFromRunId로 가진 SESSIONS 항목에서 nullify
+        // dangling 정리: 이 run을 importedFromRunId로 가진 SESSIONS 항목에서 nullify.
         try {
             const danglingCount = nullifyDanglingImportedFromRunId(runId);
             if (danglingCount > 0) dverbose(`run ${runId} 삭제: dangling importedFromRunId ${danglingCount}건 nullify`);
         } catch (e) { dwarn('dangling importedFromRunId nullify 실패', e); }
-        // v0.7.36 (#D10-P2): 삭제된 run으로 적용된 applied 기록도 같이 정리 (review staleness false alarm 방지).
+        // 삭제된 run으로 적용된 applied 기록도 같이 정리해 review staleness 오탐을 막는다.
         try {
             const appliedRemoved = clearAppliedFromBatchByRunId(runId);
             if (appliedRemoved > 0) dverbose(`run ${runId} 삭제: applied-from-batch ${appliedRemoved}건 정리`);
@@ -374,7 +373,7 @@
             batchRun = null;
             renderBatchRun();
         }
-        // v0.7.2: 비교 대상이 삭제되면 비교 모드 종료
+        // 비교 대상이 삭제되면 비교 모드를 종료한다.
         if (reviewView.compareMode && reviewView.compareRunId === runId) {
             reviewView.compareMode = false;
             reviewView.compareRunId = null;
@@ -384,7 +383,7 @@
         toast(`run ${runId} 삭제됨`, 'success');
         });
     }
-    // v0.7.2: 라벨 변경 — runId는 유지하고 사용자 친화적 이름만 추가/수정
+    // 라벨 변경은 runId를 유지하고 사용자 친화적 이름만 추가/수정한다.
     function onRenameRun(runId) {
         if (!runId) return;
         const runs = loadBatchRuns();
@@ -406,7 +405,7 @@
         renderHistoryPanel();
         toast(trimmed ? `라벨 변경: "${trimmed}"` : '라벨 제거됨', 'success');
     }
-    // v0.7.2: history 패널의 '비교' 버튼 — 활성 run과 비교 모드 진입
+    // history 패널의 '비교' 버튼으로 활성 run과 비교 모드에 진입한다.
     function onCompareWithRun(runId) {
         if (!runId) return;
         const activeId = getActiveBatchRunId();

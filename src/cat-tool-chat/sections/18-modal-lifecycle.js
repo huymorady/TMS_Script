@@ -179,9 +179,9 @@
     }
 
     async function loadSegmentInfo(stringId) {
-        // v0.7.22 (#C1-P1-7): 빠른 세그먼트 전환 시 동시 로드 race 방지.
+        // 빠른 세그먼트 전환 시 동시 로드 race 방지.
         //   token + stringId 둘 다 검증해야 같은 세그먼트로 빠르게 다시 들어왔을 때도 안전.
-        // v0.7.29 (#D3-P1-7): 진입 시 currentSegment를 즉시 비워 이전 세그먼트가 잘못 남는 걸 막는다.
+        // 진입 시 currentSegment를 즉시 비워 이전 세그먼트가 잘못 남는 걸 막는다.
         //   이전에는 fetchSegmentDetail 실패 시 currentSegment가 이전 값으로 유지되어
         //   onSend에서 (새 stringId + 이전 segment) 조합 snapshot이 생길 수 있었다.
         const token = nextSegmentLifecycleToken(loadSegmentInfo._token);

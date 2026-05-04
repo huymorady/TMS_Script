@@ -132,7 +132,7 @@
     }
 
     function isBatchBusy(status) {
-        // v0.7.20 (#A1): phase running 상태도 busy로 처리.
+        // phase running 상태도 busy로 처리.
         //   기존엔 'collecting'만 busy로 봐서 Phase 실행 중에도 버튼이 안 막혀
         //   같은 storageStringId에 prefix_prompt_tran 동시 쓰기 race 가능성이 있었음.
         //   restoreActiveBatchRun의 stale 마킹도 같은 함수를 쓰므로 reload 후 stale
@@ -143,10 +143,10 @@
             || status === 'phase45_running';
     }
 
-    // v0.7.29 (#D3-P1-3): batch 작업 전역 mutex.
+    // batch 작업 전역 mutex.
     //   confirm 구간, collect/reset/active 전환 중 race를 막는다. status 기반
     //   isBatchBusy는 confirm 이후에만 set되므로, 그 이전 구간에는 별도 lock 필요.
-    // v0.7.34 (#D8-P1-1): cross-tab lease.
+    // cross-tab lease.
     //   기존 _batchOpLock은 같은 IIFE 내 메모리 변수라 다른 탭/창에서 동시에
     //   onRunBatchPhase / onBatchCollect를 누르면 둘 다 통과돼 storage cell race가
     //   재발할 수 있었다. localStorage 기반 lease + heartbeat로 cross-tab 직렬화.
@@ -214,7 +214,7 @@
         }
     }
 
-    // v0.7.37 (#D11-P2): 정상 종료(탭 닫기/새로고침/네비게이션) 시 lease를 즉시 해제.
+    // 정상 종료(탭 닫기/새로고침/네비게이션) 시 lease를 즉시 해제.
     //   안 그러면 BATCH_LEASE_TTL_MS(15s) 동안 다른 탭이 "이미 batch 작업 중 (다른 탭)" 으로
     //   차단된다. unload 직전 finally가 안 도는 케이스(예: phase 실행 중 탭 닫기)도 같이 보호.
     try {

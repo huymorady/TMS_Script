@@ -5008,7 +5008,7 @@
         attachHandlers(el);
         restoreModalPosition(el);
         populateSelects(el);
-        // v0.7.6 (#7): 모달 폭이 좁아지면 toolbar 압축 클래스 토글 (ResizeObserver 미지원 환경은 무시)
+        // 모달 폭이 좁아지면 toolbar 압축 클래스 토글 (ResizeObserver 미지원 환경은 무시).
         try {
             if (typeof ResizeObserver !== 'undefined') {
                 const NARROW_PX = 900;
@@ -5149,7 +5149,7 @@
 }
 .tw-msg-action:hover { background: #2a2a2a; color: #e0e0e0; border-color: #4ade80; }
 .tw-msg-action-apply:hover { color: #4ade80; }
-/* v0.7.8 (#3): chat seed 메시지의 (run xxx) 클릭 가능 태그 */
+/* chat seed 메시지의 (run xxx) 클릭 가능 태그 */
 .tw-chat-runid-tag {
     display: inline-block;
     margin: 0 4px;
@@ -5265,7 +5265,7 @@
     flex: 1; overflow: auto; padding: 14px; background: #181818;
     font-size: 12px; line-height: 1.6;
 }
-/* .tw-batch-segments는 v0.6.9 hotfix2부터 overlay-body 안에서만 사용됨 */
+/* .tw-batch-segments는 overlay-body 안에서만 사용됨 */
 /* 활성 run 헤더 카드 — 좁은 사이드바에서도 정보 묶음이 섞이지 않게 정리 */
 .tw-batch-run-header {
     display: flex; flex-direction: column; gap: 8px;
@@ -5293,17 +5293,17 @@
 .tw-batch-run-header .tw-run-categories-badge {
     background:#2a3a4a; color:#9ec1e6; padding:2px 6px; border-radius:3px; font-size:11px;
 }
-/* v0.7.16 (#4): run.page와 현재 URL의 page가 다를 때 경고 배지 */
+/* run.page와 현재 URL의 page가 다를 때 표시하는 경고 배지 */
 .tw-batch-run-header .tw-run-page-mismatch {
     background: rgba(250,204,21,0.18); color: #facc15; border: 1px solid rgba(250,204,21,0.4);
     padding: 1px 6px; border-radius: 4px; font-size: 10px; white-space: nowrap; cursor: help;
 }
-/* v0.7.18 (#2): IDB 백업에서 복원된 run 배지 — Phase 재실행 불가 안내 */
+/* IDB 백업에서 복원된 run 배지 — Phase 재실행 불가 안내 */
 .tw-batch-run-header .tw-run-restored-badge {
     background: rgba(96,165,250,0.18); color: #60a5fa; border: 1px solid rgba(96,165,250,0.4);
     padding: 1px 6px; border-radius: 4px; font-size: 10px; white-space: nowrap; cursor: help;
 }
-/* v0.7.24 (#C3-P0-4): currentStringId ≠ run.storageStringId 일 때 쓰기 대상 배지 */
+/* currentStringId와 run.storageStringId가 다를 때 표시하는 쓰기 대상 배지 */
 .tw-batch-run-header .tw-run-storage-mismatch {
     background: rgba(244,114,182,0.18); color: #f472b6; border: 1px solid rgba(244,114,182,0.4);
     padding: 1px 6px; border-radius: 4px; font-size: 10px; white-space: nowrap; cursor: help;
@@ -5342,10 +5342,10 @@
 .tw-batch-step.tw-step-fail .tw-batch-step-name { color: var(--tw-danger); }
 .tw-batch-step.tw-step-busy { background: rgba(52, 152, 219, 0.10); border-color: rgba(52, 152, 219, 0.4); }
 .tw-batch-step.tw-step-busy .tw-batch-step-name { color: var(--tw-info); }
-/* v0.7.1: 실행 중 phase의 아이콘을 회전시켜 작업 중임을 시각적으로 표시 */
+/* 실행 중 phase의 아이콘을 회전시켜 작업 중임을 시각적으로 표시 */
 @keyframes tw-batch-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 .tw-batch-step-icon-spin { display: inline-block; animation: tw-batch-spin 1.2s linear infinite; transform-origin: center; }
-/* v0.7.0 G1-b 보강: fail/warn step은 클릭 가능 (로그 탭으로 점프) */
+/* fail/warn step은 클릭 가능하며 로그 탭으로 점프한다 */
 .tw-batch-step.tw-step-actionable { cursor: pointer; transition: filter 0.12s ease; }
 .tw-batch-step.tw-step-actionable:hover { filter: brightness(1.25); }
 /* 수집/검증 결과 카드 그리드 — 290px 사이드바에서 2열 정도 들어가게 */
@@ -5370,7 +5370,7 @@
 .tw-summary-card.tw-summary-fail .tw-summary-value { color: var(--tw-danger); }
 .tw-summary-card.tw-summary-info .tw-summary-value { color: var(--tw-info); }
 .tw-review-summary { flex-shrink: 0; }
-/* v0.7.3: 결과 검토 요약을 칩으로 시각화 */
+/* 결과 검토 요약을 칩으로 시각화 */
 .tw-review-summary.tw-review-summary-chips {
     display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
     padding: 4px 0; font-size: 12px;
@@ -5547,7 +5547,7 @@
 .tw-compare-status-same { background: #1f2a1f; color: #86efac; border: 1px solid #2f4a32; }
 .tw-compare-status-changed { background: var(--tw-edit-soft); color: var(--tw-edit); border: 1px solid rgba(251, 191, 36, 0.4); }
 .tw-compare-status-only { background: rgba(52, 152, 219, 0.18); color: #93c5fd; border: 1px solid rgba(52, 152, 219, 0.4); }
-/* v0.7.0 G1-c: history 패널 — 같은 file의 과거 run 목록 (v0.7.2: 라벨 수정 + 비교 액션) */
+/* history 패널 — 같은 file의 과거 run 목록, 라벨, 비교 액션 */
 .tw-review-history-panel {
     margin: 6px 0; padding: 6px;
     border: 1px solid var(--tw-border); border-radius: 6px;
@@ -5572,7 +5572,7 @@
 .tw-history-actions { display: flex; gap: 4px; flex-wrap: nowrap; justify-content: flex-end; }
 .tw-history-actions .tw-btn { padding: 2px 7px; font-size: 11px; white-space: nowrap; }
 .tw-history-empty { padding: 12px; text-align: center; color: var(--tw-muted, #888); font-size: 12px; }
-/* v0.7.4: history 패널 헤더 (데이터/override 운용 그룹 이주) */
+/* history 패널 헤더 (데이터/override 운용 그룹) */
 .tw-history-panel-header {
     display: flex; align-items: center; justify-content: space-between;
     gap: 8px; flex-wrap: wrap; padding: 4px 6px 8px;
@@ -5585,7 +5585,7 @@
     display: inline-block; width: 1px; height: 14px; background: var(--tw-border); margin: 0 3px;
 }
 .tw-history-list { display: block; }
-/* v0.7.4: 비교 모드 banner (toolbar 외 상단에 고정 표시) */
+/* 비교 모드 banner (toolbar 외 상단에 고정 표시) */
 .tw-compare-banner-bar {
     display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
     margin: 4px 0 6px; padding: 6px 10px; border-radius: 6px;
@@ -5595,7 +5595,7 @@
 .tw-compare-banner-bar .tw-compare-banner-text { color: var(--tw-accent); font-weight: 600; }
 .tw-compare-banner-bar .tw-review-filter-label { margin-left: auto; color: var(--tw-fg); }
 .tw-compare-banner-bar .tw-btn { padding: 3px 10px; font-size: 12px; }
-/* v0.7.4: toolbar 그룹화 (입력 / 보기 / 운용) */
+/* toolbar 그룹화 (입력 / 보기 / 운용) */
 .tw-review-toolbar-group {
     display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap;
 }
@@ -5707,7 +5707,7 @@
 .tw-btn-danger { background: #dc2626; color: #fff; }
 .tw-btn-danger:hover:not(:disabled) { background: #b91c1c; }
 
-/* v0.7.5: 자체 confirm 모달 */
+/* 자체 confirm 모달 */
 .tw-confirm-overlay {
     position: fixed; inset: 0; z-index: 2147483647;
     background: rgba(0,0,0,0.55);
@@ -5737,7 +5737,7 @@
 }
 .tw-confirm-buttons .tw-btn { min-width: 72px; }
 
-/* v0.7.5: 검토 표 행 키보드 포커스 */
+/* 검토 표 행 키보드 포커스 */
 .tw-review-row[tabindex="0"] { outline: none; }
 .tw-review-row[tabindex="0"]:focus,
 .tw-review-row.tw-review-row-focused {
@@ -5774,7 +5774,7 @@
     color: #e0e0e0; font-size: 12px;
 }
 
-/* v0.7.9: 워크스페이스 관리 (run/override/IDB slot 표) */
+/* 워크스페이스 관리 (run/override/IDB slot 표) */
 .tw-ws-section-head {
     display: flex; justify-content: space-between; align-items: center;
     margin-bottom: 10px;
@@ -5806,7 +5806,7 @@
     padding: 2px 6px; font-size: 11px; min-width: 0;
     white-space: nowrap; flex: 0 0 auto;
 }
-/* v0.7.11 (#1): action 컬럼 정렬 — 활성/세션 버튼은 고정폭으로 자리 유지 */
+/* action 컬럼 정렬 — 활성/세션 버튼은 고정폭으로 자리 유지 */
 .tw-ws-table .tw-btn-ws-run-activate { min-width: 56px; text-align: center; }
 .tw-ws-table .tw-btn-ws-run-sessions { min-width: 44px; text-align: center; }
 .tw-ws-table .tw-btn-ws-run-export,
@@ -5818,7 +5818,7 @@
 .tw-ws-table .tw-btn-ws-run-sessions[disabled] {
     opacity: 0.35; cursor: default;
 }
-/* v0.7.10: export 체크박스 매트릭스 + import diff */
+/* export 체크박스 매트릭스 + import diff */
 .tw-ws-export-matrix {
     display: flex; flex-wrap: wrap; gap: 10px 14px; padding: 8px 10px;
     background: #1a1a1a; border: 1px solid #333; border-radius: 6px; margin-bottom: 8px;
@@ -5856,7 +5856,7 @@
     height: 100%; background: linear-gradient(90deg, #4ade80, #facc15 70%, #ef4444);
     transition: width 0.3s;
 }
-/* v0.7.11: Activity ring + Danger Zone */
+/* Activity ring + Danger Zone */
 .tw-ws-activity-section {
     border-left: 3px solid #60a5fa; padding-left: 10px;
     background: rgba(96,165,250,0.04);
@@ -5912,7 +5912,7 @@
     background: rgba(239,68,68,0.10); color: #fca5a5; border: 1px solid rgba(239,68,68,0.5);
 }
 .tw-btn-danger-zone:hover { background: rgba(239,68,68,0.20); color: #fee2e2; }
-/* v0.7.11: run 행 → 세션 역방향 점프 버튼 */
+/* run 행에서 세션으로 역방향 점프하는 버튼 */
 .tw-ws-run-sessions-popover {
     position: absolute; z-index: 99999; max-width: 420px; min-width: 280px;
     background: #1a1a1a; border: 1px solid #444; border-radius: 6px;
@@ -5936,7 +5936,7 @@
     color: #aaa; font-size: 11px; margin-top: 2px;
 }
 
-/* v0.7.6 (#4): 컴팩트 모드 — Phase stepper와 수집/검증 카드 접기 */
+/* 컴팩트 모드 — Phase stepper와 수집/검증 카드 접기 */
 .tw-batch-header-right {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
 }
@@ -5956,7 +5956,7 @@
     display: none !important;
 }
 
-/* v0.7.6 (#7): 좁은 모달 폭(<900px) 대응 — toolbar 압축 */
+/* 좁은 모달 폭(<900px) 대응 — toolbar 압축 */
 #tms-workflow-modal.tw-narrow .tw-review-toolbar { gap: 4px; row-gap: 4px; }
 #tms-workflow-modal.tw-narrow .tw-review-toolbar .tw-btn { padding: 4px 7px; font-size: 11px; }
 #tms-workflow-modal.tw-narrow .tw-review-toolbar-divider { display: none; }
@@ -5966,7 +5966,7 @@
 #tms-workflow-modal.tw-narrow .tw-review-sort { font-size: 11px; padding: 2px 4px; }
 #tms-workflow-modal.tw-narrow .tw-review-toolbar-group { gap: 4px; }
 
-/* v0.7.6 (#5): 최종 후보 편집 모달 */
+/* 최종 후보 편집 모달 */
 .tw-final-edit-overlay {
     position: fixed; inset: 0; z-index: 2147483646;
     background: rgba(0,0,0,0.55);
@@ -6025,8 +6025,8 @@
     .tw-final-edit-body { grid-template-columns: 1fr; }
 }
 
-/* v0.7.39: 카테고리 가이드라인 탭 — 최종 후보 편집 모달과 동일한 카드 스타일 */
-/* v0.7.47: 카드 그리드 + 인라인 확장 패널 구조로 전환 (4열 반응형). */
+/* 카테고리 가이드라인 탭 — 최종 후보 편집 모달과 동일한 카드 스타일 */
+/* 카드 그리드 + 인라인 확장 패널 구조 (4열 반응형). */
 .tw-category-list {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -6036,7 +6036,7 @@
 @media (max-width: 1280px) { .tw-category-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 920px)  { .tw-category-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px)  { .tw-category-list { grid-template-columns: 1fr; } }
-/* v0.7.43: Phase 프롬프트 섹션 */
+/* Phase 프롬프트 섹션 */
 .tw-phase-prompts-section { display: flex; flex-direction: column; gap: 6px; }
 .tw-phase-prompts-list { display: flex; flex-direction: column; gap: 10px; }
 .tw-phase-prompt-item {
@@ -6059,7 +6059,7 @@
 }
 .tw-phase-prompt-content:focus { outline: 2px solid #4ade80; outline-offset: -2px; }
 .tw-phase-prompt-actions { display: flex; gap: 6px; justify-content: flex-end; }
-/* v0.7.45: Phase 프롬프트 미리보기 영역 (Frame + 슬롯 본문 조합 결과). 기본 숨김. */
+/* Phase 프롬프트 미리보기 영역 (Frame + 슬롯 본문 조합 결과). 기본 숨김. */
 .tw-phase-prompt-preview {
     display: none; margin-top: 4px;
     background: #141414; color: #cfcfcf; border: 1px solid #2a2a2a;
@@ -6071,7 +6071,7 @@
 .tw-phase-prompt-preview.is-open { display: block; }
 .tw-phase-prompt-preview-meta { color: #888; font-size: 11px; margin-bottom: 6px; }
 .tw-phase-prompts-divider { height: 1px; background: #333; margin: 8px 0; }
-/* v0.7.47: 카테고리 카드 (read-only 상태 표시 + 클릭으로 편집 패널 확장) */
+/* 카테고리 카드 (read-only 상태 표시 + 클릭으로 편집 패널 확장) */
 .tw-category-card {
     appearance: none;
     background: #252525; color: #ddd;
@@ -6121,7 +6121,7 @@
 .tw-category-card.is-active .tw-card-status {
     background: #4ade80; color: #052e16;
 }
-/* v0.7.47: 인라인 확장 편집 패널 (한 번에 하나만 열림, 카드 행 아래 풀폭으로 삽입) */
+/* 인라인 확장 편집 패널 (한 번에 하나만 열림, 카드 행 아래 풀폭으로 삽입) */
 .tw-category-expand {
     grid-column: 1 / -1;
     background: #1a1a1a; border: 1px solid #4ade80; border-radius: 6px;
@@ -6150,7 +6150,7 @@
 .tw-category-content::placeholder { color: #555; font-style: italic; }
 .tw-category-content:focus { outline: 2px solid #4ade80; outline-offset: -2px; }
 
-/* v0.7.40: 카테고리 가이드라인 탭 toolbar + summary 보강 */
+/* 카테고리 가이드라인 탭 toolbar + summary */
 .tw-category-toolbar {
     display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
     background: #1f1f1f; border: 1px solid #333; border-radius: 6px;
@@ -6167,7 +6167,7 @@
 .tw-settings-tab-categories.is-disabled .tw-category-list { opacity: 0.55; }
 .tw-category-stats { display: inline-flex; gap: 6px; align-items: center; }
 .tw-category-actions { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; flex-wrap: wrap; }
-/* v0.7.47: 카테고리 검색 박스 (이름 필터) */
+/* 카테고리 검색 박스 (이름 필터) */
 .tw-category-search {
     appearance: none;
     background: #1a1a1a; color: #e0e0e0; border: 1px solid #3a3a3a;
@@ -6182,7 +6182,7 @@
     color: #f3a3a3 !important;
 }
 .tw-category-disabled-banner b { color: #fca5a5; }
-/* v0.7.47: Phase별 토큰/글자수 라이브 미터 */
+/* Phase별 토큰/글자수 라이브 미터 */
 .tw-category-token-meter {
     display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
     background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 4px;
@@ -6215,7 +6215,7 @@
         $$('.tw-model-select', root).forEach(selectEl => renderModelSelect(selectEl));
     }
 
-    // v0.7.48: 채팅 드롭다운 변경 → 활성 ID 저장. 배치 동기화는 제거됨.
+    // 채팅 드롭다운 변경은 활성 ID만 저장하고 배치 동기화는 하지 않는다.
     function syncChatPromptSelects(promptId) {
         setActivePromptId(promptId);
         if (!modalEl) return;
@@ -6335,7 +6335,7 @@
         $('.tw-btn-phase45', el).addEventListener('click', () => onRunBatchPhase('4+5'));
         $('.tw-btn-batch-refetch', el).addEventListener('click', onBatchRefetchResult);
         $('.tw-btn-batch-reset', el).addEventListener('click', onBatchReset);
-        // v0.7.6 (#4): 컴팩트 모드 토글
+        // 컴팩트 모드는 Phase stepper와 수집/검증 카드를 접어 좁은 화면의 밀도를 낮춘다.
         const compactBtn = $('.tw-btn-toggle-compact', el);
         const batchPanel = $('.tw-batch-panel', el);
         if (compactBtn && batchPanel) {
@@ -6349,7 +6349,7 @@
                 },
             });
         }
-        // v0.7.42: prompt log 토글 (테스트/디버깅 전용)
+        // prompt log는 테스트/디버깅용 원문 프롬프트 기록 노출을 토글한다.
         const promptLogBtn = $('.tw-btn-toggle-prompt-log', el);
         if (promptLogBtn) {
             toggleLsFlag(promptLogBtn, {
@@ -6401,7 +6401,7 @@
 
         // 비교 모드 select / 종료 버튼
         $('.tw-btn-review-compare-exit', el).addEventListener('click', onExitCompareMode);
-        // v0.7.0 B5: override 포함 토글 — compare 모드에서만 노출
+        // override 포함 토글은 compare 모드에서만 노출된다.
         $('.tw-review-compare-overrides', el).addEventListener('change', (e) => {
             reviewView.compareIncludeOverrides = !!e.target.checked;
             renderReviewTable();
@@ -6415,7 +6415,7 @@
             $('.tw-review-import-overrides-file', el)?.click();
         });
         $('.tw-review-import-overrides-file', el).addEventListener('change', onImportOverridesFile);
-        // v0.7.0 G1-c: history 패널 토글 + 행 액션 위임
+        // history 패널 토글과 행 액션은 패널 컨테이너에서 위임 처리한다.
         $('.tw-btn-review-history', el).addEventListener('click', onToggleHistory);
         $('.tw-review-history-panel', el).addEventListener('click', (e) => {
             const act = e.target.closest('.tw-btn-history-activate');
@@ -6434,7 +6434,7 @@
         $('.tw-log-search', el).addEventListener('input', onLogSearchInput);
         $('.tw-btn-log-download', el).addEventListener('click', onDownloadLog);
 
-        // v0.7.0 G1-b 보강: 실패/경고 phase step 클릭 → 로그 탭으로 점프 + phase 이름 필터
+        // 실패/경고 phase step 클릭 시 로그 탭으로 점프하고 phase 이름으로 필터링한다.
         const stepperEl = $('.tw-batch-stepper', el);
         if (stepperEl) {
             stepperEl.addEventListener('click', (e) => {
@@ -6544,7 +6544,7 @@
     }
 
     function moveReviewRowFocus(table, row, direction) {
-        // v0.7.7 (#6): 청크 렌더 중이면 동기 flush로 인덱스 일관성 확보
+        // 청크 렌더 중이면 동기 flush로 현재 DOM 행과 인덱스 일관성을 맞춘다.
         try { renderReviewTable._pendingFlush && renderReviewTable._pendingFlush(); } catch {}
         const rows = $$('.tw-review-row[data-row-id]', table);
         const idx = rows.indexOf(row);
@@ -6560,9 +6560,8 @@
     }
 
     async function onReviewTableClick(e) {
-        // v0.7.0 B4 재설계: warn chip 클릭 → 위반 상세를 toast로 표시
-        // (chip의 title 속성에 이미 상세 메시지가 들어있음. v0.6.10의 자기 행 flash는
-        //  이미 보이는 행이라 정보적 가치가 낮아 상세 안내로 교체)
+        // warn chip 클릭 시 title에 담긴 위반 상세를 toast로 표시한다.
+        // 이미 보이는 행을 다시 flash하기보다 상세 안내를 직접 보여준다.
         const warnChip = e.target.closest('.tw-review-warn-chip');
         if (warnChip) {
             const kind = warnChip.classList.contains('tw-review-warn-tb') ? 'TB 용어'
@@ -6797,7 +6796,7 @@
     }
 
     function isBatchBusy(status) {
-        // v0.7.20 (#A1): phase running 상태도 busy로 처리.
+        // phase running 상태도 busy로 처리.
         //   기존엔 'collecting'만 busy로 봐서 Phase 실행 중에도 버튼이 안 막혀
         //   같은 storageStringId에 prefix_prompt_tran 동시 쓰기 race 가능성이 있었음.
         //   restoreActiveBatchRun의 stale 마킹도 같은 함수를 쓰므로 reload 후 stale
@@ -6808,10 +6807,10 @@
             || status === 'phase45_running';
     }
 
-    // v0.7.29 (#D3-P1-3): batch 작업 전역 mutex.
+    // batch 작업 전역 mutex.
     //   confirm 구간, collect/reset/active 전환 중 race를 막는다. status 기반
     //   isBatchBusy는 confirm 이후에만 set되므로, 그 이전 구간에는 별도 lock 필요.
-    // v0.7.34 (#D8-P1-1): cross-tab lease.
+    // cross-tab lease.
     //   기존 _batchOpLock은 같은 IIFE 내 메모리 변수라 다른 탭/창에서 동시에
     //   onRunBatchPhase / onBatchCollect를 누르면 둘 다 통과돼 storage cell race가
     //   재발할 수 있었다. localStorage 기반 lease + heartbeat로 cross-tab 직렬화.
@@ -6879,7 +6878,7 @@
         }
     }
 
-    // v0.7.37 (#D11-P2): 정상 종료(탭 닫기/새로고침/네비게이션) 시 lease를 즉시 해제.
+    // 정상 종료(탭 닫기/새로고침/네비게이션) 시 lease를 즉시 해제.
     //   안 그러면 BATCH_LEASE_TTL_MS(15s) 동안 다른 탭이 "이미 batch 작업 중 (다른 탭)" 으로
     //   차단된다. unload 직전 finally가 안 도는 케이스(예: phase 실행 중 탭 닫기)도 같이 보호.
     try {
@@ -6908,10 +6907,10 @@
         if (validation.invalidTranslationType?.length) tokens.push(`번역타입 ${validation.invalidTranslationType.length}`);
         if (validation.emptyTranslations?.length) tokens.push(`빈 번역 ${validation.emptyTranslations.length}`);
         if (validation.missingPlaceholders?.length) tokens.push(`플레이스홀더 누락 ${validation.missingPlaceholders.length}`);
-        // v0.7.19 (#4): extra placeholder 게이트 사유도 요약에 노출
+        // extra placeholder 게이트 사유도 요약에 노출해 경고 원인을 한눈에 확인한다.
         if (validation.extraPlaceholders?.length) tokens.push(`플레이스홀더 추가 ${validation.extraPlaceholders.length}`);
         if (validation.hanjaLike?.length) tokens.push(`한자 잔존 ${validation.hanjaLike.length}`);
-        // v0.7.25 (#C4-P2-23): TB 누락도 요약 칩으로 노출 (warn-only — ok 제약 없음).
+        // TB 누락은 warn-only라 ok를 막지 않으므로 요약 칩으로 별도 노출한다.
         if (validation.tbMissing?.length) tokens.push(`TB 누락 ${validation.tbMissing.length}`);
         // Phase 4+5 전용
         if (validation.missingTField?.length) tokens.push(`t 필드 ${validation.missingTField.length}`);
@@ -7033,7 +7032,7 @@
         requestReviewRender('batch-run-render');
     }
 
-    // 사용 모델 미니 표시 (v0.7.48: 배치 활성 프롬프트 표시 제거 — Phase 슬롯 사용)
+    // 사용 모델 미니 표시. 배치 활성 프롬프트 대신 Phase 슬롯 기준만 보여준다.
     function renderBatchConfigRow(run) {
         const el = $('.tw-batch-config-row', modalEl);
         if (!el) return;
@@ -7085,7 +7084,7 @@
                 return Object.keys(all[run.runId] || {}).length;
             } catch (_) { return 0; }
         })();
-        // v0.7.16 (#4): 현재 URL의 page와 run.page가 다르면 경고 배지.
+        // 현재 URL의 page와 run.page가 다르면 경고 배지로 적용 대상 혼동을 막는다.
         // batchRunMatchesCurrentUrl이 page를 의도적으로 무시하므로 사용자에게 명시.
         let pageBadge = '';
         try {
@@ -7096,14 +7095,14 @@
                 pageBadge = `<span class="tw-run-page-mismatch" title="이 run은 page=${escapeHtml(runPage)}에서 수집됨. 현재 URL은 page=${escapeHtml(curPage)}. 같은 file/lang이라 활성 run으로 유지되지만, 적용 대상 세그먼트가 다를 수 있습니다.">⚠ run page=${escapeHtml(runPage)} · 현재 page=${escapeHtml(curPage)}</span>`;
             }
         } catch (_) { /* URL parse 실패 — 배지 생략 */ }
-        // v0.7.18 (#2): 백업에서 복원된 run은 segments가 없어 Phase 재실행 불가.
+        // 백업에서 복원된 run은 segments가 없어 Phase 재실행 불가.
         //   사용자에게 "결과 보관용" 임을 시각적으로 명시.
         let restoredBadge = '';
         if (run.restoredFromBackup) {
             const ra = run.restoredAt ? String(run.restoredAt).slice(0, 19).replace('T', ' ') : '';
             restoredBadge = `<span class="tw-run-restored-badge" title="이 run은 IDB 백업에서 복원되었습니다 (${escapeHtml(ra)}). segments raw가 없어 Phase 재실행은 불가하며, 결과 검토/적용만 가능합니다.\n재실행이 필요하면 같은 file/lang에서 새로 수집을 시작하세요.">📦 백업 복원 · 재실행 불가</span>`;
         }
-        // v0.7.24 (#C3-P0-4): currentStringId가 run.storageStringId와 다르면 경고 칩.
+        // currentStringId가 run.storageStringId와 다르면 쓰기 대상 경고 칩을 표시한다.
         //   Phase 결과가 항상 storageStringId 세그먼트의 번역 칸에 써지므로
         //   사용자가 "현재 세그먼트 = 쓰기 대상"으로 오해하는 걸 막는다.
         let storageBadge = '';
@@ -7114,7 +7113,7 @@
                 storageBadge = `<span class="tw-run-storage-mismatch" title="Phase 재실행 결과는 storageStringId=${escapeHtml(ssid)} 세그먼트의 번역 칸에 써집니다. 현재 보고 있는 세그먼트(${escapeHtml(csid)})가 아닙니다.">📝 쓰기 대상: ${escapeHtml(ssid)}</span>`;
             }
         } catch (_) { /* normalizeId 실패 — 배지 생략 */ }
-        // v0.7.38 (#D12): Phase 1+2가 결정한 활성 카테고리 칩 (read-only).
+        // Phase 1+2가 결정한 활성 카테고리는 read-only 칩으로 표시한다.
         //   activeCategoryIds가 비어있으면 칩 자체를 숨김.
         let categoriesBadge = '';
         try {
@@ -7174,9 +7173,9 @@
             },
         ];
         const ICON = { idle: '⭕', busy: '◐', done: '✅', warn: '⚠', fail: '❌' };
-        // v0.7.0 G1-b 보강: fail/warn step 클릭 → 로그 탭 + phase 이름으로 필터
+        // fail/warn step 클릭 시 로그 탭으로 이동하고 phase 이름으로 필터한다.
         const PHASE_LOG_QUERY = { collect: '수집', phase12: phaseKeyDisplayLabel('phase12'), phase3: phaseKeyDisplayLabel('phase3'), phase45: phaseKeyDisplayLabel('phase45') };
-        // v0.7.1: 현재 실행 중인 phase는 busy 상태로 표시 (icon이 회전)
+        // 현재 실행 중인 phase는 busy 상태로 표시해 중복 실행을 알아차리게 한다.
         const RUNNING_KEY_FOR_STATUS = {
             collecting: 'collect',
             phase12_running: 'phase12',
@@ -7439,7 +7438,7 @@
         if (run.phase12?.raw) jsonBlocks.push(`\n\n=== ${phaseKeyDisplayLabel('phase12')} raw ===\n${run.phase12.raw}`);
         if (run.phase3?.raw) jsonBlocks.push(`\n\n=== ${phaseKeyDisplayLabel('phase3')} raw ===\n${run.phase3.raw}`);
         if (run.phase45?.raw) jsonBlocks.push(`\n\n=== ${phaseKeyDisplayLabel('phase45')} raw ===\n${run.phase45.raw}`);
-        // v0.7.42: verbose prompt log — 시간순으로 LLM에 전달한 prompt 본문(또는 redact 안내)을 dump.
+        // verbose prompt log는 LLM에 전달한 prompt 본문 또는 redact 안내를 시간순으로 dump한다.
         const promptLog = Array.isArray(run.promptLog) ? run.promptLog : [];
         if (promptLog.length) {
             const totalBytes = promptLog.reduce((s, e) => s + (typeof e.prompt === 'string' ? e.prompt.length : 0), 0);
@@ -7492,21 +7491,20 @@
         toast(`로그 ${lines.length}건 다운로드 시작`, 'success');
     }
 
-    // v0.7.2: 비교 select를 제거하고 history 패널로 일원화—
-    // refreshCompareSelect는 이제 컨트롤만(exit 버튼 / override 체크박스 / history 렌더) 갱신
-    // v0.7.4: compare 종료/override 포함 컨트롤은 toolbar 외 상단 banner로 이동
+    // 비교 선택은 history 패널로 일원화되어, 이 함수는 compare banner와 컨트롤만 갱신한다.
+    // compare 종료/override 포함 컨트롤은 toolbar 밖 상단 banner에서 관리한다.
     function refreshCompareSelect(currentRun) {
         if (!modalEl) return;
         const banner = $('.tw-compare-banner-bar', modalEl);
         if (banner) banner.classList.toggle('tw-hidden', !reviewView.compareMode);
         const ovrChk = $('.tw-review-compare-overrides', modalEl);
         if (ovrChk) ovrChk.checked = !!reviewView.compareIncludeOverrides;
-        // v0.7.2: history 패널이 열려있으면 active/comparing 표시 갱신
+        // history 패널이 열려있으면 active/comparing 표시를 함께 갱신한다.
         const panel = $('.tw-review-history-panel', modalEl);
         if (panel && !panel.classList.contains('tw-hidden')) renderHistoryPanel();
     }
 
-    // v0.7.2: 비교 select 제거 후에도 남겨둔 프로그래마틱 입구—history 패널의 '비교' 버튼에서 호출
+    // 비교 select는 사라졌지만 history 패널의 '비교' 버튼용 프로그래마틱 입구는 유지한다.
     function onCompareSelectChange(/* legacy */) { /* no-op (kept for backward refs) */ }
 
     function onExitCompareMode() {
@@ -7614,8 +7612,8 @@
             try {
                 const text = String(reader.result || '');
                 const parsed = JSON.parse(text);
-                // v0.7.0 E1 보강: 다음 3가지 포맷 모두 허용
-                //   1) wrapper: { schema, schemaVersion, overrides: {...} }   (v0.6.10 export)
+                // override 가져오기는 다음 3가지 포맷을 모두 허용한다.
+                //   1) wrapper: { schema, schemaVersion, overrides: {...} }
                 //   2) raw bucket: { [runId]: { [stringId]: { text, updatedAt } | string } }
                 //      (사용자가 localStorage에서 직접 복사한 경우)
                 //   3) wrapper에 schemaVersion이 다르면 사용자 확인 후 강행
@@ -7723,12 +7721,12 @@
         reader.readAsText(file);
     }
 
-    // v0.7.0 G1-c: history 패널 — 이 파일의 과거 batch run을 나열하고
+    // history 패널은 이 파일의 과거 batch run을 나열하고
     // 활성 전환 / 삭제할 수 있게 함. compare-select와 달리 현재 활성 run도 포함.
     function onToggleHistory() {
         const panel = $('.tw-review-history-panel', modalEl);
         if (!panel) return;
-        // v0.7.1: 토글을 먼저 적용한 뒤 렌더링해야 함.
+        // 토글을 먼저 적용한 뒤 렌더링해야 함.
         // (renderHistoryPanel은 panel이 hidden이면 early-return하므로 순서가 중요)
         panel.classList.toggle('tw-hidden');
         if (!panel.classList.contains('tw-hidden')) renderHistoryPanel();
@@ -7736,7 +7734,7 @@
     function renderHistoryPanel() {
         const panel = $('.tw-review-history-panel', modalEl);
         if (!panel || panel.classList.contains('tw-hidden')) return;
-        // v0.7.4: 동적 리스트는 .tw-history-list에만 쓰고 패널 헤더는 보존 (이벤트 핸들러 유지)
+        // 동적 리스트는 .tw-history-list에만 쓰고 패널 헤더는 보존한다. 이벤트 핸들러 보호용.
         const listEl = $('.tw-history-list', panel);
         if (!listEl) return;
         const runs = loadBatchRuns();
@@ -7766,7 +7764,7 @@
             const badges = [];
             if (isActive) badges.push('<span class="tw-history-badge">현재</span>');
             if (isComparing) badges.push('<span class="tw-history-badge tw-history-badge-compare">비교 중</span>');
-            // v0.7.2: 비교 버튼은 활성/현재 비교 중 row에서는 숨김
+            // 비교 버튼은 활성 row나 현재 비교 중인 row에서는 숨긴다.
             const compareBtn = (!isActive && !isComparing)
                 ? `<button class="tw-btn tw-btn-ghost tw-btn-history-compare" data-run-id="${escapeHtml(r.runId)}" title="이 run을 활성 run과 비교 (LLM 결과 drift)">↔ 비교</button>`
                 : (isComparing ? `<button class="tw-btn tw-btn-ghost tw-btn-history-compare-exit" title="비교 종료">⨯ 비교 종료</button>` : '');
@@ -7789,14 +7787,14 @@
         }).join('');
         listEl.innerHTML = head + body;
     }
-    // v0.7.34 (#D8-P1-6): active 전환도 batch lock 안에서. 다른 탭에서 phase 실행 중인데
+    // active 전환도 batch lock 안에서 처리한다. 다른 탭에서 phase 실행 중인데
     //   여기서 active를 다른 run으로 바꾸면 phase 결과가 새 active run에 잘못 반영될 수 있다.
     function onActivateRun(runId) {
         return withBatchLock(`activate ${runId}`, async () => {
             if (!runId) return;
             const runs = loadBatchRuns();
             if (!runs[runId]) { toast('run을 찾을 수 없습니다.', 'error'); return; }
-            // v0.7.2: 새로 활성화하는 run을 비교 대상으로 두면 안 되므로 자기 비교 충돌 시 비교 종료
+            // 새로 활성화하는 run을 비교 대상으로 두면 안 되므로 자기 비교 충돌 시 비교 종료.
             if (reviewView.compareMode && reviewView.compareRunId === runId) {
                 reviewView.compareMode = false;
                 reviewView.compareRunId = null;
@@ -7808,7 +7806,7 @@
             toast(`run ${runId} 활성화`, 'success');
         });
     }
-    // v0.7.34 (#D8-P1-6): 삭제도 batch lock 안에서. phase 실행 중인 run을 다른 탭에서 지우면
+    // 삭제도 batch lock 안에서 처리한다. phase 실행 중인 run을 다른 탭에서 지우면
     //   storePhaseResult가 사라진 run에 쓰려다 race가 발생.
     async function onDeleteRun(runId) {
         return withBatchLock(`delete ${runId}`, async () => {
@@ -7821,12 +7819,12 @@
         const runs = loadBatchRuns();
         delete runs[runId];
         saveBatchRuns(runs);
-        // v0.7.8 (#4): dangling 정리 — 이 run을 importedFromRunId로 가진 SESSIONS 항목에서 nullify
+        // dangling 정리: 이 run을 importedFromRunId로 가진 SESSIONS 항목에서 nullify.
         try {
             const danglingCount = nullifyDanglingImportedFromRunId(runId);
             if (danglingCount > 0) dverbose(`run ${runId} 삭제: dangling importedFromRunId ${danglingCount}건 nullify`);
         } catch (e) { dwarn('dangling importedFromRunId nullify 실패', e); }
-        // v0.7.36 (#D10-P2): 삭제된 run으로 적용된 applied 기록도 같이 정리 (review staleness false alarm 방지).
+        // 삭제된 run으로 적용된 applied 기록도 같이 정리해 review staleness 오탐을 막는다.
         try {
             const appliedRemoved = clearAppliedFromBatchByRunId(runId);
             if (appliedRemoved > 0) dverbose(`run ${runId} 삭제: applied-from-batch ${appliedRemoved}건 정리`);
@@ -7836,7 +7834,7 @@
             batchRun = null;
             renderBatchRun();
         }
-        // v0.7.2: 비교 대상이 삭제되면 비교 모드 종료
+        // 비교 대상이 삭제되면 비교 모드를 종료한다.
         if (reviewView.compareMode && reviewView.compareRunId === runId) {
             reviewView.compareMode = false;
             reviewView.compareRunId = null;
@@ -7846,7 +7844,7 @@
         toast(`run ${runId} 삭제됨`, 'success');
         });
     }
-    // v0.7.2: 라벨 변경 — runId는 유지하고 사용자 친화적 이름만 추가/수정
+    // 라벨 변경은 runId를 유지하고 사용자 친화적 이름만 추가/수정한다.
     function onRenameRun(runId) {
         if (!runId) return;
         const runs = loadBatchRuns();
@@ -7868,7 +7866,7 @@
         renderHistoryPanel();
         toast(trimmed ? `라벨 변경: "${trimmed}"` : '라벨 제거됨', 'success');
     }
-    // v0.7.2: history 패널의 '비교' 버튼 — 활성 run과 비교 모드 진입
+    // history 패널의 '비교' 버튼으로 활성 run과 비교 모드에 진입한다.
     function onCompareWithRun(runId) {
         if (!runId) return;
         const activeId = getActiveBatchRunId();
@@ -7896,7 +7894,7 @@
         return revision && revision.t !== null ? String(revision.t || '') : String(phase3.t || '');
     }
 
-    // 최종 후보 직접 수정 — v0.7.6 (#5) 부터는 인라인 textarea 대신 모달로 전환.
+    // 최종 후보 직접 수정은 원문/검수 후보를 함께 보며 편집할 수 있게 모달에서 처리한다.
     //  - 좌측: 원문 / Phase3 / Phase4+5 (read-only)
     //  - 우측: 최종 후보 textarea (편집)
     // 단축키: Ctrl/Cmd+Enter 저장, Esc 취소
@@ -8476,7 +8474,7 @@
 
         const totalCount = descriptors.length;
         const shownCount = filtered.length;
-        // v0.7.3: 요약을 칩으로 시각화 (색상별 등급: ok/edit/warn/info/fail/muted)
+        // 요약은 칩으로 시각화해 번역/수정/경고/적용 상태를 같은 줄에서 비교한다.
         const chips = [];
         chips.push(`<span class="tw-summary-chip tw-summary-chip-info" title="Phase 2 번역 총 개수"><span class="tw-summary-chip-label">번역</span> <b>${translations.length}</b></span>`);
         if (usePhase45) {
@@ -8512,7 +8510,7 @@
         summaryEl.classList.add('tw-review-summary-chips');
         summaryEl.innerHTML = chips.join('');
 
-        // v0.7.7 (#6): chunked render — 50행 청크 + requestIdleCallback. renderToken 으로 중단.
+        // chunked render: 50행 청크와 requestIdleCallback으로 긴 review table 렌더를 끊어 처리한다.
         const REVIEW_CHUNK_SIZE = 50;
         const buildRowHtml = (d) => {
             const item = d.item;
@@ -8646,7 +8644,7 @@
 
     async function onBatchCollect() {
         return withBatchLock('collect', async () => {
-        // v0.7.29 (#D3-P1-3): 기존 실행 중 run을 메모리에서 갈아엎지 않도록 자체 방어.
+        // 기존 실행 중 run을 메모리에서 갈아엎지 않도록 collect 진입에서도 자체 방어한다.
         const existing = batchRun || restoreActiveBatchRun();
         if (existing && isBatchBusy(existing.status)) {
             toast(`이미 실행 중인 batch run이 있습니다 (${existing.status}). 완료 후 수집하세요.`, 'error');
@@ -8670,7 +8668,7 @@
             appendBatchLog(`备注 있는 세그먼트 ${Object.keys(notesByStringId).length}개 수집`);
 
             const storageSnapshot = await fetchSavedResultSnapshot(storageStringId);
-            // v0.7.37 (#D11-P1): 수집 단계에서도 fail-closed로 baseline 오염 차단.
+            // 수집 단계에서도 fail-closed로 baseline 오염을 차단한다.
             //   fetchOk=false면 raw=''이 되어 initialStorageRaw가 빈 문자열로 고정 →
             //   이후 phase 실행에서 stale/false-positive 판단의 원인이 된다.
             if (!storageSnapshot.fetchOk) {
@@ -8689,7 +8687,7 @@
                 phase3: null,
                 phase45: null,
                 validations: {},
-                // v0.7.38 (#D12): 새 수집 = 새 분석 사이클. 이전 활성 카테고리 초기화.
+                // 새 수집은 새 분석 사이클이므로 이전 활성 카테고리를 초기화한다.
                 activeCategoryIds: [],
                 activeCategoryMeta: createCategorySnapshotMeta([]),
             });
@@ -8732,10 +8730,10 @@
 
     function validateParsedPhase(run, phaseTag, parsed) {
         if (phaseTag === '1+2') return validatePhase12Compact(parsed, run.segments);
-        // v0.7.16 (#2): warn-only TB 검증에 run.tbSummary (API + visible 합본)를 우선 사용.
+        // warn-only TB 검증에는 run.tbSummary(API + visible 합본)를 우선 사용한다.
         // 수집 시점에 buildBatchTbSummary로 저장해 둔 전체 용어가 있으면 그걸 쓰고,
         // 비어 있으면(과거 run/마이그레이션) DOM의 visible terms로 폴백.
-        // v0.7.31 (#D5-P1-15): 동일 source의 다중 target 보존 — Map<src, target[]>.
+        // 동일 source의 다중 target을 보존한다. Map<src, target[]>.
         //   이전엔 Map.set으로 last-write-wins라 같은 source의 두 번째 target만 검사 기준이 됐다.
         const tbTerms = new Map();
         function _addTb(src, dst) {
@@ -8762,10 +8760,10 @@
 
     function storePhaseResult(run, phaseTag, raw, parsed, validation) {
         const phaseResult = { raw, parsed, validation, updatedAt: new Date().toISOString() };
-        // v0.7.27 (#D1-P0-1): downstream phase 결과 무효화.
+        // upstream phase 재실행 시 downstream phase 결과를 무효화한다.
         //   Phase 1+2 재실행 → phase3/phase45 stale, Phase 3 재실행 → phase45 stale.
         //   이전 코드는 상위 phase만 갈아끼우고 하위는 남겨둔 채로 renderReviewTable이
-        //   `usePhase45 = !!run.phase45?.validation?.ok`로 옥은 phase45 revision을 final 후보로
+        //   `usePhase45 = !!run.phase45?.validation?.ok`로 오래된 phase45 revision을 final 후보로
         //   쓰는 정합성 버그가 있었다.
         if (phaseTag === '1+2') {
             run.phase12 = phaseResult;
@@ -8774,7 +8772,7 @@
             delete run.validations['3'];
             delete run.validations['4+5'];
             run.status = validation.ok ? 'phase12_ready' : 'failed';
-            // v0.7.38 (#D12): Phase 1+2 성공 시점에 활성 카테고리 동기화.
+            // Phase 1+2 성공 시점에 활성 카테고리를 동기화한다.
             //   compact 스키마: 최상위 cats:[13,2] 또는 그룹별 cats가 합쳐진 형태.
             //   실패 시 또는 cats 누락 시 [0]만 남겨 공통 가이드는 유지.
             if (validation.ok) {
@@ -8804,7 +8802,7 @@
     }
 
     function validateBatchPhaseStart(run, phaseTag, phaseLabel) {
-        // v0.7.20 (#A1): 진입 시 한 번 더 방어. UI 비활성화가 어긋났더라도
+        // phase 진입 시 한 번 더 방어한다. UI 비활성화가 어긋났더라도
         //   동시 실행을 막아 storageStringId race를 차단.
         if (run && isBatchBusy(run.status)) {
             toast(`이미 실행 중입니다 (${run.status}). 완료 후 다시 시도하세요.`, 'error');
@@ -8826,10 +8824,10 @@
     }
 
     async function confirmBatchStorageOverwrite(run, phaseLabel) {
-        // v0.7.28 (#D2-P1-4): storage cell 하드 덮어쓰기 보호.
+        // storage cell 하드 덮어쓰기 보호.
         //   workflow JSON이 아닌 일반 번역이 들어있으면 (사람이 넣었을 가능성) 명시 수락 요구.
-        //   v0.7.18 이하의 'warn' 로그만으로는 실수로 덮어쓰는 걸 완전 차단 못함.
-        // v0.7.33 (#D7-P1-3): snapshot 조회 실패는 fail-closed.
+        //   warn 로그만으로는 실수 덮어쓰기를 막기 부족하므로 hard confirm으로 막는다.
+        // snapshot 조회 실패는 fail-closed.
         //   기존 catch는 dwarn만 하고 confirm을 생략한 채 진행해 사용자가
         //   storage cell 상태를 모르고 덮어쓸 수 있었다. fetchOk=false도
         //   동일하게 phase 실행 자체를 중단한다.
@@ -8861,7 +8859,7 @@
             }
             return true;
         } catch (e) {
-            // v0.7.33 (#D7-P1-3): snapshot 조회 자체 실패도 fail-closed.
+            // snapshot 조회 자체 실패도 fail-closed.
             appendBatchLog(`${phaseLabel} 실행 중단 — storage cell snapshot 조회 실패: ${e.message}`, 'error');
             toast(`storage cell 조회 실패로 ${phaseLabel} 실행 중단: ${e.message}`, 'error', 5000);
             return false;
@@ -8911,12 +8909,12 @@
     }
 
     async function executeBatchPhaseTask(run, phaseTag, phaseLabel) {
-        // v0.7.33 (#D7-P1-2): attempt_id 발급 — 매 실행마다 새 식별자를 prompt에 주입.
+        // attempt_id는 매 실행마다 새 식별자를 prompt에 주입해 응답 신선도를 확인한다.
         //   응답 JSON의 attempt_id가 echo되지 않거나 다르면 stale로 처리.
         const attemptId = makeAttemptId();
         const prompt = buildPromptForPhase(run, phaseTag, attemptId);
         appendBatchLog(`${phaseLabel} 실행 시작, prompt length=${prompt.length}, attemptId=${attemptId}`);
-        // v0.7.42: verbose prompt 로깅 ON일 때만 LLM에 전달한 prompt 본문을 run.promptLog 에 누적.
+        // verbose prompt 로깅 ON일 때만 LLM에 전달한 prompt 본문을 run.promptLog 에 누적.
         //   용량 cap과 phase당 건수 cap은 _gcPromptLog 가 처리.
         try {
             if (loadVerbosePromptLogEnabled()) {
@@ -8933,10 +8931,10 @@
             }
         } catch (e) { dwarn('promptLog 기록 실패', e); }
 
-        // v0.7.28 (#D2-P0-2): stale result 오판 차단을 위해 실행 직전 storage cell의
+        // stale result 오판 차단을 위해 실행 직전 storage cell의
         //   실제 raw를 snapshot으로 잡는다. 기존 in-memory `run.phase12?.raw` 기반은
         //   storage에 아직 남아있는 동일 phase의 과거 결과를 새 결과로 오인할 수 있었음.
-        // v0.7.33 (#D7-P1-3): snapshot 조회 실패는 fail-closed.
+        // snapshot 조회 실패는 fail-closed.
         const beforeSnapshot = await fetchSavedResultSnapshot(run.storageStringId);
         if (!beforeSnapshot.fetchOk) {
             throw makeWorkflowError(`${phaseLabel} 실행 직전 storage cell snapshot 조회 실패 — segment id 불일치 가능성. 페이지 새로고침 후 재시도하세요.`, 'SNAPSHOT_FAIL');
@@ -9003,7 +9001,7 @@
         }); // withBatchLock
     }
 
-    // v0.7.34 (#D8-P1-6): refetch도 batch lock 안에서. phase 실행 / 다른 탭 refetch와 storage cell race 방지.
+    // refetch도 batch lock 안에서 처리해 phase 실행/다른 탭 refetch와 storage cell race를 막는다.
     async function onBatchRefetchResult() {
         return withBatchLock('refetch', async () => {
         const run = ensureBatchRun();
@@ -9014,9 +9012,9 @@
 
         try {
             appendBatchLog(`storageStringId ${run.storageStringId} 결과 다시 읽기 시작`);
-            // v0.7.37 (#D11-P1): refetch도 D7과 동일하게 fail-closed.
-            //   segment id 불일치/서버 오류로 seg=null이면 raw=''이되어
-            //   stale 검사를 우회하고 staleCandidates 끌새 자리를 잡을 수 있다.
+            // refetch도 fail-closed로 처리한다.
+            //   segment id 불일치/서버 오류로 seg=null이면 raw=''이 되어
+            //   stale 검사를 우회하고 staleCandidates가 잘못 잡힐 수 있다.
             const { raw, fetchOk } = await fetchSavedResultSnapshot(run.storageStringId);
             if (!fetchOk) {
                 throw makeWorkflowError('storage cell snapshot 조회 실패 — segment id 불일치 또는 서버 오류. 페이지 새로고침 후 재시도하세요.', 'SNAPSHOT_FAIL');
@@ -9239,9 +9237,9 @@
     }
 
     async function loadSegmentInfo(stringId) {
-        // v0.7.22 (#C1-P1-7): 빠른 세그먼트 전환 시 동시 로드 race 방지.
+        // 빠른 세그먼트 전환 시 동시 로드 race 방지.
         //   token + stringId 둘 다 검증해야 같은 세그먼트로 빠르게 다시 들어왔을 때도 안전.
-        // v0.7.29 (#D3-P1-7): 진입 시 currentSegment를 즉시 비워 이전 세그먼트가 잘못 남는 걸 막는다.
+        // 진입 시 currentSegment를 즉시 비워 이전 세그먼트가 잘못 남는 걸 막는다.
         //   이전에는 fetchSegmentDetail 실패 시 currentSegment가 이전 값으로 유지되어
         //   onSend에서 (새 stringId + 이전 segment) 조합 snapshot이 생길 수 있었다.
         const token = nextSegmentLifecycleToken(loadSegmentInfo._token);
@@ -9304,7 +9302,7 @@
         messagesEl.innerHTML = '';
 
         // batch import 시드 배지 노출
-        // v0.7.8 (#3): runId가 있으면 클릭 가능한 태그로 표시 — review 탭 점프
+        // runId가 있으면 클릭 가능한 태그로 표시해 review 탭으로 점프할 수 있게 한다.
         if (session.system && session.source === 'batch_import') {
             const runId = session.importedFromRunId || '';
             appendBatchSeedMessage(runId);
@@ -9325,7 +9323,7 @@
         msg.className = `tw-msg tw-msg-${role}`;
         const label = role === 'user' ? '나' : role === 'ai' ? 'AI' : '';
         // AI 메시지마다 인라인 적용/복사 액션 부착
-        // v0.7.8 (#1): "✓ override 굳히기" 추가 — 채팅 결과를 현재 run의 review override로 반영
+        // "✓ override 굳히기"는 채팅 결과를 현재 run의 review override로 반영한다.
         const actions = role === 'ai'
             ? `<div class="tw-msg-actions">
     <button type="button" class="tw-msg-action tw-msg-action-apply" title="이 결과를 현재 세그먼트 textarea에 적용">✓ 셀로 적용</button>
@@ -9373,11 +9371,11 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             return;
         }
 
-        // v0.7.18 (#1): 진입 시점의 stringId/segment를 즉시 snapshot으로 고정.
+        // 진입 시점의 stringId/segment를 즉시 snapshot으로 고정.
         //   currentStringId/currentSegment는 watcher(L6684)가 0.5s마다 갱신하므로
         //   await 경계를 넘으면 다른 세그먼트의 결과가 원래 세그먼트로 잘못 저장될 수 있다.
         //   이후 모든 in-flight 참조는 request* 만 사용한다.
-        // v0.7.29 (#D3-P1-7): currentSegment의 속 아이디와 currentStringId가 일치하는지 재확인.
+        // currentSegment의 속 아이디와 currentStringId가 일치하는지 재확인.
         const requestStringId = currentStringId;
         const requestSegment = currentSegment;
         const segId = normalizeId(requestSegment?.id || requestSegment?.string_id);
@@ -9416,9 +9414,9 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 isWorkflowMode: false,
             });
 
-            // v0.7.17 (#3): 운영 중 원문/대화/프롬프트가 콘솔에 그대로 남는 걸 막는다.
+            // 운영 중 원문/대화/프롬프트가 콘솔에 그대로 남는 걸 막는다.
             //   verbose 레벨일 때만 전체 본문 출력, 그 외에는 길이/마스킹 요약만.
-            // v0.7.26 (#C5-P1-17): banner/log prompt 노출 sweep 재확인 — 이 사이트가 원문 노출 가능성이 있는 유일 지점이며 LOG_RANK>=4 가드로 보호됨.
+            // banner/log prompt 노출은 이 사이트의 원문 노출 가능 지점이라 LOG_RANK>=4 가드로 보호한다.
             if (LOG_RANK >= 4) {
                 console.groupCollapsed('[TMS Workflow] prefix_prompt 전송');
                 console.log(prefixPrompt);
@@ -9467,14 +9465,14 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 $('.tw-msg-content', progressMsg).textContent = result;
             }
 
-            // v0.7.22 (#C1-P1-10): 세션을 재로딩해서 push — 그 사이에 사용자가
+            // 세션을 재로딩해서 push — 그 사이에 사용자가
             //   같은 세그먼트에 새 메시지를 더 쌓았을 수 있으므로. (sendBtn은 한 번에 하나만
             //   돌아가지만, 외부 경로—batch chat seed/import—로 세션이 변경될 수 있음)
             const freshSession = getSession(requestStringId);
             freshSession.messages.push({ role: 'ai', content: result });
             setSession(requestStringId, freshSession);
 
-            // v0.7.18 (#1): UI/segment 변경은 still 같은 세그먼트일 때만.
+            // UI/segment 변경은 still 같은 세그먼트일 때만.
             //   세그먼트가 바뀐 경우는 저장만 하고 UI 갱신/segment mutation 생략.
             if (currentStringId === requestStringId) {
                 requestSegment.active_result = { ...requestSegment.active_result, result };
@@ -9510,7 +9508,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
 
     // AI 메시지 인라인 액션 (셀로 적용 / 복사)
     function onChatMessageAction(e) {
-        // v0.7.8 (#3): runId 태그 클릭 → review 탭 점프
+        // runId 태그 클릭 → review 탭 점프
         const runTag = e.target.closest('.tw-chat-runid-tag');
         if (runTag) {
             e.preventDefault();
@@ -9573,7 +9571,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             return;
         }
 
-        // v0.7.8 (#1): override로 굳히기 — chat 결과를 review override에 영속 반영
+        // override로 굳히기 — chat 결과를 review override에 영속 반영
         if (btn.classList.contains('tw-msg-action-override')) {
             if (!actionStringId) {
                 toast('현재 세그먼트 ID를 알 수 없습니다.', 'error');
@@ -9586,9 +9584,9 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 toast('현재 활성 batch run이 없어 override로 굳힐 수 없습니다.', 'warn');
                 return;
             }
-            // v0.7.21 (#B5): run에 해당 stringId가 실제로 존재하는지 검증.
+            // run에 해당 stringId가 실제로 존재하는지 검증.
             //   없으면 review 표에도 안 나타나고 후일 혼동의 원인이 됨.
-            // v0.7.27 (#D1-P0-8): translations는 배열이다. hasOwnProperty(array, '12345')는
+            // translations는 배열이다. hasOwnProperty(array, '12345')는
             //   id가 배열 index와 우연히 일치할 때만 true라 실제 segment id(큰 숫자)는
             //   항상 false. 유효한 세그먼트이어도 거절되는 버그였다.
             //   배열을 순회하며 normalizeId로 비교해야 올바르다.
@@ -9622,7 +9620,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 toast('현재 세그먼트 ID를 알 수 없습니다.', 'error');
                 return;
             }
-            // v0.7.32 (#D6-P2-9): apply 경로는 strict lookup — 활성 item / focused fallback 수용 안 함.
+            // apply 경로는 strict lookup — 활성 item / focused fallback 수용 안 함.
             const textarea = findTranslationTextareaStrict(actionStringId);
             if (!textarea) {
                 toast('번역 입력창을 찾지 못했습니다. 세그먼트를 먼저 클릭하세요.', 'error');
@@ -9660,7 +9658,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         const translation = last.content;
 
         // 번역 입력 textarea 찾기
-        // v0.7.32 (#D6-P2-9): adopt 경로도 strict lookup으로 일점 수행.
+        // adopt 경로도 strict lookup으로 일점 수행.
         const textarea = findTranslationTextareaStrict(requestStringId);
         if (!textarea) {
             // 원인: 사용자가 해당 세그먼트 UI를 열지 않은 상태
@@ -9744,7 +9742,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         </div>
     </div>
     <div class="tw-settings-content tw-settings-tab-categories" style="display:none; flex-direction:column; gap:10px; overflow-y:auto; min-height:0; padding-right:6px;">
-        <!-- v0.7.43: Phase 프롬프트 슬롯 (3개). 비어 있으면 기존 chat 프롬프트로 폴백. -->
+        <!-- Phase 프롬프트 슬롯 (3개). 비어 있으면 기존 chat 프롬프트로 폴백. -->
         <div class="tw-phase-prompts-section">
             <div class="tw-stat-title">📝 Phase 프롬프트 (3 슬롯)</div>
             <div class="tw-stat-hint" style="margin-bottom:6px;">
@@ -9768,7 +9766,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 <input type="search" class="tw-category-search" placeholder="🔍 카테고리 이름 검색…" />
             </div>
         </div>
-        <!-- v0.7.47: Phase별 토큰/글자수 라이브 미터 (현재 활성 카테고리 + 슬롯 본문 + Frame 합산 추정치) -->
+        <!-- Phase별 토큰/글자수 라이브 미터 (현재 활성 카테고리 + 슬롯 본문 + Frame 합산 추정치) -->
         <div class="tw-category-token-meter">
             <span class="tw-token-meter-label">📊 다음 호출 추정치 (자):</span>
             <span class="tw-token-meter-cell" data-phase="1+2">P1 <b class="tw-token-meter-val">–</b></span>
@@ -9936,12 +9934,11 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             },
         });
 
-        // v0.7.38 (#D12): 카테고리 가이드라인 탭 렌더 + 저장.
-        //   22개 슬롯을 collapsible <details>로 그려 페이지 길이를 통제.
-        //   textarea blur 또는 입력 디바운스 시 LS 저장. 0번은 항상 펼친 상태.
-        // v0.7.40: 상단 toolbar (전역 활성 토글 + 통계 chip + 모두 펼치기/접기 + 비어있는 슬롯 숨기기) +
-        //   슬롯 summary에 글자 수 / ⚡활성 chip / 미리보기 추가 + 활성 슬롯 좌측 보더 강조.
-        // v0.7.43: Phase 프롬프트 슬롯 (3개) 렌더 + 편집/저장/기본값 복원.
+        // 카테고리 가이드라인 탭 렌더 + 저장.
+        //   22개 카드를 그리고, 확장 편집 패널은 같은 행 아래에 하나만 연다.
+        //   textarea blur 또는 입력 디바운스 시 LS 저장. 0번은 항상 활성이다.
+        // 상단 toolbar는 전역 활성 토글, 통계 chip, 검색, 토큰 미터를 묶는다.
+        // Phase 프롬프트 슬롯 3개도 같은 categoriesTab 안 상단 섹션에 배치한다.
         //   같은 categoriesTab 안 상단 섹션에 배치.
         function refreshPhasePromptSlots() {
             if (!categoriesTab) return;
@@ -10006,7 +10003,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                     commit();
                 });
             });
-            // v0.7.45: 미리보기 버튼 — 클릭 시 getWorkflowBasePrompt(phaseTag) 결과를 인라인 패널에 토글 표시.
+            // 미리보기 버튼 — 클릭 시 getWorkflowBasePrompt(phaseTag) 결과를 인라인 패널에 토글 표시.
             //   슬롯 본문이 비어 있으면 디폴트 시드 또는 chat 폴백이 적용된 실제 결과를 그대로 보여준다.
             const _slotToPhaseTag = { phase12: '1+2', phase3: '3', phase45: '4+5' };
             $$('.tw-btn-phase-prompt-preview', listEl).forEach(btn => {
@@ -10087,7 +10084,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 activeChip.classList.toggle('tw-summary-chip-muted', !run?.runId);
             }
 
-            // v0.7.47: 검색 박스 + 단일 확장 패널 상태 (탭 인스턴스에 보존)
+            // 검색 박스 + 단일 확장 패널 상태 (탭 인스턴스에 보존)
             const searchEl = $('.tw-category-search', categoriesTab);
             const searchTerm = (searchEl && searchEl.value || '').trim().toLowerCase();
             if (typeof categoriesTab._expandedCategoryId === 'undefined') {
@@ -10159,7 +10156,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             if (searchEl) {
                 searchEl.addEventListener('input', onCategorySearchInput);
             }
-            // v0.7.47: 윈도우 리사이즈 시 확장 패널 위치 재계산 (반응형 열 수 변동 대응)
+            // 윈도우 리사이즈 시 확장 패널 위치 재계산 (반응형 열 수 변동 대응)
             window.addEventListener('resize', () => {
                 if (categoriesTab._expandedCategoryId !== null) {
                     scheduleCategoryExpandPanelPosition();
@@ -10275,7 +10272,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             refreshCategoryGuidelines();
         }
 
-        // v0.7.47: 카테고리 확장 편집 패널 DOM 생성.
+        // 카테고리 확장 편집 패널 DOM 생성.
         function renderCategoryExpandPanel(id, map) {
             const v = map[id] || { name: getCategoryName(id), content: '' };
             const content = v.content || '';
@@ -10294,7 +10291,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             return wrap;
         }
 
-        // v0.7.47: 확장 패널을 클릭한 카드와 같은 행의 마지막 카드 뒤로 옮긴다.
+        // 확장 패널을 클릭한 카드와 같은 행의 마지막 카드 뒤로 옮긴다.
         //   같은 offsetTop 클러스터로 행을 식별 → 다음 카드 앞에 삽입.
         function positionCategoryExpandPanel(listEl) {
             if (!listEl) return;
@@ -10314,7 +10311,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             }
         }
 
-        // v0.7.47: Phase별 다음 호출 글자수 추정 (Frame + 슬롯 본문 + 활성 카테고리 가이드라인).
+        // Phase별 다음 호출 글자수 추정 (Frame + 슬롯 본문 + 활성 카테고리 가이드라인).
         //   카테고리 본문 변경 시 input 핸들러가 즉시 갱신.
         function refreshCategoryTokenMeter() {
             if (!categoriesTab) return;
@@ -10346,7 +10343,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         }
 
         // ==== 시스템 프롬프트 탭 ====
-        // v0.7.48: 채팅·배치 동기화 잠금 토글 제거 (배치 경로는 Phase 슬롯 사용).
+        // 채팅·배치 동기화 잠금 토글은 없고, 배치 경로는 Phase 슬롯을 사용한다.
 
         // 편집 진입 시 기본으로 보여줄 프롬프트: 활성 프롬프트 기준
         let currentEditingId = getActivePromptId();
@@ -10440,7 +10437,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 return;
             }
 
-            // v0.7.48: 활성 프롬프트는 단일이므로 채팅 활성 여부만 점검
+            // 활성 프롬프트는 단일이므로 채팅 활성 여부만 점검
             const isActive = getActivePromptId() === currentEditingId;
 
             const targetName = nameInput.value || '(이름 없음)';
@@ -10520,7 +10517,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             `;
         }
 
-        // v0.7.9: Batch Run 표 렌더
+        // Batch Run 표 렌더
         function refreshRunsTable() {
             const body = $('.tw-ws-runs-body', overlay);
             if (!body) return;
@@ -10576,7 +10573,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             </table>`;
         }
 
-        // v0.7.9: Override 표 렌더 (run별)
+        // Override 표 렌더 (run별)
         function refreshOverridesTable() {
             const body = $('.tw-ws-overrides-body', overlay);
             if (!body) return;
@@ -10610,7 +10607,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             </table>`;
         }
 
-        // v0.7.9: IDB 자동 백업 슬롯 표 렌더
+        // IDB 자동 백업 슬롯 표 렌더
         async function refreshSlotsTable() {
             const body = $('.tw-ws-slots-body', overlay);
             if (!body) return;
@@ -10662,7 +10659,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             </table>`;
         }
 
-        // v0.7.9: 워크스페이스 모든 패널 일괄 갱신
+        // 워크스페이스 모든 패널 일괄 갱신
         function refreshWorkspaceUi(options = {}) {
             try { refreshSessionStats(options); } catch (e) { dwarn('stats refresh 실패', e); }
             try { refreshStorageTuningControls(); } catch (e) { dwarn('tuning refresh 실패', e); }
@@ -10671,7 +10668,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             refreshSlotsTable().catch(e => dwarn('slots refresh 실패', e));
         }
 
-        // v0.8.5: 워크스페이스 탭 이벤트 wiring을 named helper로 분리.
+        // 워크스페이스 탭 이벤트 wiring을 named helper로 분리.
         function attachWorkspaceHandlers() {
             attachWorkspaceRunsHandlers();
             attachWorkspaceOverridesHandlers();
@@ -10744,7 +10741,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             }
         }
 
-        // v0.7.9: Batch Run 섹션 이벤트 위임
+        // Batch Run 섹션 이벤트 위임
         function attachWorkspaceRunsHandlers() {
             const runsSection = $('.tw-ws-runs-section', overlay);
             if (!runsSection) return;
@@ -10818,7 +10815,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             }
         }
 
-        // v0.7.9: Override 섹션 이벤트 위임
+        // Override 섹션 이벤트 위임
         function attachWorkspaceOverridesHandlers() {
             const overridesSection = $('.tw-ws-overrides-section', overlay);
             if (!overridesSection) return;
@@ -10870,7 +10867,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             }
         }
 
-        // v0.7.9: IDB 슬롯 섹션 이벤트 위임
+        // IDB 슬롯 섹션 이벤트 위임
         function attachWorkspaceSlotsHandlers() {
             const slotsSection = $('.tw-ws-slots-section', overlay);
             if (!slotsSection) return;
@@ -10909,9 +10906,9 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 });
                 if (!ok) return;
                 try {
-                    // v0.7.30 (#D4-P1-5): triggerBackupAsync + 200ms sleep 대신 createBackupNow await —
-                    //   실제로 모듄 backup이 끝난 뒤에만 복원을 진행해서 safety net이 실제로 동작하게 만든다.
-                    // v0.7.35 (#D9-P1-7): pre-restore backup 실패는 조용히 삼키지 않고 사용자 confirm으로 승격.
+                    // triggerBackupAsync + 200ms sleep 대신 createBackupNow await —
+                    //   실제로 모든 backup이 끝난 뒤에만 복원을 진행해서 safety net이 실제로 동작하게 만든다.
+                    // pre-restore backup 실패는 조용히 삼키지 않고 사용자 confirm으로 승격.
                     try {
                         await createBackupNow('pre-restore');
                     } catch (be) {
@@ -10933,7 +10930,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 } catch (err) { toast(`복원 실패: ${err.message}`, 'error'); }
                 return;
             }
-            // v0.7.24 (#C3-P1-14): 부분 복원 — 범위 선택 다이얼로그 후 제한된 scope만 덮어씀.
+            // 부분 복원 — 범위 선택 다이얼로그 후 제한된 scope만 덮어씀.
             const rsp = e.target.closest('.tw-btn-ws-slot-restore-partial');
             if (rsp) {
                 const slot = Number(rsp.getAttribute('data-slot'));
@@ -10951,8 +10948,8 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 const scope = await twChooseRestoreScope({ slot, counts });
                 if (!scope) return;
                 try {
-                    // v0.7.30 (#D4-P1-5): 부분 복원도 동일하게 사전 백업 await.
-                    // v0.7.35 (#D9-P1-7): 부분 복원도 pre-restore backup 실패를 사용자 confirm으로 승격.
+                    // 부분 복원도 동일하게 사전 백업 await.
+                    // 부분 복원도 pre-restore backup 실패를 사용자 confirm으로 승격.
                     try {
                         await createBackupNow('pre-restore');
                     } catch (be) {
@@ -10976,7 +10973,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             }
         }
 
-        // v0.7.11: Activity / 감사 로그 섹션 + 콘솔 로그 레벨 토글
+        // Activity / 감사 로그 섹션 + 콘솔 로그 레벨 토글
         const activitySection = $('.tw-ws-activity-section', overlay);
         function refreshLogLevelButtons() {
             if (!activitySection) return;
@@ -11044,7 +11041,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             }
         }
 
-        // v0.7.11: Run 행 → 채팅 세션 역방향 점프 popover
+        // Run 행 → 채팅 세션 역방향 점프 popover
         function closeRunSessionsPopover() {
             const ex = document.querySelector('.tw-ws-run-sessions-popover');
             if (ex) ex.remove();
@@ -11078,8 +11075,8 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                     closeRunSessionsPopover();
                     try {
                         // 모달 닫기 (워크스페이스 탭 → 채팅 패널 보이게)
-                        // v0.7.20 (#A3): selector 오류 fix — 실제 클래스는 .tw-btn-settings-close.
-                        //   v0.7.11에서 popover 점프 도입 시 typo로 모달이 안 닫혀서
+                        // selector 오류 guard — 실제 클래스는 .tw-btn-settings-close.
+                        //   popover 점프 도입 시 typo로 모달이 안 닫혀서
                         //   채팅 탭 점프가 처음부터 시각적으로 작동 안 했음.
                         const closeBtn = $('.tw-btn-settings-close', overlay);
                         if (closeBtn) closeBtn.click();
@@ -11116,7 +11113,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             openRunSessionsPopover(btn, rid);
         }
 
-        // v0.7.11: 위험 영역 (Factory Reset)
+        // 위험 영역 (Factory Reset)
         function attachWorkspaceDangerHandlers() {
             const dangerSection = $('.tw-ws-danger-section', overlay);
             if (!dangerSection) return;
@@ -11180,7 +11177,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
 
         attachWorkspaceHandlers();
 
-        // v0.7.10: export 체크박스 매트릭스 + 프리셋
+        // export 체크박스 매트릭스 + 프리셋
         const exportMatrix = $('.tw-ws-export-matrix', overlay);
         function getExportMatrix() {
             const get = (key) => {
@@ -11254,7 +11251,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 includeOverrides: m.overrides,
                 includeCategoryGuidelines: m.categoryGuidelines,
                 stripRawSegments: m.stripRaw,
-                redactPromptContent: !m.promptContent, // v0.7.41: 본문 포함 체크 시 raw
+                redactPromptContent: !m.promptContent, // 본문 포함 체크 시 raw
             });
             const parts = [];
             if (m.sessions) parts.push('s');
@@ -11309,9 +11306,9 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 const preview = JSON.parse(text);
                 const hasSessions = !!preview.sessions;
                 const hasPrompts = !!preview.prompts;
-                const hasOverrides = !!preview.overrides; // v0.7.8 (#2)
-                const hasBatchRuns = !!preview.batchRuns; // v0.7.8 (#2)
-                const hasCategoryGuidelines = preview.categoryGuidelines !== undefined; // v0.7.41
+                const hasOverrides = !!preview.overrides;
+                const hasBatchRuns = !!preview.batchRuns;
+                const hasCategoryGuidelines = preview.categoryGuidelines !== undefined;
                 const sessionCount = hasSessions ? Object.keys(preview.sessions).length : 0;
                 const promptCount = hasPrompts ? preview.prompts.length : 0;
                 const overrideCount = hasOverrides
@@ -11328,7 +11325,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                     return;
                 }
 
-                // v0.7.10: 항목별 신규/덮어쓸/동일 카운트 미리보기
+                // 항목별 신규/덮어쓸/동일 카운트 미리보기
                 let diff = null;
                 try { diff = diffImportPreview(preview); } catch (e) { dwarn('diff 실패', e); }
                 const fmtDiff = (label, total, d) => {
@@ -11354,7 +11351,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                     });
                 }
 
-                // v0.7.41: 카테고리 가이드라인 복원 여부
+                // 카테고리 가이드라인 복원 여부
                 let restoreCategoryGuidelines = false;
                 if (hasCategoryGuidelines) {
                     restoreCategoryGuidelines = await twConfirm({
@@ -11366,7 +11363,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                     });
                 }
 
-                // v0.7.8 (#2): workspace 백업이면 overrides/batchRuns 복원 여부 추가 prompt
+                // workspace 백업이면 overrides/batchRuns 복원 여부 추가 prompt
                 let restoreOverrides = false;
                 let restoreBatchRuns = false;
                 if (hasOverrides || hasBatchRuns) {
@@ -11425,7 +11422,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                     renderAllPromptSelects(modalEl);
                     refresh(); // 프롬프트 편집 화면도 갱신
                 }
-                // v0.7.41: 카테고리 가이드라인 복원 시 settings 패널도 갱신
+                // 카테고리 가이드라인 복원 시 settings 패널도 갱신
                 if (result.categoryGuidelinesCount > 0) {
                     try { refreshExportMatrixCounts(); } catch (_) {}
                 }
@@ -11522,7 +11519,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
     }, true);
 
     // 진단용: window에 함수 노출
-    // v0.7.32 (#D6-P2-10): debug surface gate — localStorage.tms_workflow_debug_surface === 'on'일 때만
+    // debug surface gate — localStorage.tms_workflow_debug_surface === 'on'일 때만
     //   getSegment / getCurrentStringId / getParams 등 상세 디버그 surface를 노출한다.
     //   open / close / version은 관리용으로 항상 남겨 둔다.
     {
@@ -11589,6 +11586,6 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
 
     console.log('%c[TMS Workflow v' + SCRIPT_VERSION + '] 로드됨. Alt+Z로 모달 오픈 · 워크스페이스 탭에 📜 Activity / 🚨 위험 영역 카드 포함', 'background:#4ade80;color:#000;padding:2px 6px;border-radius:3px;font-weight:600');
     console.log('%c[TMS Workflow] 진단: window.tmsWorkflow.open() / window.tmsLog("verbose") · window.tmsActivity는 localStorage.tms_workflow_debug_surface=on 시 노출', 'color:#888');
-    // v0.7.12: 활성 인스턴스가 정확히 어떤 버전인지 확인할 수 있도록 window 노출
+    // 활성 인스턴스가 정확히 어떤 버전인지 확인할 수 있도록 window 노출
     try { window.tmsWorkflow = window.tmsWorkflow || {}; window.tmsWorkflow.version = SCRIPT_VERSION; } catch (_) {}
 })();

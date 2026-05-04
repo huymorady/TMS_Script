@@ -13,7 +13,7 @@
         $$('.tw-model-select', root).forEach(selectEl => renderModelSelect(selectEl));
     }
 
-    // v0.7.48: 채팅 드롭다운 변경 → 활성 ID 저장. 배치 동기화는 제거됨.
+    // 채팅 드롭다운 변경은 활성 ID만 저장하고 배치 동기화는 하지 않는다.
     function syncChatPromptSelects(promptId) {
         setActivePromptId(promptId);
         if (!modalEl) return;

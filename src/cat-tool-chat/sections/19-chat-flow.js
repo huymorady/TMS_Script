@@ -29,7 +29,7 @@
         messagesEl.innerHTML = '';
 
         // batch import 시드 배지 노출
-        // v0.7.8 (#3): runId가 있으면 클릭 가능한 태그로 표시 — review 탭 점프
+        // runId가 있으면 클릭 가능한 태그로 표시해 review 탭으로 점프할 수 있게 한다.
         if (session.system && session.source === 'batch_import') {
             const runId = session.importedFromRunId || '';
             appendBatchSeedMessage(runId);
@@ -50,7 +50,7 @@
         msg.className = `tw-msg tw-msg-${role}`;
         const label = role === 'user' ? '나' : role === 'ai' ? 'AI' : '';
         // AI 메시지마다 인라인 적용/복사 액션 부착
-        // v0.7.8 (#1): "✓ override 굳히기" 추가 — 채팅 결과를 현재 run의 review override로 반영
+        // "✓ override 굳히기"는 채팅 결과를 현재 run의 review override로 반영한다.
         const actions = role === 'ai'
             ? `<div class="tw-msg-actions">
     <button type="button" class="tw-msg-action tw-msg-action-apply" title="이 결과를 현재 세그먼트 textarea에 적용">✓ 셀로 적용</button>
@@ -98,11 +98,11 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             return;
         }
 
-        // v0.7.18 (#1): 진입 시점의 stringId/segment를 즉시 snapshot으로 고정.
+        // 진입 시점의 stringId/segment를 즉시 snapshot으로 고정.
         //   currentStringId/currentSegment는 watcher(L6684)가 0.5s마다 갱신하므로
         //   await 경계를 넘으면 다른 세그먼트의 결과가 원래 세그먼트로 잘못 저장될 수 있다.
         //   이후 모든 in-flight 참조는 request* 만 사용한다.
-        // v0.7.29 (#D3-P1-7): currentSegment의 속 아이디와 currentStringId가 일치하는지 재확인.
+        // currentSegment의 속 아이디와 currentStringId가 일치하는지 재확인.
         const requestStringId = currentStringId;
         const requestSegment = currentSegment;
         const segId = normalizeId(requestSegment?.id || requestSegment?.string_id);
@@ -141,9 +141,9 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 isWorkflowMode: false,
             });
 
-            // v0.7.17 (#3): 운영 중 원문/대화/프롬프트가 콘솔에 그대로 남는 걸 막는다.
+            // 운영 중 원문/대화/프롬프트가 콘솔에 그대로 남는 걸 막는다.
             //   verbose 레벨일 때만 전체 본문 출력, 그 외에는 길이/마스킹 요약만.
-            // v0.7.26 (#C5-P1-17): banner/log prompt 노출 sweep 재확인 — 이 사이트가 원문 노출 가능성이 있는 유일 지점이며 LOG_RANK>=4 가드로 보호됨.
+            // banner/log prompt 노출은 이 사이트의 원문 노출 가능 지점이라 LOG_RANK>=4 가드로 보호한다.
             if (LOG_RANK >= 4) {
                 console.groupCollapsed('[TMS Workflow] prefix_prompt 전송');
                 console.log(prefixPrompt);
@@ -192,14 +192,14 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 $('.tw-msg-content', progressMsg).textContent = result;
             }
 
-            // v0.7.22 (#C1-P1-10): 세션을 재로딩해서 push — 그 사이에 사용자가
+            // 세션을 재로딩해서 push — 그 사이에 사용자가
             //   같은 세그먼트에 새 메시지를 더 쌓았을 수 있으므로. (sendBtn은 한 번에 하나만
             //   돌아가지만, 외부 경로—batch chat seed/import—로 세션이 변경될 수 있음)
             const freshSession = getSession(requestStringId);
             freshSession.messages.push({ role: 'ai', content: result });
             setSession(requestStringId, freshSession);
 
-            // v0.7.18 (#1): UI/segment 변경은 still 같은 세그먼트일 때만.
+            // UI/segment 변경은 still 같은 세그먼트일 때만.
             //   세그먼트가 바뀐 경우는 저장만 하고 UI 갱신/segment mutation 생략.
             if (currentStringId === requestStringId) {
                 requestSegment.active_result = { ...requestSegment.active_result, result };
@@ -235,7 +235,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
 
     // AI 메시지 인라인 액션 (셀로 적용 / 복사)
     function onChatMessageAction(e) {
-        // v0.7.8 (#3): runId 태그 클릭 → review 탭 점프
+        // runId 태그 클릭 → review 탭 점프
         const runTag = e.target.closest('.tw-chat-runid-tag');
         if (runTag) {
             e.preventDefault();
@@ -298,7 +298,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             return;
         }
 
-        // v0.7.8 (#1): override로 굳히기 — chat 결과를 review override에 영속 반영
+        // override로 굳히기 — chat 결과를 review override에 영속 반영
         if (btn.classList.contains('tw-msg-action-override')) {
             if (!actionStringId) {
                 toast('현재 세그먼트 ID를 알 수 없습니다.', 'error');
@@ -311,9 +311,9 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 toast('현재 활성 batch run이 없어 override로 굳힐 수 없습니다.', 'warn');
                 return;
             }
-            // v0.7.21 (#B5): run에 해당 stringId가 실제로 존재하는지 검증.
+            // run에 해당 stringId가 실제로 존재하는지 검증.
             //   없으면 review 표에도 안 나타나고 후일 혼동의 원인이 됨.
-            // v0.7.27 (#D1-P0-8): translations는 배열이다. hasOwnProperty(array, '12345')는
+            // translations는 배열이다. hasOwnProperty(array, '12345')는
             //   id가 배열 index와 우연히 일치할 때만 true라 실제 segment id(큰 숫자)는
             //   항상 false. 유효한 세그먼트이어도 거절되는 버그였다.
             //   배열을 순회하며 normalizeId로 비교해야 올바르다.
@@ -347,7 +347,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 toast('현재 세그먼트 ID를 알 수 없습니다.', 'error');
                 return;
             }
-            // v0.7.32 (#D6-P2-9): apply 경로는 strict lookup — 활성 item / focused fallback 수용 안 함.
+            // apply 경로는 strict lookup — 활성 item / focused fallback 수용 안 함.
             const textarea = findTranslationTextareaStrict(actionStringId);
             if (!textarea) {
                 toast('번역 입력창을 찾지 못했습니다. 세그먼트를 먼저 클릭하세요.', 'error');
@@ -385,7 +385,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         const translation = last.content;
 
         // 번역 입력 textarea 찾기
-        // v0.7.32 (#D6-P2-9): adopt 경로도 strict lookup으로 일점 수행.
+        // adopt 경로도 strict lookup으로 일점 수행.
         const textarea = findTranslationTextareaStrict(requestStringId);
         if (!textarea) {
             // 원인: 사용자가 해당 세그먼트 UI를 열지 않은 상태

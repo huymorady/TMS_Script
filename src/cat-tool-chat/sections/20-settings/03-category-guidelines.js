@@ -30,7 +30,7 @@
                 activeChip.classList.toggle('tw-summary-chip-muted', !run?.runId);
             }
 
-            // v0.7.47: 검색 박스 + 단일 확장 패널 상태 (탭 인스턴스에 보존)
+            // 검색 박스 + 단일 확장 패널 상태 (탭 인스턴스에 보존)
             const searchEl = $('.tw-category-search', categoriesTab);
             const searchTerm = (searchEl && searchEl.value || '').trim().toLowerCase();
             if (typeof categoriesTab._expandedCategoryId === 'undefined') {
@@ -102,7 +102,7 @@
             if (searchEl) {
                 searchEl.addEventListener('input', onCategorySearchInput);
             }
-            // v0.7.47: 윈도우 리사이즈 시 확장 패널 위치 재계산 (반응형 열 수 변동 대응)
+            // 윈도우 리사이즈 시 확장 패널 위치 재계산 (반응형 열 수 변동 대응)
             window.addEventListener('resize', () => {
                 if (categoriesTab._expandedCategoryId !== null) {
                     scheduleCategoryExpandPanelPosition();
@@ -218,7 +218,7 @@
             refreshCategoryGuidelines();
         }
 
-        // v0.7.47: 카테고리 확장 편집 패널 DOM 생성.
+        // 카테고리 확장 편집 패널 DOM 생성.
         function renderCategoryExpandPanel(id, map) {
             const v = map[id] || { name: getCategoryName(id), content: '' };
             const content = v.content || '';
@@ -237,7 +237,7 @@
             return wrap;
         }
 
-        // v0.7.47: 확장 패널을 클릭한 카드와 같은 행의 마지막 카드 뒤로 옮긴다.
+        // 확장 패널을 클릭한 카드와 같은 행의 마지막 카드 뒤로 옮긴다.
         //   같은 offsetTop 클러스터로 행을 식별 → 다음 카드 앞에 삽입.
         function positionCategoryExpandPanel(listEl) {
             if (!listEl) return;
@@ -257,7 +257,7 @@
             }
         }
 
-        // v0.7.47: Phase별 다음 호출 글자수 추정 (Frame + 슬롯 본문 + 활성 카테고리 가이드라인).
+        // Phase별 다음 호출 글자수 추정 (Frame + 슬롯 본문 + 활성 카테고리 가이드라인).
         //   카테고리 본문 변경 시 input 핸들러가 즉시 갱신.
         function refreshCategoryTokenMeter() {
             if (!categoriesTab) return;
@@ -289,7 +289,7 @@
         }
 
         // ==== 시스템 프롬프트 탭 ====
-        // v0.7.48: 채팅·배치 동기화 잠금 토글 제거 (배치 경로는 Phase 슬롯 사용).
+        // 채팅·배치 동기화 잠금 토글은 없고, 배치 경로는 Phase 슬롯을 사용한다.
 
         // 편집 진입 시 기본으로 보여줄 프롬프트: 활성 프롬프트 기준
         let currentEditingId = getActivePromptId();

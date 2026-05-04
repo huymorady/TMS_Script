@@ -70,7 +70,7 @@
                 includeOverrides: m.overrides,
                 includeCategoryGuidelines: m.categoryGuidelines,
                 stripRawSegments: m.stripRaw,
-                redactPromptContent: !m.promptContent, // v0.7.41: 본문 포함 체크 시 raw
+                redactPromptContent: !m.promptContent, // 본문 포함 체크 시 raw
             });
             const parts = [];
             if (m.sessions) parts.push('s');
@@ -125,9 +125,9 @@
                 const preview = JSON.parse(text);
                 const hasSessions = !!preview.sessions;
                 const hasPrompts = !!preview.prompts;
-                const hasOverrides = !!preview.overrides; // v0.7.8 (#2)
-                const hasBatchRuns = !!preview.batchRuns; // v0.7.8 (#2)
-                const hasCategoryGuidelines = preview.categoryGuidelines !== undefined; // v0.7.41
+                const hasOverrides = !!preview.overrides;
+                const hasBatchRuns = !!preview.batchRuns;
+                const hasCategoryGuidelines = preview.categoryGuidelines !== undefined;
                 const sessionCount = hasSessions ? Object.keys(preview.sessions).length : 0;
                 const promptCount = hasPrompts ? preview.prompts.length : 0;
                 const overrideCount = hasOverrides
@@ -144,7 +144,7 @@
                     return;
                 }
 
-                // v0.7.10: 항목별 신규/덮어쓸/동일 카운트 미리보기
+                // 항목별 신규/덮어쓸/동일 카운트 미리보기
                 let diff = null;
                 try { diff = diffImportPreview(preview); } catch (e) { dwarn('diff 실패', e); }
                 const fmtDiff = (label, total, d) => {
@@ -170,7 +170,7 @@
                     });
                 }
 
-                // v0.7.41: 카테고리 가이드라인 복원 여부
+                // 카테고리 가이드라인 복원 여부
                 let restoreCategoryGuidelines = false;
                 if (hasCategoryGuidelines) {
                     restoreCategoryGuidelines = await twConfirm({
@@ -182,7 +182,7 @@
                     });
                 }
 
-                // v0.7.8 (#2): workspace 백업이면 overrides/batchRuns 복원 여부 추가 prompt
+                // workspace 백업이면 overrides/batchRuns 복원 여부 추가 prompt
                 let restoreOverrides = false;
                 let restoreBatchRuns = false;
                 if (hasOverrides || hasBatchRuns) {
@@ -241,7 +241,7 @@
                     renderAllPromptSelects(modalEl);
                     refresh(); // 프롬프트 편집 화면도 갱신
                 }
-                // v0.7.41: 카테고리 가이드라인 복원 시 settings 패널도 갱신
+                // 카테고리 가이드라인 복원 시 settings 패널도 갱신
                 if (result.categoryGuidelinesCount > 0) {
                     try { refreshExportMatrixCounts(); } catch (_) {}
                 }

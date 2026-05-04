@@ -84,7 +84,7 @@
         $('.tw-btn-phase45', el).addEventListener('click', () => onRunBatchPhase('4+5'));
         $('.tw-btn-batch-refetch', el).addEventListener('click', onBatchRefetchResult);
         $('.tw-btn-batch-reset', el).addEventListener('click', onBatchReset);
-        // v0.7.6 (#4): 컴팩트 모드 토글
+        // 컴팩트 모드는 Phase stepper와 수집/검증 카드를 접어 좁은 화면의 밀도를 낮춘다.
         const compactBtn = $('.tw-btn-toggle-compact', el);
         const batchPanel = $('.tw-batch-panel', el);
         if (compactBtn && batchPanel) {
@@ -98,7 +98,7 @@
                 },
             });
         }
-        // v0.7.42: prompt log 토글 (테스트/디버깅 전용)
+        // prompt log는 테스트/디버깅용 원문 프롬프트 기록 노출을 토글한다.
         const promptLogBtn = $('.tw-btn-toggle-prompt-log', el);
         if (promptLogBtn) {
             toggleLsFlag(promptLogBtn, {
@@ -150,7 +150,7 @@
 
         // 비교 모드 select / 종료 버튼
         $('.tw-btn-review-compare-exit', el).addEventListener('click', onExitCompareMode);
-        // v0.7.0 B5: override 포함 토글 — compare 모드에서만 노출
+        // override 포함 토글은 compare 모드에서만 노출된다.
         $('.tw-review-compare-overrides', el).addEventListener('change', (e) => {
             reviewView.compareIncludeOverrides = !!e.target.checked;
             renderReviewTable();
@@ -164,7 +164,7 @@
             $('.tw-review-import-overrides-file', el)?.click();
         });
         $('.tw-review-import-overrides-file', el).addEventListener('change', onImportOverridesFile);
-        // v0.7.0 G1-c: history 패널 토글 + 행 액션 위임
+        // history 패널 토글과 행 액션은 패널 컨테이너에서 위임 처리한다.
         $('.tw-btn-review-history', el).addEventListener('click', onToggleHistory);
         $('.tw-review-history-panel', el).addEventListener('click', (e) => {
             const act = e.target.closest('.tw-btn-history-activate');
@@ -183,7 +183,7 @@
         $('.tw-log-search', el).addEventListener('input', onLogSearchInput);
         $('.tw-btn-log-download', el).addEventListener('click', onDownloadLog);
 
-        // v0.7.0 G1-b 보강: 실패/경고 phase step 클릭 → 로그 탭으로 점프 + phase 이름 필터
+        // 실패/경고 phase step 클릭 시 로그 탭으로 점프하고 phase 이름으로 필터링한다.
         const stepperEl = $('.tw-batch-stepper', el);
         if (stepperEl) {
             stepperEl.addEventListener('click', (e) => {

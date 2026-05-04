@@ -17,10 +17,10 @@
         if (validation.invalidTranslationType?.length) tokens.push(`번역타입 ${validation.invalidTranslationType.length}`);
         if (validation.emptyTranslations?.length) tokens.push(`빈 번역 ${validation.emptyTranslations.length}`);
         if (validation.missingPlaceholders?.length) tokens.push(`플레이스홀더 누락 ${validation.missingPlaceholders.length}`);
-        // v0.7.19 (#4): extra placeholder 게이트 사유도 요약에 노출
+        // extra placeholder 게이트 사유도 요약에 노출해 경고 원인을 한눈에 확인한다.
         if (validation.extraPlaceholders?.length) tokens.push(`플레이스홀더 추가 ${validation.extraPlaceholders.length}`);
         if (validation.hanjaLike?.length) tokens.push(`한자 잔존 ${validation.hanjaLike.length}`);
-        // v0.7.25 (#C4-P2-23): TB 누락도 요약 칩으로 노출 (warn-only — ok 제약 없음).
+        // TB 누락은 warn-only라 ok를 막지 않으므로 요약 칩으로 별도 노출한다.
         if (validation.tbMissing?.length) tokens.push(`TB 누락 ${validation.tbMissing.length}`);
         // Phase 4+5 전용
         if (validation.missingTField?.length) tokens.push(`t 필드 ${validation.missingTField.length}`);
@@ -142,7 +142,7 @@
         requestReviewRender('batch-run-render');
     }
 
-    // 사용 모델 미니 표시 (v0.7.48: 배치 활성 프롬프트 표시 제거 — Phase 슬롯 사용)
+    // 사용 모델 미니 표시. 배치 활성 프롬프트 대신 Phase 슬롯 기준만 보여준다.
     function renderBatchConfigRow(run) {
         const el = $('.tw-batch-config-row', modalEl);
         if (!el) return;
@@ -194,7 +194,7 @@
                 return Object.keys(all[run.runId] || {}).length;
             } catch (_) { return 0; }
         })();
-        // v0.7.16 (#4): 현재 URL의 page와 run.page가 다르면 경고 배지.
+        // 현재 URL의 page와 run.page가 다르면 경고 배지로 적용 대상 혼동을 막는다.
         // batchRunMatchesCurrentUrl이 page를 의도적으로 무시하므로 사용자에게 명시.
         let pageBadge = '';
         try {
@@ -205,14 +205,14 @@
                 pageBadge = `<span class="tw-run-page-mismatch" title="이 run은 page=${escapeHtml(runPage)}에서 수집됨. 현재 URL은 page=${escapeHtml(curPage)}. 같은 file/lang이라 활성 run으로 유지되지만, 적용 대상 세그먼트가 다를 수 있습니다.">⚠ run page=${escapeHtml(runPage)} · 현재 page=${escapeHtml(curPage)}</span>`;
             }
         } catch (_) { /* URL parse 실패 — 배지 생략 */ }
-        // v0.7.18 (#2): 백업에서 복원된 run은 segments가 없어 Phase 재실행 불가.
+        // 백업에서 복원된 run은 segments가 없어 Phase 재실행 불가.
         //   사용자에게 "결과 보관용" 임을 시각적으로 명시.
         let restoredBadge = '';
         if (run.restoredFromBackup) {
             const ra = run.restoredAt ? String(run.restoredAt).slice(0, 19).replace('T', ' ') : '';
             restoredBadge = `<span class="tw-run-restored-badge" title="이 run은 IDB 백업에서 복원되었습니다 (${escapeHtml(ra)}). segments raw가 없어 Phase 재실행은 불가하며, 결과 검토/적용만 가능합니다.\n재실행이 필요하면 같은 file/lang에서 새로 수집을 시작하세요.">📦 백업 복원 · 재실행 불가</span>`;
         }
-        // v0.7.24 (#C3-P0-4): currentStringId가 run.storageStringId와 다르면 경고 칩.
+        // currentStringId가 run.storageStringId와 다르면 쓰기 대상 경고 칩을 표시한다.
         //   Phase 결과가 항상 storageStringId 세그먼트의 번역 칸에 써지므로
         //   사용자가 "현재 세그먼트 = 쓰기 대상"으로 오해하는 걸 막는다.
         let storageBadge = '';
@@ -223,7 +223,7 @@
                 storageBadge = `<span class="tw-run-storage-mismatch" title="Phase 재실행 결과는 storageStringId=${escapeHtml(ssid)} 세그먼트의 번역 칸에 써집니다. 현재 보고 있는 세그먼트(${escapeHtml(csid)})가 아닙니다.">📝 쓰기 대상: ${escapeHtml(ssid)}</span>`;
             }
         } catch (_) { /* normalizeId 실패 — 배지 생략 */ }
-        // v0.7.38 (#D12): Phase 1+2가 결정한 활성 카테고리 칩 (read-only).
+        // Phase 1+2가 결정한 활성 카테고리는 read-only 칩으로 표시한다.
         //   activeCategoryIds가 비어있으면 칩 자체를 숨김.
         let categoriesBadge = '';
         try {
@@ -283,9 +283,9 @@
             },
         ];
         const ICON = { idle: '⭕', busy: '◐', done: '✅', warn: '⚠', fail: '❌' };
-        // v0.7.0 G1-b 보강: fail/warn step 클릭 → 로그 탭 + phase 이름으로 필터
+        // fail/warn step 클릭 시 로그 탭으로 이동하고 phase 이름으로 필터한다.
         const PHASE_LOG_QUERY = { collect: '수집', phase12: phaseKeyDisplayLabel('phase12'), phase3: phaseKeyDisplayLabel('phase3'), phase45: phaseKeyDisplayLabel('phase45') };
-        // v0.7.1: 현재 실행 중인 phase는 busy 상태로 표시 (icon이 회전)
+        // 현재 실행 중인 phase는 busy 상태로 표시해 중복 실행을 알아차리게 한다.
         const RUNNING_KEY_FOR_STATUS = {
             collecting: 'collect',
             phase12_running: 'phase12',
@@ -548,7 +548,7 @@
         if (run.phase12?.raw) jsonBlocks.push(`\n\n=== ${phaseKeyDisplayLabel('phase12')} raw ===\n${run.phase12.raw}`);
         if (run.phase3?.raw) jsonBlocks.push(`\n\n=== ${phaseKeyDisplayLabel('phase3')} raw ===\n${run.phase3.raw}`);
         if (run.phase45?.raw) jsonBlocks.push(`\n\n=== ${phaseKeyDisplayLabel('phase45')} raw ===\n${run.phase45.raw}`);
-        // v0.7.42: verbose prompt log — 시간순으로 LLM에 전달한 prompt 본문(또는 redact 안내)을 dump.
+        // verbose prompt log는 LLM에 전달한 prompt 본문 또는 redact 안내를 시간순으로 dump한다.
         const promptLog = Array.isArray(run.promptLog) ? run.promptLog : [];
         if (promptLog.length) {
             const totalBytes = promptLog.reduce((s, e) => s + (typeof e.prompt === 'string' ? e.prompt.length : 0), 0);

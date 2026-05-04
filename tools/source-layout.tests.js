@@ -274,6 +274,20 @@ function readAllChatSourceChunks() {
     .join("\n");
 }
 
+function readSectionSourcesInRange(startSection, endSection) {
+  return readManifestFiles()
+    .filter((file) => {
+      const match = file.match(/^sections\/(\d+)(?:-|\/)/);
+      if (!match) return false;
+      const section = Number(match[1]);
+      return section >= startSection && section <= endSection;
+    })
+    .map((file) => ({
+      file,
+      source: fs.readFileSync(path.join(repoRoot, "src", "cat-tool-chat", file), "utf8"),
+    }));
+}
+
 function lineNumberAt(source, index) {
   return source.slice(0, index).split(/\r?\n/).length;
 }
@@ -397,7 +411,7 @@ function readHotkeysSource() {
 function extractOnRunBatchPhase(source) {
   const start = source.indexOf("    async function onRunBatchPhase(phaseTag) {");
   assert.notEqual(start, -1, "onRunBatchPhase should exist");
-  const end = source.indexOf("    // v0.7.34 (#D8-P1-6): refetch", start);
+  const end = source.indexOf("    async function onBatchRefetchResult()", start);
   assert.notEqual(end, -1, "onRunBatchPhase should end before refetch section");
   return source.slice(start, end);
 }
@@ -411,9 +425,11 @@ function extractAttachHandlers(source) {
 function extractSettingsShellSetup(source) {
   const start = source.indexOf("    function showSettingsPanel() {");
   assert.notEqual(start, -1, "showSettingsPanel should exist");
-  const end = source.indexOf("        // v0.7.38", start);
-  assert.notEqual(end, -1, "settings shell setup should end before category guideline section");
-  return source.slice(start, end);
+  const tabHandlerStart = source.indexOf("        attachSettingsTabHandlers(overlay, {", start);
+  assert.notEqual(tabHandlerStart, -1, "settings shell setup should delegate tab handlers");
+  const end = source.indexOf("        });", tabHandlerStart);
+  assert.notEqual(end, -1, "settings shell setup should close delegated tab handler block");
+  return source.slice(start, end + "        });".length);
 }
 
 test("large userscript sections are split into focused source folders", () => {
@@ -513,7 +529,7 @@ test("comment rationale map is documented and linked", () => {
     assert.ok(map.includes(snippet), `comment rationale map should include ${snippet}`);
   });
 
-  for (let section = 1; section <= 15; section += 1) {
+  for (let section = 1; section <= 21; section += 1) {
     assert.ok(map.includes(`§${section}`), `comment rationale map should cover §${section}`);
   }
 });
@@ -539,6 +555,9 @@ test("userscript comments avoid known Korean typo regressions", () => {
     "괄아서",
     "워래된",
     "추소의",
+    "옥은",
+    "이되어",
+    "끌새",
   ].forEach((badPhrase) => {
     assert.ok(!haystack.includes(badPhrase), `unexpected Korean typo remains: ${badPhrase}`);
   });
@@ -591,6 +610,20 @@ test("prompt and batch source comments keep wave-2 version history in docs", () 
       offenders,
       [],
       `${path.relative(repoRoot, file)} should not keep old patch-version inline comments`,
+    );
+  }
+});
+
+test("ui and handler source comments keep wave-3 version history in docs", () => {
+  const wave3Sources = readSectionSourcesInRange(16, 21);
+  assert.ok(wave3Sources.length > 0, "wave-3 section sources should be discovered from manifest");
+
+  for (const { file, source } of wave3Sources) {
+    const offenders = Array.from(source.matchAll(/v0\.\d+\.\d+/g), (match) => match[0]);
+    assert.deepEqual(
+      offenders,
+      [],
+      `${file} should not keep old patch-version inline comments`,
     );
   }
 });

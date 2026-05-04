@@ -87,7 +87,7 @@
     }
 
     function moveReviewRowFocus(table, row, direction) {
-        // v0.7.7 (#6): 청크 렌더 중이면 동기 flush로 인덱스 일관성 확보
+        // 청크 렌더 중이면 동기 flush로 현재 DOM 행과 인덱스 일관성을 맞춘다.
         try { renderReviewTable._pendingFlush && renderReviewTable._pendingFlush(); } catch {}
         const rows = $$('.tw-review-row[data-row-id]', table);
         const idx = rows.indexOf(row);
@@ -103,9 +103,8 @@
     }
 
     async function onReviewTableClick(e) {
-        // v0.7.0 B4 재설계: warn chip 클릭 → 위반 상세를 toast로 표시
-        // (chip의 title 속성에 이미 상세 메시지가 들어있음. v0.6.10의 자기 행 flash는
-        //  이미 보이는 행이라 정보적 가치가 낮아 상세 안내로 교체)
+        // warn chip 클릭 시 title에 담긴 위반 상세를 toast로 표시한다.
+        // 이미 보이는 행을 다시 flash하기보다 상세 안내를 직접 보여준다.
         const warnChip = e.target.closest('.tw-review-warn-chip');
         if (warnChip) {
             const kind = warnChip.classList.contains('tw-review-warn-tb') ? 'TB 용어'

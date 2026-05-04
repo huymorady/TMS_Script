@@ -123,7 +123,7 @@
 }
 .tw-msg-action:hover { background: #2a2a2a; color: #e0e0e0; border-color: #4ade80; }
 .tw-msg-action-apply:hover { color: #4ade80; }
-/* v0.7.8 (#3): chat seed 메시지의 (run xxx) 클릭 가능 태그 */
+/* chat seed 메시지의 (run xxx) 클릭 가능 태그 */
 .tw-chat-runid-tag {
     display: inline-block;
     margin: 0 4px;
@@ -239,7 +239,7 @@
     flex: 1; overflow: auto; padding: 14px; background: #181818;
     font-size: 12px; line-height: 1.6;
 }
-/* .tw-batch-segments는 v0.6.9 hotfix2부터 overlay-body 안에서만 사용됨 */
+/* .tw-batch-segments는 overlay-body 안에서만 사용됨 */
 /* 활성 run 헤더 카드 — 좁은 사이드바에서도 정보 묶음이 섞이지 않게 정리 */
 .tw-batch-run-header {
     display: flex; flex-direction: column; gap: 8px;
@@ -267,17 +267,17 @@
 .tw-batch-run-header .tw-run-categories-badge {
     background:#2a3a4a; color:#9ec1e6; padding:2px 6px; border-radius:3px; font-size:11px;
 }
-/* v0.7.16 (#4): run.page와 현재 URL의 page가 다를 때 경고 배지 */
+/* run.page와 현재 URL의 page가 다를 때 표시하는 경고 배지 */
 .tw-batch-run-header .tw-run-page-mismatch {
     background: rgba(250,204,21,0.18); color: #facc15; border: 1px solid rgba(250,204,21,0.4);
     padding: 1px 6px; border-radius: 4px; font-size: 10px; white-space: nowrap; cursor: help;
 }
-/* v0.7.18 (#2): IDB 백업에서 복원된 run 배지 — Phase 재실행 불가 안내 */
+/* IDB 백업에서 복원된 run 배지 — Phase 재실행 불가 안내 */
 .tw-batch-run-header .tw-run-restored-badge {
     background: rgba(96,165,250,0.18); color: #60a5fa; border: 1px solid rgba(96,165,250,0.4);
     padding: 1px 6px; border-radius: 4px; font-size: 10px; white-space: nowrap; cursor: help;
 }
-/* v0.7.24 (#C3-P0-4): currentStringId ≠ run.storageStringId 일 때 쓰기 대상 배지 */
+/* currentStringId와 run.storageStringId가 다를 때 표시하는 쓰기 대상 배지 */
 .tw-batch-run-header .tw-run-storage-mismatch {
     background: rgba(244,114,182,0.18); color: #f472b6; border: 1px solid rgba(244,114,182,0.4);
     padding: 1px 6px; border-radius: 4px; font-size: 10px; white-space: nowrap; cursor: help;
@@ -316,10 +316,10 @@
 .tw-batch-step.tw-step-fail .tw-batch-step-name { color: var(--tw-danger); }
 .tw-batch-step.tw-step-busy { background: rgba(52, 152, 219, 0.10); border-color: rgba(52, 152, 219, 0.4); }
 .tw-batch-step.tw-step-busy .tw-batch-step-name { color: var(--tw-info); }
-/* v0.7.1: 실행 중 phase의 아이콘을 회전시켜 작업 중임을 시각적으로 표시 */
+/* 실행 중 phase의 아이콘을 회전시켜 작업 중임을 시각적으로 표시 */
 @keyframes tw-batch-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 .tw-batch-step-icon-spin { display: inline-block; animation: tw-batch-spin 1.2s linear infinite; transform-origin: center; }
-/* v0.7.0 G1-b 보강: fail/warn step은 클릭 가능 (로그 탭으로 점프) */
+/* fail/warn step은 클릭 가능하며 로그 탭으로 점프한다 */
 .tw-batch-step.tw-step-actionable { cursor: pointer; transition: filter 0.12s ease; }
 .tw-batch-step.tw-step-actionable:hover { filter: brightness(1.25); }
 /* 수집/검증 결과 카드 그리드 — 290px 사이드바에서 2열 정도 들어가게 */
@@ -344,7 +344,7 @@
 .tw-summary-card.tw-summary-fail .tw-summary-value { color: var(--tw-danger); }
 .tw-summary-card.tw-summary-info .tw-summary-value { color: var(--tw-info); }
 .tw-review-summary { flex-shrink: 0; }
-/* v0.7.3: 결과 검토 요약을 칩으로 시각화 */
+/* 결과 검토 요약을 칩으로 시각화 */
 .tw-review-summary.tw-review-summary-chips {
     display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
     padding: 4px 0; font-size: 12px;
@@ -521,7 +521,7 @@
 .tw-compare-status-same { background: #1f2a1f; color: #86efac; border: 1px solid #2f4a32; }
 .tw-compare-status-changed { background: var(--tw-edit-soft); color: var(--tw-edit); border: 1px solid rgba(251, 191, 36, 0.4); }
 .tw-compare-status-only { background: rgba(52, 152, 219, 0.18); color: #93c5fd; border: 1px solid rgba(52, 152, 219, 0.4); }
-/* v0.7.0 G1-c: history 패널 — 같은 file의 과거 run 목록 (v0.7.2: 라벨 수정 + 비교 액션) */
+/* history 패널 — 같은 file의 과거 run 목록, 라벨, 비교 액션 */
 .tw-review-history-panel {
     margin: 6px 0; padding: 6px;
     border: 1px solid var(--tw-border); border-radius: 6px;
@@ -546,7 +546,7 @@
 .tw-history-actions { display: flex; gap: 4px; flex-wrap: nowrap; justify-content: flex-end; }
 .tw-history-actions .tw-btn { padding: 2px 7px; font-size: 11px; white-space: nowrap; }
 .tw-history-empty { padding: 12px; text-align: center; color: var(--tw-muted, #888); font-size: 12px; }
-/* v0.7.4: history 패널 헤더 (데이터/override 운용 그룹 이주) */
+/* history 패널 헤더 (데이터/override 운용 그룹) */
 .tw-history-panel-header {
     display: flex; align-items: center; justify-content: space-between;
     gap: 8px; flex-wrap: wrap; padding: 4px 6px 8px;
@@ -559,7 +559,7 @@
     display: inline-block; width: 1px; height: 14px; background: var(--tw-border); margin: 0 3px;
 }
 .tw-history-list { display: block; }
-/* v0.7.4: 비교 모드 banner (toolbar 외 상단에 고정 표시) */
+/* 비교 모드 banner (toolbar 외 상단에 고정 표시) */
 .tw-compare-banner-bar {
     display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
     margin: 4px 0 6px; padding: 6px 10px; border-radius: 6px;
@@ -569,7 +569,7 @@
 .tw-compare-banner-bar .tw-compare-banner-text { color: var(--tw-accent); font-weight: 600; }
 .tw-compare-banner-bar .tw-review-filter-label { margin-left: auto; color: var(--tw-fg); }
 .tw-compare-banner-bar .tw-btn { padding: 3px 10px; font-size: 12px; }
-/* v0.7.4: toolbar 그룹화 (입력 / 보기 / 운용) */
+/* toolbar 그룹화 (입력 / 보기 / 운용) */
 .tw-review-toolbar-group {
     display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap;
 }
@@ -681,7 +681,7 @@
 .tw-btn-danger { background: #dc2626; color: #fff; }
 .tw-btn-danger:hover:not(:disabled) { background: #b91c1c; }
 
-/* v0.7.5: 자체 confirm 모달 */
+/* 자체 confirm 모달 */
 .tw-confirm-overlay {
     position: fixed; inset: 0; z-index: 2147483647;
     background: rgba(0,0,0,0.55);
@@ -711,7 +711,7 @@
 }
 .tw-confirm-buttons .tw-btn { min-width: 72px; }
 
-/* v0.7.5: 검토 표 행 키보드 포커스 */
+/* 검토 표 행 키보드 포커스 */
 .tw-review-row[tabindex="0"] { outline: none; }
 .tw-review-row[tabindex="0"]:focus,
 .tw-review-row.tw-review-row-focused {
@@ -748,7 +748,7 @@
     color: #e0e0e0; font-size: 12px;
 }
 
-/* v0.7.9: 워크스페이스 관리 (run/override/IDB slot 표) */
+/* 워크스페이스 관리 (run/override/IDB slot 표) */
 .tw-ws-section-head {
     display: flex; justify-content: space-between; align-items: center;
     margin-bottom: 10px;
@@ -780,7 +780,7 @@
     padding: 2px 6px; font-size: 11px; min-width: 0;
     white-space: nowrap; flex: 0 0 auto;
 }
-/* v0.7.11 (#1): action 컬럼 정렬 — 활성/세션 버튼은 고정폭으로 자리 유지 */
+/* action 컬럼 정렬 — 활성/세션 버튼은 고정폭으로 자리 유지 */
 .tw-ws-table .tw-btn-ws-run-activate { min-width: 56px; text-align: center; }
 .tw-ws-table .tw-btn-ws-run-sessions { min-width: 44px; text-align: center; }
 .tw-ws-table .tw-btn-ws-run-export,
@@ -792,7 +792,7 @@
 .tw-ws-table .tw-btn-ws-run-sessions[disabled] {
     opacity: 0.35; cursor: default;
 }
-/* v0.7.10: export 체크박스 매트릭스 + import diff */
+/* export 체크박스 매트릭스 + import diff */
 .tw-ws-export-matrix {
     display: flex; flex-wrap: wrap; gap: 10px 14px; padding: 8px 10px;
     background: #1a1a1a; border: 1px solid #333; border-radius: 6px; margin-bottom: 8px;
@@ -830,7 +830,7 @@
     height: 100%; background: linear-gradient(90deg, #4ade80, #facc15 70%, #ef4444);
     transition: width 0.3s;
 }
-/* v0.7.11: Activity ring + Danger Zone */
+/* Activity ring + Danger Zone */
 .tw-ws-activity-section {
     border-left: 3px solid #60a5fa; padding-left: 10px;
     background: rgba(96,165,250,0.04);
@@ -886,7 +886,7 @@
     background: rgba(239,68,68,0.10); color: #fca5a5; border: 1px solid rgba(239,68,68,0.5);
 }
 .tw-btn-danger-zone:hover { background: rgba(239,68,68,0.20); color: #fee2e2; }
-/* v0.7.11: run 행 → 세션 역방향 점프 버튼 */
+/* run 행에서 세션으로 역방향 점프하는 버튼 */
 .tw-ws-run-sessions-popover {
     position: absolute; z-index: 99999; max-width: 420px; min-width: 280px;
     background: #1a1a1a; border: 1px solid #444; border-radius: 6px;
@@ -910,7 +910,7 @@
     color: #aaa; font-size: 11px; margin-top: 2px;
 }
 
-/* v0.7.6 (#4): 컴팩트 모드 — Phase stepper와 수집/검증 카드 접기 */
+/* 컴팩트 모드 — Phase stepper와 수집/검증 카드 접기 */
 .tw-batch-header-right {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
 }
@@ -930,7 +930,7 @@
     display: none !important;
 }
 
-/* v0.7.6 (#7): 좁은 모달 폭(<900px) 대응 — toolbar 압축 */
+/* 좁은 모달 폭(<900px) 대응 — toolbar 압축 */
 #tms-workflow-modal.tw-narrow .tw-review-toolbar { gap: 4px; row-gap: 4px; }
 #tms-workflow-modal.tw-narrow .tw-review-toolbar .tw-btn { padding: 4px 7px; font-size: 11px; }
 #tms-workflow-modal.tw-narrow .tw-review-toolbar-divider { display: none; }
@@ -940,7 +940,7 @@
 #tms-workflow-modal.tw-narrow .tw-review-sort { font-size: 11px; padding: 2px 4px; }
 #tms-workflow-modal.tw-narrow .tw-review-toolbar-group { gap: 4px; }
 
-/* v0.7.6 (#5): 최종 후보 편집 모달 */
+/* 최종 후보 편집 모달 */
 .tw-final-edit-overlay {
     position: fixed; inset: 0; z-index: 2147483646;
     background: rgba(0,0,0,0.55);
@@ -999,8 +999,8 @@
     .tw-final-edit-body { grid-template-columns: 1fr; }
 }
 
-/* v0.7.39: 카테고리 가이드라인 탭 — 최종 후보 편집 모달과 동일한 카드 스타일 */
-/* v0.7.47: 카드 그리드 + 인라인 확장 패널 구조로 전환 (4열 반응형). */
+/* 카테고리 가이드라인 탭 — 최종 후보 편집 모달과 동일한 카드 스타일 */
+/* 카드 그리드 + 인라인 확장 패널 구조 (4열 반응형). */
 .tw-category-list {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1010,7 +1010,7 @@
 @media (max-width: 1280px) { .tw-category-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 920px)  { .tw-category-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px)  { .tw-category-list { grid-template-columns: 1fr; } }
-/* v0.7.43: Phase 프롬프트 섹션 */
+/* Phase 프롬프트 섹션 */
 .tw-phase-prompts-section { display: flex; flex-direction: column; gap: 6px; }
 .tw-phase-prompts-list { display: flex; flex-direction: column; gap: 10px; }
 .tw-phase-prompt-item {
@@ -1033,7 +1033,7 @@
 }
 .tw-phase-prompt-content:focus { outline: 2px solid #4ade80; outline-offset: -2px; }
 .tw-phase-prompt-actions { display: flex; gap: 6px; justify-content: flex-end; }
-/* v0.7.45: Phase 프롬프트 미리보기 영역 (Frame + 슬롯 본문 조합 결과). 기본 숨김. */
+/* Phase 프롬프트 미리보기 영역 (Frame + 슬롯 본문 조합 결과). 기본 숨김. */
 .tw-phase-prompt-preview {
     display: none; margin-top: 4px;
     background: #141414; color: #cfcfcf; border: 1px solid #2a2a2a;
@@ -1045,7 +1045,7 @@
 .tw-phase-prompt-preview.is-open { display: block; }
 .tw-phase-prompt-preview-meta { color: #888; font-size: 11px; margin-bottom: 6px; }
 .tw-phase-prompts-divider { height: 1px; background: #333; margin: 8px 0; }
-/* v0.7.47: 카테고리 카드 (read-only 상태 표시 + 클릭으로 편집 패널 확장) */
+/* 카테고리 카드 (read-only 상태 표시 + 클릭으로 편집 패널 확장) */
 .tw-category-card {
     appearance: none;
     background: #252525; color: #ddd;
@@ -1095,7 +1095,7 @@
 .tw-category-card.is-active .tw-card-status {
     background: #4ade80; color: #052e16;
 }
-/* v0.7.47: 인라인 확장 편집 패널 (한 번에 하나만 열림, 카드 행 아래 풀폭으로 삽입) */
+/* 인라인 확장 편집 패널 (한 번에 하나만 열림, 카드 행 아래 풀폭으로 삽입) */
 .tw-category-expand {
     grid-column: 1 / -1;
     background: #1a1a1a; border: 1px solid #4ade80; border-radius: 6px;
@@ -1124,7 +1124,7 @@
 .tw-category-content::placeholder { color: #555; font-style: italic; }
 .tw-category-content:focus { outline: 2px solid #4ade80; outline-offset: -2px; }
 
-/* v0.7.40: 카테고리 가이드라인 탭 toolbar + summary 보강 */
+/* 카테고리 가이드라인 탭 toolbar + summary */
 .tw-category-toolbar {
     display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
     background: #1f1f1f; border: 1px solid #333; border-radius: 6px;
@@ -1141,7 +1141,7 @@
 .tw-settings-tab-categories.is-disabled .tw-category-list { opacity: 0.55; }
 .tw-category-stats { display: inline-flex; gap: 6px; align-items: center; }
 .tw-category-actions { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; flex-wrap: wrap; }
-/* v0.7.47: 카테고리 검색 박스 (이름 필터) */
+/* 카테고리 검색 박스 (이름 필터) */
 .tw-category-search {
     appearance: none;
     background: #1a1a1a; color: #e0e0e0; border: 1px solid #3a3a3a;
@@ -1156,7 +1156,7 @@
     color: #f3a3a3 !important;
 }
 .tw-category-disabled-banner b { color: #fca5a5; }
-/* v0.7.47: Phase별 토큰/글자수 라이브 미터 */
+/* Phase별 토큰/글자수 라이브 미터 */
 .tw-category-token-meter {
     display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
     background: #1a1a1a; border: 1px solid #2a2a2a; border-radius: 4px;

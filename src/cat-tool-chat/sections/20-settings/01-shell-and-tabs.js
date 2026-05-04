@@ -53,7 +53,7 @@
         </div>
     </div>
     <div class="tw-settings-content tw-settings-tab-categories" style="display:none; flex-direction:column; gap:10px; overflow-y:auto; min-height:0; padding-right:6px;">
-        <!-- v0.7.43: Phase 프롬프트 슬롯 (3개). 비어 있으면 기존 chat 프롬프트로 폴백. -->
+        <!-- Phase 프롬프트 슬롯 (3개). 비어 있으면 기존 chat 프롬프트로 폴백. -->
         <div class="tw-phase-prompts-section">
             <div class="tw-stat-title">📝 Phase 프롬프트 (3 슬롯)</div>
             <div class="tw-stat-hint" style="margin-bottom:6px;">
@@ -77,7 +77,7 @@
                 <input type="search" class="tw-category-search" placeholder="🔍 카테고리 이름 검색…" />
             </div>
         </div>
-        <!-- v0.7.47: Phase별 토큰/글자수 라이브 미터 (현재 활성 카테고리 + 슬롯 본문 + Frame 합산 추정치) -->
+        <!-- Phase별 토큰/글자수 라이브 미터 (현재 활성 카테고리 + 슬롯 본문 + Frame 합산 추정치) -->
         <div class="tw-category-token-meter">
             <span class="tw-token-meter-label">📊 다음 호출 추정치 (자):</span>
             <span class="tw-token-meter-cell" data-phase="1+2">P1 <b class="tw-token-meter-val">–</b></span>
@@ -245,10 +245,9 @@
             },
         });
 
-        // v0.7.38 (#D12): 카테고리 가이드라인 탭 렌더 + 저장.
-        //   22개 슬롯을 collapsible <details>로 그려 페이지 길이를 통제.
-        //   textarea blur 또는 입력 디바운스 시 LS 저장. 0번은 항상 펼친 상태.
-        // v0.7.40: 상단 toolbar (전역 활성 토글 + 통계 chip + 모두 펼치기/접기 + 비어있는 슬롯 숨기기) +
-        //   슬롯 summary에 글자 수 / ⚡활성 chip / 미리보기 추가 + 활성 슬롯 좌측 보더 강조.
-        // v0.7.43: Phase 프롬프트 슬롯 (3개) 렌더 + 편집/저장/기본값 복원.
+        // 카테고리 가이드라인 탭 렌더 + 저장.
+        //   22개 카드를 그리고, 확장 편집 패널은 같은 행 아래에 하나만 연다.
+        //   textarea blur 또는 입력 디바운스 시 LS 저장. 0번은 항상 활성이다.
+        // 상단 toolbar는 전역 활성 토글, 통계 chip, 검색, 토큰 미터를 묶는다.
+        // Phase 프롬프트 슬롯 3개도 같은 categoriesTab 안 상단 섹션에 배치한다.
         //   같은 categoriesTab 안 상단 섹션에 배치.

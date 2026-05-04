@@ -190,6 +190,7 @@ git log --date=short --pretty=format:"%h`t%ad`t%s" --reverse -- cat-tool-chat.us
 | `chat/docs/comment-rationale-map.md` | 이번 커밋 | 주석 정리 후 현재 판단과 근거 요약을 찾는 문서 연결 지점 |
 | `주석 분리 1차 계획` | 이번 커밋 | `§1~§8`의 오래된 버전 anchor 주석을 문서 기준으로 옮기고, 이상한 한국어 표현을 회귀 테스트로 막는 정리 흐름 |
 | `주석 분리 2차 계획` | 이번 커밋 | `§9~§15`의 prompt/batch core 버전 anchor를 문서 기준으로 옮기고, batch fail-closed와 prompt fallback rationale만 코드에 남긴 정리 흐름 |
+| `주석 분리 3차 계획` | 이번 커밋 | `§16~§21`의 UI/handler/settings/hotkey 버전 anchor를 문서 기준으로 옮기고, race/fail-closed/restore/debug rationale만 코드에 남긴 정리 흐름 |
 | `chat/docs/state-data-map.md` | `4049688` | localStorage/IndexedDB/런타임 상태 지도. 저장 키와 데이터 수명, 위험 작업의 영향 범위 확인 |
 | `chat/docs/verification-matrix.md` | `4049688` | 변경 유형별 검증 기준. 어떤 패치에서 `npm run verify`, 로컬 테스트, 수동 확인이 필요한지 분리 |
 | `chat/reference/TMS CAT 툴 API 레퍼런스` | `cd16402` ~ `6799264` | TMS API 사실 레퍼런스. 실제 endpoint, 요청/응답 필드, readback 흐름을 모으는 기준 |

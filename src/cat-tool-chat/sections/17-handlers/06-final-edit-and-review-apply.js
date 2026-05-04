@@ -12,7 +12,7 @@
         return revision && revision.t !== null ? String(revision.t || '') : String(phase3.t || '');
     }
 
-    // 최종 후보 직접 수정 — v0.7.6 (#5) 부터는 인라인 textarea 대신 모달로 전환.
+    // 최종 후보 직접 수정은 원문/검수 후보를 함께 보며 편집할 수 있게 모달에서 처리한다.
     //  - 좌측: 원문 / Phase3 / Phase4+5 (read-only)
     //  - 우측: 최종 후보 textarea (편집)
     // 단축키: Ctrl/Cmd+Enter 저장, Esc 취소

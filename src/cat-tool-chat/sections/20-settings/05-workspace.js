@@ -43,7 +43,7 @@
             `;
         }
 
-        // v0.7.9: Batch Run 표 렌더
+        // Batch Run 표 렌더
         function refreshRunsTable() {
             const body = $('.tw-ws-runs-body', overlay);
             if (!body) return;
@@ -99,7 +99,7 @@
             </table>`;
         }
 
-        // v0.7.9: Override 표 렌더 (run별)
+        // Override 표 렌더 (run별)
         function refreshOverridesTable() {
             const body = $('.tw-ws-overrides-body', overlay);
             if (!body) return;
@@ -133,7 +133,7 @@
             </table>`;
         }
 
-        // v0.7.9: IDB 자동 백업 슬롯 표 렌더
+        // IDB 자동 백업 슬롯 표 렌더
         async function refreshSlotsTable() {
             const body = $('.tw-ws-slots-body', overlay);
             if (!body) return;
@@ -185,7 +185,7 @@
             </table>`;
         }
 
-        // v0.7.9: 워크스페이스 모든 패널 일괄 갱신
+        // 워크스페이스 모든 패널 일괄 갱신
         function refreshWorkspaceUi(options = {}) {
             try { refreshSessionStats(options); } catch (e) { dwarn('stats refresh 실패', e); }
             try { refreshStorageTuningControls(); } catch (e) { dwarn('tuning refresh 실패', e); }
@@ -194,7 +194,7 @@
             refreshSlotsTable().catch(e => dwarn('slots refresh 실패', e));
         }
 
-        // v0.8.5: 워크스페이스 탭 이벤트 wiring을 named helper로 분리.
+        // 워크스페이스 탭 이벤트 wiring을 named helper로 분리.
         function attachWorkspaceHandlers() {
             attachWorkspaceRunsHandlers();
             attachWorkspaceOverridesHandlers();
@@ -267,7 +267,7 @@
             }
         }
 
-        // v0.7.9: Batch Run 섹션 이벤트 위임
+        // Batch Run 섹션 이벤트 위임
         function attachWorkspaceRunsHandlers() {
             const runsSection = $('.tw-ws-runs-section', overlay);
             if (!runsSection) return;
@@ -341,7 +341,7 @@
             }
         }
 
-        // v0.7.9: Override 섹션 이벤트 위임
+        // Override 섹션 이벤트 위임
         function attachWorkspaceOverridesHandlers() {
             const overridesSection = $('.tw-ws-overrides-section', overlay);
             if (!overridesSection) return;
@@ -393,7 +393,7 @@
             }
         }
 
-        // v0.7.9: IDB 슬롯 섹션 이벤트 위임
+        // IDB 슬롯 섹션 이벤트 위임
         function attachWorkspaceSlotsHandlers() {
             const slotsSection = $('.tw-ws-slots-section', overlay);
             if (!slotsSection) return;
@@ -432,9 +432,9 @@
                 });
                 if (!ok) return;
                 try {
-                    // v0.7.30 (#D4-P1-5): triggerBackupAsync + 200ms sleep 대신 createBackupNow await —
-                    //   실제로 모듄 backup이 끝난 뒤에만 복원을 진행해서 safety net이 실제로 동작하게 만든다.
-                    // v0.7.35 (#D9-P1-7): pre-restore backup 실패는 조용히 삼키지 않고 사용자 confirm으로 승격.
+                    // triggerBackupAsync + 200ms sleep 대신 createBackupNow await —
+                    //   실제로 모든 backup이 끝난 뒤에만 복원을 진행해서 safety net이 실제로 동작하게 만든다.
+                    // pre-restore backup 실패는 조용히 삼키지 않고 사용자 confirm으로 승격.
                     try {
                         await createBackupNow('pre-restore');
                     } catch (be) {
@@ -456,7 +456,7 @@
                 } catch (err) { toast(`복원 실패: ${err.message}`, 'error'); }
                 return;
             }
-            // v0.7.24 (#C3-P1-14): 부분 복원 — 범위 선택 다이얼로그 후 제한된 scope만 덮어씀.
+            // 부분 복원 — 범위 선택 다이얼로그 후 제한된 scope만 덮어씀.
             const rsp = e.target.closest('.tw-btn-ws-slot-restore-partial');
             if (rsp) {
                 const slot = Number(rsp.getAttribute('data-slot'));
@@ -474,8 +474,8 @@
                 const scope = await twChooseRestoreScope({ slot, counts });
                 if (!scope) return;
                 try {
-                    // v0.7.30 (#D4-P1-5): 부분 복원도 동일하게 사전 백업 await.
-                    // v0.7.35 (#D9-P1-7): 부분 복원도 pre-restore backup 실패를 사용자 confirm으로 승격.
+                    // 부분 복원도 동일하게 사전 백업 await.
+                    // 부분 복원도 pre-restore backup 실패를 사용자 confirm으로 승격.
                     try {
                         await createBackupNow('pre-restore');
                     } catch (be) {
@@ -499,7 +499,7 @@
             }
         }
 
-        // v0.7.11: Activity / 감사 로그 섹션 + 콘솔 로그 레벨 토글
+        // Activity / 감사 로그 섹션 + 콘솔 로그 레벨 토글
         const activitySection = $('.tw-ws-activity-section', overlay);
         function refreshLogLevelButtons() {
             if (!activitySection) return;
@@ -567,7 +567,7 @@
             }
         }
 
-        // v0.7.11: Run 행 → 채팅 세션 역방향 점프 popover
+        // Run 행 → 채팅 세션 역방향 점프 popover
         function closeRunSessionsPopover() {
             const ex = document.querySelector('.tw-ws-run-sessions-popover');
             if (ex) ex.remove();
@@ -601,8 +601,8 @@
                     closeRunSessionsPopover();
                     try {
                         // 모달 닫기 (워크스페이스 탭 → 채팅 패널 보이게)
-                        // v0.7.20 (#A3): selector 오류 fix — 실제 클래스는 .tw-btn-settings-close.
-                        //   v0.7.11에서 popover 점프 도입 시 typo로 모달이 안 닫혀서
+                        // selector 오류 guard — 실제 클래스는 .tw-btn-settings-close.
+                        //   popover 점프 도입 시 typo로 모달이 안 닫혀서
                         //   채팅 탭 점프가 처음부터 시각적으로 작동 안 했음.
                         const closeBtn = $('.tw-btn-settings-close', overlay);
                         if (closeBtn) closeBtn.click();
@@ -639,7 +639,7 @@
             openRunSessionsPopover(btn, rid);
         }
 
-        // v0.7.11: 위험 영역 (Factory Reset)
+        // 위험 영역 (Factory Reset)
         function attachWorkspaceDangerHandlers() {
             const dangerSection = $('.tw-ws-danger-section', overlay);
             if (!dangerSection) return;
@@ -703,5 +703,5 @@
 
         attachWorkspaceHandlers();
 
-        // v0.7.10: export 체크박스 매트릭스 + 프리셋
+        // export 체크박스 매트릭스 + 프리셋
         const exportMatrix = $('.tw-ws-export-matrix', overlay);
