@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.7.50
+// @version      0.7.51
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,7 +14,7 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.7.50)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
+    // 📑 모듈 ToC (v0.7.51)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~48
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............ ~151
@@ -48,7 +48,7 @@
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.7.50';
+    const SCRIPT_VERSION = '0.7.51';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -536,6 +536,11 @@
             dialog.append(titleEl, msgEl, btns);
             overlay.appendChild(dialog);
             document.body.appendChild(overlay);
+            const shouldLetEnterPass = (target) => {
+                const el = target?.nodeType === 1 ? target : target?.parentElement;
+                if (!el || !dialog.contains(el)) return false;
+                return !!el.closest('button, input, textarea, select, [contenteditable]');
+            };
             const cleanup = (val) => {
                 document.removeEventListener('keydown', onKey, true);
                 overlay.remove();
@@ -543,7 +548,12 @@
             };
             const onKey = (e) => {
                 if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); cleanup(false); }
-                else if (e.key === 'Enter') { e.stopPropagation(); e.preventDefault(); cleanup(true); }
+                else if (e.key === 'Enter') {
+                    if (shouldLetEnterPass(e.target)) return;
+                    e.stopPropagation();
+                    e.preventDefault();
+                    cleanup(true);
+                }
             };
             document.addEventListener('keydown', onKey, true);
             cancelBtn.addEventListener('click', () => cleanup(false));
@@ -3518,7 +3528,10 @@
         const now = new Date();
         const stamp = now.toISOString().replace(/[-:T.Z]/g, '').slice(0, 14);
         const ms = String(now.getUTCMilliseconds()).padStart(3, '0');
-        const rand = Math.random().toString(36).slice(2, 6).padEnd(4, '0');
+        const rand = Math.random().toString(36).slice(2, 6).padEnd(4, '0').slice(0, 4);
+        if (rand.length !== 4) {
+            throw new Error('makeBatchRunId random suffix must be 4 characters.');
+        }
         const pid = params.projectId || '?';
         const fid = params.fileId || '?';
         const lid = params.languageId || '?';

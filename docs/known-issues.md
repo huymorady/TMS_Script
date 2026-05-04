@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.7.50 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.7.51 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -43,7 +43,6 @@
 | 라인 | 분류 | 내용 | 권장 |
 |---|---|---|---|
 | §1 L104 | 매직 넘버 | `SESSION_BACKUP_THRESHOLD=30` 근거 미문서화 | 문서화 또는 settings 노출 |
-| §2 L299–339 | 디자인 | `twConfirm`이 child input의 Enter도 닫음 | 가드 추가 또는 문서화 |
 | §3 L401 | 성능 | `JSON.parse(JSON.stringify(meta))` 매번 호출 | type 분기 후 selective copy |
 | §3 L430 | 게이트 | `debugSurface === 'on'` 정확 일치 — 오타 무음 비활성 | 값 오타 시 toast 경고 |
 
@@ -97,7 +96,6 @@
 | §14b L3377–3384 | 감지 | workflow 모드 substring 검색 — fragile | explicit `{isWorkflowMode}` 플래그 |
 | §15 L3503–3525 | GC | `BATCH_RUNS_LIMIT=10` 매직 넘버 | settings 노출 + GC trigger 토스트 |
 | §15 L3503 | GC | `skipGc`가 restore/import 한정 — 직접 save에서 일관성 부족 | 계약 문서화 + assert |
-| §15 L3535 | 랜덤 | `makeBatchRunId` rand4가 random<0.001 시 4자 미만 (padEnd 보정) — off-by-one 위험 | post-slice length assert |
 | §15 L3628 | 검증 | Phase 1+2 추출 `activeCategoryIds`가 `CATEGORY_ID_SET` 미검증 | filter로 검증 |
 
 ### §16 / §17 (UI · 핸들러)
@@ -146,6 +144,8 @@
 | §7 L1521–1540 | edge | 세션 TTL/통계 계산에서 시스템 시계 역행으로 생기는 음수 age를 무시 |
 | §20 L8900–8950 | 동기화 | 카테고리 enable 토글 저장 직후 LS 값을 다시 읽어 checkbox를 재동기화 |
 | §Repo 기반 | 유지보수 | `src/cat-tool-chat.user.js` 원본, `tools/build-userscript.js`, `npm run build/watch/build:check`로 배포 파일 최신성 검사 기반 추가 |
+| §2 L299–339 | UX | `twConfirm` Enter 단축키가 input/textarea/select/button/contenteditable 안에서는 네이티브 동작을 존중하도록 가드 |
+| §15 L3535 | 안정성 | `makeBatchRunId` 난수 suffix를 4자로 강제하고 길이 assert를 추가 |
 
 ---
 
