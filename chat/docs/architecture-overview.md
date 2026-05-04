@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.15 기준)
+# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.16 기준)
 
 대상 파일: `cat-tool-chat.user.js` (배포용 단일 IIFE), `src/cat-tool-chat/` (manifest 기반 원본).
 관련 문서:
@@ -30,7 +30,7 @@
 | §2 | 유틸리티 | L198 | DOM 헬퍼, `lsGet/Set` (손상 시 격리/정리), 로깅, URL params, `twConfirm`, debug surface setting helper |
 | §3 | Activity ring | L361 | 200건 ring buffer 감사 로그 + LS 동기화 + meta copy + 디버그 surface 게이트 |
 | §4 | API 래퍼 | L567 | `apiJson`, `callPrefixPromptTran`, `pollTask`, stale 응답 가드 |
-| §5 | Batch helpers | L736 | 응답 정규화, ID coverage, `TOKEN_PATTERN`, placeholder/한자 검증 |
+| §5 | Batch helpers | L736 | 응답 정규화, ID coverage, token pattern builder, placeholder/한자 검증 |
 | §6 | textarea 탐색·주입 | L1406 | `findTranslationTextarea(Strict)`, native setter + Vue 이벤트 |
 | §7 | 세션 관리 | L1496 | 세션 CRUD, 30일 TTL 자동 정리 |
 | §8 | IndexedDB ring 백업 | L2098 | 5-슬롯 round-robin, threshold/phase45 trigger, 복원 |

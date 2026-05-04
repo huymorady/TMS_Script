@@ -794,3 +794,26 @@ test("batch API retry contracts are explicit", () => {
     "phase execution should use the stale confirmation helper",
   );
 });
+
+test("token language and final candidate helpers are explicit", () => {
+  const compact = readCompactHelpersSource();
+  const activeSegment = readActiveSegmentSource();
+
+  [
+    "const TOKEN_PATTERN_PARTS = Object.freeze",
+    "function buildTokenPattern(",
+    "const TOKEN_PATTERN = buildTokenPattern()",
+    "function containsCjkIdeograph(",
+    "containsCjkIdeograph(stripProtectedTokens",
+  ].forEach((snippet) => {
+    assert.ok(compact.includes(snippet), `compact helpers should include ${snippet}`);
+  });
+
+  [
+    "function resolveFinalCandidate(",
+    "finalCandidateStatus",
+    "finalCandidateSource",
+  ].forEach((snippet) => {
+    assert.ok(activeSegment.includes(snippet), `active segment should include ${snippet}`);
+  });
+});

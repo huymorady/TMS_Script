@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.15)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.16)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -130,10 +130,11 @@
 - `normalizeSegmentListResponse(listData)` → `{segments, meta}` (data.items[] / data.results[] / data[] 자동 감지)
 - `normalizeId(id)` — 숫자는 number, 그 외 값은 trimmed string. nullish/object가 비교 키에 그대로 새지 않게 primitive-only 보장
 - `analyzeIdCoverage(expectedIds, actualIds)` → `{ok, missing, extra, duplicates}`
-- `TOKEN_PATTERN` (RegExp 단일)
+- `TOKEN_PATTERN_PARTS`, `buildTokenPattern()`, `TOKEN_PATTERN`
 - `extractAllPlaceholders(text)` → Set
 - `extractOrderedPlaceholders(text)` → Array (순서·중복 보존)
 - `findUnmatchedPlaceholders(src, dst)`
+- `containsCjkIdeograph(text)` — 보호 토큰 제거 후 Han ideograph 존재 여부 판정
 - 검증: `checkPlaceholderOrder`, `checkHanjaCount`, `checkTbMatch`(caseSensitive/minLen)
 
 **주의사항.**
@@ -143,6 +144,7 @@
 - v0.7.31 #D5-P1-16: 보호 토큰(BBCode 속성, HTML href) 제거 후 hanja 검사 → false positive 차단
 - v0.7.25 #C4-P2-24: `\p{Script=Han}/u`로 CJK Extensions A-G 커버
 - v0.8.12: duplicate placeholder order는 `listPlaceholders` 기반 회귀 테스트로 고정
+- v0.8.16: 보호 토큰 패턴은 `TOKEN_PATTERN_PARTS` 조각과 `buildTokenPattern`으로 구성한다. `containsCjkIdeograph`는 Hangul/Hiragana/Katakana false positive를 테스트로 막는다
 
 ---
 
@@ -253,11 +255,13 @@
   ```
   {id, chat: {hasSession, messageCount, lastTranslation, updatedAt},
        batch: {runId, hasPhase3, phase3Text, groupId, hasRevision, revisionText, changed, reasons},
-       finalCandidate, status: 'fresh'|'chat_only'|'batch_only'|'both'}
+       finalCandidate, finalCandidateStatus, finalCandidateSource,
+       status: 'fresh'|'chat_only'|'batch_only'|'both'}
   ```
 
 **주의사항.**
-- finalCandidate 우선순위: phase45 revision (t≠null) → phase3 → chat AI message
+- finalCandidate 우선순위: phase45 revision (t≠null) → phase45 keep(phase3 유지) → phase3 → chat AI message
+- v0.8.16: `resolveFinalCandidate`가 `phase45_revision|phase45_keep|phase3|chat|none` 상태와 source를 함께 반환한다. 기존 `status`는 채팅/배치 존재 여부 의미로 유지
 - 스크롤 fallback (`rect.top < window.innerHeight/2`) 가정 깨지면 fragile
 - v0.8.12: 임의 tail number fallback 제거. `data-key`에 `stringItemNNN`이 없으면 ID를 알 수 없는 것으로 처리
 

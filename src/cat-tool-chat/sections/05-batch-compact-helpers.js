@@ -84,15 +84,22 @@
     //   - \n, \r, \t 이스케이프 시퀀스
     //   - <br>, <color=...>, <b>, <size=N>, <sprite=N> 등 임의 HTML/Unity rich text 태그
     //   - [color=#...], [b], [url=...], [sprite] 등 임의 BBCode 태그
-    const TOKEN_PATTERN = new RegExp(
-        '\\{[^{}]+\\}'                  // 중괄호 플레이스홀더
-        + '|%\\d+\\$[sdifuxXocpge@]'           // 위치적 printf (v0.7.31 #D5-P1-12: u/x/X/o/c/p/g/e 추가)
-        + '|%[0-9]*(?:\\.[0-9]+)?l{1,2}[diouxX]' // %ld %lld %lu %llu (v0.7.31 #D5-P1-12)
-        + '|%[0-9]*(?:\\.[0-9]+)?[sdifuxXocpge@]' // 단순 printf + width/precision (v0.7.31 #D5-P1-12: u/x/X/o/c/p/g/e 추가)
-        + '|\\\\[nrt]'                  // \n \r \t 리터럴
-        + '|</?[a-zA-Z][^>]*>'            // 임의 HTML/Unity rich text
-        + '|\\[/?[a-zA-Z][^\\]]*\\]'  // 임의 BBCode
-    , 'g');
+    const TOKEN_PATTERN_PARTS = Object.freeze({
+        bracePlaceholder: '\\{[^{}]+\\}',                 // 중괄호 플레이스홀더
+        positionalPrintf: '%\\d+\\$[sdifuxXocpge@]',       // 위치적 printf
+        longPrintf: '%[0-9]*(?:\\.[0-9]+)?l{1,2}[diouxX]', // %ld %lld %lu %llu
+        simplePrintf: '%[0-9]*(?:\\.[0-9]+)?[sdifuxXocpge@]', // 단순 printf + width/precision
+        escapedControl: '\\\\[nrt]',                       // \n \r \t 리터럴
+        richTextTag: '</?[a-zA-Z][^>]*>',                   // 임의 HTML/Unity rich text
+        bbcodeTag: '\\[/?[a-zA-Z][^\\]]*\\]',              // 임의 BBCode
+    });
+
+    function buildTokenPattern(parts = TOKEN_PATTERN_PARTS) {
+        const source = Array.isArray(parts) ? parts.join('|') : Object.values(parts).join('|');
+        return new RegExp(source, 'g');
+    }
+
+    const TOKEN_PATTERN = buildTokenPattern();
 
     // v0.7.31 (#D5-P1-13): 순서 있는 플레이스홀더 리스트 (중복 보존).
     //   extractPlaceholders는 Set 으로 중복을 떨구어 `%s %s` 순서 검사에는 쓰면 안 된다.
@@ -105,6 +112,10 @@
     //   한자로 오인되는 경우가 있어 false positive가 발생했다.
     function stripProtectedTokens(text) {
         return String(text || '').replace(TOKEN_PATTERN, '');
+    }
+
+    function containsCjkIdeograph(text) {
+        return /\p{Script=Han}/u.test(stripProtectedTokens(text));
     }
 
     function extractPlaceholders(text) {
@@ -473,7 +484,7 @@
         //   기존 [\u4e00-\u9fff]는 BMP CJK 일부(Basic)만 감지 가능했다.
         // v0.7.31 (#D5-P1-16): protected token (BBCode/HTML 태그 속성명)을 제거한 뒤 검사.
         const hanjaLike = translations
-            .filter(item => typeof item.t === 'string' && /\p{Script=Han}/u.test(stripProtectedTokens(item.t)))
+            .filter(item => typeof item.t === 'string' && containsCjkIdeograph(stripProtectedTokens(item.t)))
             .map(item => normalizeId(item.id));
 
         // warn-only 추가 검증 (ok에 영향 없음)
@@ -578,7 +589,7 @@
         // v0.7.25 (#C4-P2-24): \p{Script=Han}/u로 교체 (Phase 4+5).
         // v0.7.31 (#D5-P1-16): protected token 제거 후 검사.
         const hanjaLike = revisions
-            .filter(item => /\p{Script=Han}/u.test(stripProtectedTokens(finalTextById.get(normalizeId(item.id)) || '')))
+            .filter(item => containsCjkIdeograph(stripProtectedTokens(finalTextById.get(normalizeId(item.id)) || '')))
             .map(item => normalizeId(item.id));
 
         // \uc0ac\uc2e4\uc0c1 no-op\uc744 \uc81c\uc678\ud55c \uc2e4\uc81c \ubcc0\uacbd \uac74\uc218

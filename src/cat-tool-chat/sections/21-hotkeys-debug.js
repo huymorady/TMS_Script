@@ -80,6 +80,8 @@
             validatePhase3Compact, validatePhase45Compact, computeTranslationWarnings,
             extractPlaceholders, analyzeIdCoverage, normalizeId,
             extractStringIdFromItem,
+            TOKEN_PATTERN_PARTS, buildTokenPattern, containsCjkIdeograph,
+            resolveFinalCandidate,
             // diff
             diffWords, tokenizeForDiff, renderDiffHtml,
             // override LS

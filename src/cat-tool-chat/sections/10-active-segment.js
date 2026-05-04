@@ -89,9 +89,27 @@
      *     reasons: string[]
      *   },
      *   finalCandidate: string|null,
+     *   finalCandidateStatus: 'phase45_revision'|'phase45_keep'|'phase3'|'chat'|'none',
+     *   finalCandidateSource: 'phase45'|'phase3'|'chat'|'none',
      *   status: 'fresh'|'chat_only'|'batch_only'|'both'
      * }}
      */
+    function resolveFinalCandidate({ chat = {}, batch = {} } = {}) {
+        if (batch.revisionText) {
+            return { text: batch.revisionText, status: 'phase45_revision', source: 'phase45' };
+        }
+        if (batch.hasRevision && batch.hasPhase3 && batch.phase3Text) {
+            return { text: batch.phase3Text, status: 'phase45_keep', source: 'phase3' };
+        }
+        if (batch.hasPhase3 && batch.phase3Text) {
+            return { text: batch.phase3Text, status: 'phase3', source: 'phase3' };
+        }
+        if (chat.lastTranslation) {
+            return { text: chat.lastTranslation, status: 'chat', source: 'chat' };
+        }
+        return { text: null, status: 'none', source: 'none' };
+    }
+
     function getSegmentWorkState(stringId) {
         const id = normalizeId(stringId);
 
@@ -128,16 +146,16 @@
             reasons: Array.isArray(revisionItem?.r) ? revisionItem.r : [],
         };
 
-        // 최종 후보: revision 수정문 → phase3 → 채팅 마지막 AI 답변 순
-        const finalCandidate = batch.revisionText
-            || batch.phase3Text
-            || chat.lastTranslation
-            || null;
+        // 최종 후보: revision 수정문 → phase45 keep(phase3 유지) → phase3 → 채팅 마지막 AI 답변 순
+        const resolvedFinal = resolveFinalCandidate({ chat, batch });
+        const finalCandidate = resolvedFinal.text;
+        const finalCandidateStatus = resolvedFinal.status;
+        const finalCandidateSource = resolvedFinal.source;
 
         let status = 'fresh';
         if (chat.hasSession && (batch.hasPhase3 || batch.hasRevision)) status = 'both';
         else if (chat.hasSession) status = 'chat_only';
         else if (batch.hasPhase3 || batch.hasRevision) status = 'batch_only';
 
-        return { id, chat, batch, finalCandidate, status };
+        return { id, chat, batch, finalCandidate, finalCandidateStatus, finalCandidateSource, status };
     }

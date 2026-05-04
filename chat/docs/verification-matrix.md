@@ -1,4 +1,4 @@
-# cat-tool-chat 검증 매트릭스 (v0.8.15)
+# cat-tool-chat 검증 매트릭스 (v0.8.16)
 
 이 문서는 패치 종류별로 어떤 검증을 실행할지 정하는 기준표다.
 
@@ -46,6 +46,7 @@ git diff --stat
 | 모달 UI/handler 수정 | `npm run build`, `npm run verify` | `npm run test:local`, 브라우저 수동 확인 | DOM selector와 이벤트 위임은 정적 테스트만으로 부족할 수 있다. |
 | 배치 phase 실행 로직 | `npm run build`, `npm run verify`, `npm run test:local` | 실제 TMS 페이지에서 1페이지 smoke test | API poll/readback과 저장 상태가 함께 움직인다. |
 | API retry/readback 계약 | `npm run build`, `npm run verify`, `npm run test:local` | 414/431/502/503/504 응답이나 느린 저장 반영을 재현할 수 있으면 수동 smoke | adaptive chunk와 stale-confirm은 실제 서버 지연에 민감하다. |
+| 토큰/언어 검증 helper | `npm run build`, `npm run verify`, `npm run test:local` | 신규 토큰 패턴은 실제 prompt/리뷰 경고 smoke | 토큰 패턴은 placeholder, printf, rich text, BBCode 회귀가 쉽다. |
 | prompt/category 로직 | `npm run build`, `npm run verify`, `npm run test:local` | prompt log ON으로 실제 prompt 확인 | 출력 품질보다 먼저 슬롯/주입/label 정합성을 확인한다. |
 | localStorage 상태 구조 | `npm run build`, `npm run verify`, `npm run test:local` | export/import, backup/restore 수동 smoke | 상태 schema 변경은 복원/정리 경로까지 영향이 간다. |
 | IndexedDB backup/restore | `npm run build`, `npm run verify`, `npm run test:local` | 수동 backup, 부분 restore, rollback 상황 확인 | 실패 시 부분 손실이 생기면 치명적이다. |
@@ -75,6 +76,7 @@ git diff --stat
 - HTML/template/selector 안정성.
 - pure helper 로직.
 - API retry helper 또는 readback fail-closed 분기.
+- token regex, CJK/Han 판정, 최종 후보 provenance helper.
 - 기존에 local test가 보호하던 동작.
 
 현재 local test 파일:

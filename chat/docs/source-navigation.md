@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.15)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.16)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -74,7 +74,7 @@
 | §2 | `sections/02-utils.js` | DOM helper, localStorage helper, 손상 LS 격리/정리, logging, masking, confirm modal |
 | §3 | `sections/03-activity.js` | activity ring, activity meta copy, debug activity surface |
 | §4 | `sections/04-api.js` | TMS API wrapper, task poll, saved result readback |
-| §5 | `sections/05-batch-compact-helpers.js` | batch JSON parsing, placeholder/TB/hanja validation |
+| §5 | `sections/05-batch-compact-helpers.js` | batch JSON parsing, placeholder/TB/hanja validation, token pattern builder |
 | §6 | `sections/06-textarea-dom.js` | TMS textarea 탐색, strict 탐색, 값 주입 |
 | §7 | `sections/07-sessions.js` | chat session CRUD, TTL prune, workspace stats |
 | §8 | `sections/08-idb-backup.js` | IndexedDB ring backup, restore, rollback |
@@ -269,6 +269,36 @@ executeBatchPhaseTask
       -> fetchSavedResultSnapshot
       -> fetchOk=false면 SNAPSHOT_FAIL
    -> STALE_RESULT만 짧은 확인 루프 재시도
+```
+
+---
+
+## v0.8.16 token/language/final candidate helper 지도
+
+위치:
+- `src/cat-tool-chat/sections/05-batch-compact-helpers.js`
+- `src/cat-tool-chat/sections/10-active-segment.js`
+
+| 함수/상수 | 현재 위치 | 역할 |
+|---|---:|---|
+| `TOKEN_PATTERN_PARTS` | `05-batch-compact-helpers.js` | placeholder/printf/escape/rich text/BBCode 토큰 패턴 조각 |
+| `buildTokenPattern` | `05-batch-compact-helpers.js` | 패턴 조각을 RegExp로 조립 |
+| `containsCjkIdeograph` | `05-batch-compact-helpers.js` | 보호 토큰 제거 후 Han ideograph 잔존 여부 검사 |
+| `resolveFinalCandidate` | `10-active-segment.js` | 최종 후보 text/status/source를 명시적으로 계산 |
+
+현재 연결:
+
+```text
+listPlaceholders / stripProtectedTokens
+-> TOKEN_PATTERN
+   -> buildTokenPattern(TOKEN_PATTERN_PARTS)
+
+validatePhase3Compact / validatePhase45Compact
+-> containsCjkIdeograph
+
+getSegmentWorkState
+-> resolveFinalCandidate
+-> finalCandidateStatus / finalCandidateSource
 ```
 
 ---
