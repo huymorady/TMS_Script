@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.17
+// @version      0.8.18
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,7 +14,7 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.17)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.18)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~48
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............ ~151
@@ -48,7 +48,7 @@
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.17';
+    const SCRIPT_VERSION = '0.8.18';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -88,10 +88,13 @@
     };
 
     // v0.7.7 (#10): 현재 스키마 버전. 신규 LS key/필드를 추가하거나 기존 구조를 변경할 때 +1.
-    // 마이그레이션 step은 SCHEMA_MIGRATIONS에 등록한다 (현재는 비어 있음 — infra만 도입).
-    const CURRENT_SCHEMA_VERSION = 1;
+    // 마이그레이션 step은 SCHEMA_MIGRATIONS에 등록한다.
+    const CURRENT_SCHEMA_VERSION = 2;
     const SCHEMA_MIGRATIONS = {
-        // 예: 2: function migrateTo2() { /* mutate LS keys */ },
+        2: function migrateTo2() {
+            migrateAppliedFromBatchStorage();
+            migrateReviewOverridesStorage();
+        },
     };
 
     // v0.7.7 (#12): IndexedDB ring 백업 설정. LS 손실(quota/수동 삭제/다른 유저스크립트 충돌) 시 복구용.
@@ -2378,7 +2381,7 @@
             //   사라진 runId를 가리키던 applied-from-batch 기록을 같이 정리.
             //   merge import는 기존 runs를 보존하므로 orphan이 생기지 않는다.
             if (!mergeBatchRuns) {
-                try { pruneAppliedFromBatchOrphans(incoming); } catch (e) { dwarn('import: applied orphan 정리 실패', e); }
+                try { pruneAppliedFromBatchOrphans(new Set(Object.keys(incoming))); } catch (e) { dwarn('import: applied orphan 정리 실패', e); }
             }
             batchRunsCount = Object.keys(data.batchRuns).length;
         }
@@ -2676,7 +2679,7 @@
                 }
                 // v0.7.37 (#D11-P3): overwrite는 기존 runs 집합을 통째로 교체하므로
                 //   사라진 runId를 가리키던 applied-from-batch 기록을 같이 정리.
-                try { pruneAppliedFromBatchOrphans(restoredRuns); } catch (e) { dwarn('IDB 복원(overwrite): applied orphan 정리 실패', e); }
+                try { pruneAppliedFromBatchOrphans(new Set(Object.keys(restoredRuns))); } catch (e) { dwarn('IDB 복원(overwrite): applied orphan 정리 실패', e); }
             }
             const sOk = sc.sessions ? saveSessions(snap.sessions || {}) : true;
             const oOk = sc.overrides ? saveReviewOverrides(snap.overrides || {}) : true;
@@ -2787,7 +2790,7 @@
                 }
                 // v0.7.37 (#D11-P3): auto-restore도 overwrite와 동일하게 orphan applied 정리.
                 //   사전 LS empty 가드는 sessions/overrides/runs만 보고 applied-from-batch는 안 본다.
-                try { pruneAppliedFromBatchOrphans(snap.runs); } catch (e) { dwarn('IDB auto-restore: applied orphan 정리 실패', e); }
+                try { pruneAppliedFromBatchOrphans(new Set(Object.keys(snap.runs))); } catch (e) { dwarn('IDB auto-restore: applied orphan 정리 실패', e); }
             }
             toast(`IDB 백업 복원: 세션 ${sCount} / override ${oCount} / run ${rCount}`, 'success');
             return true;
@@ -3317,22 +3320,133 @@
         for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
         return (h >>> 0).toString(36);
     }
+    const APPLIED_FROM_BATCH_RECORD_VERSION = 2;
+    function isPlainRecord(value) {
+        return !!(value && typeof value === 'object' && !Array.isArray(value));
+    }
+    function normalizeAppliedTextLength(value, fallbackText) {
+        const n = Number(value);
+        if (Number.isFinite(n) && n >= 0) return Math.round(n);
+        return typeof fallbackText === 'string' ? fallbackText.length : null;
+    }
+    function normalizeAppliedRunId(value) {
+        const s = String(value == null ? '' : value).trim();
+        return s ? s : null;
+    }
+    function normalizeAppliedFromBatchRecord(entry) {
+        const migratedAt = new Date().toISOString();
+        if (typeof entry === 'string') {
+            return {
+                record: {
+                    schemaVersion: APPLIED_FROM_BATCH_RECORD_VERSION,
+                    runId: null,
+                    runIdMissingReason: 'legacy_text_record',
+                    appliedAt: null,
+                    phase: 'legacy',
+                    hash: hashTextShort(entry),
+                    textLength: entry.length,
+                    migratedAt,
+                },
+                changed: true,
+            };
+        }
+        if (!isPlainRecord(entry)) return { record: null, changed: true };
+
+        const text = typeof entry.text === 'string' ? entry.text : null;
+        const hash = (typeof entry.hash === 'string' && entry.hash)
+            ? entry.hash
+            : (text !== null ? hashTextShort(text) : '');
+        const textLength = normalizeAppliedTextLength(entry.textLength, text);
+        if (!hash || textLength === null) return { record: null, changed: true };
+
+        const runId = normalizeAppliedRunId(entry.runId);
+        const record = {
+            schemaVersion: APPLIED_FROM_BATCH_RECORD_VERSION,
+            runId,
+            runIdMissingReason: runId ? null : String(entry.runIdMissingReason || 'legacy_or_missing').slice(0, 80),
+            appliedAt: typeof entry.appliedAt === 'string' ? entry.appliedAt : null,
+            phase: entry.phase ? String(entry.phase) : 'phase3',
+            hash,
+            textLength,
+        };
+        if (typeof entry.migratedAt === 'string') record.migratedAt = entry.migratedAt;
+        else if (entry.schemaVersion !== APPLIED_FROM_BATCH_RECORD_VERSION || Object.prototype.hasOwnProperty.call(entry, 'text')) record.migratedAt = migratedAt;
+
+        const changed = entry.schemaVersion !== record.schemaVersion ||
+            entry.runId !== record.runId ||
+            entry.runIdMissingReason !== record.runIdMissingReason ||
+            entry.appliedAt !== record.appliedAt ||
+            String(entry.phase || 'phase3') !== record.phase ||
+            entry.hash !== record.hash ||
+            Number(entry.textLength) !== record.textLength ||
+            Object.prototype.hasOwnProperty.call(entry, 'text');
+        return { record, changed };
+    }
+    function normalizeAppliedFromBatchMap(raw) {
+        const source = isPlainRecord(raw) ? raw : {};
+        let changed = source !== raw;
+        const map = {};
+        let migratedCount = 0;
+        let droppedCount = 0;
+        for (const [key, entry] of Object.entries(source)) {
+            const id = normalizeId(key);
+            if (!id) {
+                changed = true;
+                droppedCount++;
+                continue;
+            }
+            const normalized = normalizeAppliedFromBatchRecord(entry);
+            if (!normalized.record) {
+                changed = true;
+                droppedCount++;
+                continue;
+            }
+            map[id] = normalized.record;
+            if (String(id) !== String(key) || normalized.changed) {
+                changed = true;
+                migratedCount++;
+            }
+        }
+        return { map, changed, migratedCount, droppedCount };
+    }
+    function migrateAppliedFromBatchStorage() {
+        const raw = lsGet(LS_KEYS.APPLIED_FROM_BATCH, {});
+        const result = normalizeAppliedFromBatchMap(raw);
+        if (result.changed) {
+            lsSet(LS_KEYS.APPLIED_FROM_BATCH, result.map);
+            try {
+                logActivity('cleanup', 'applied-from-batch 저장 구조 마이그레이션', {
+                    migrated: result.migratedCount,
+                    dropped: result.droppedCount,
+                    version: APPLIED_FROM_BATCH_RECORD_VERSION,
+                });
+            } catch (_) {}
+        }
+        return result;
+    }
     function loadAppliedFromBatch() {
-        return lsGet(LS_KEYS.APPLIED_FROM_BATCH, {});
+        return migrateAppliedFromBatchStorage().map;
     }
     function saveAppliedFromBatch(map) {
-        lsSet(LS_KEYS.APPLIED_FROM_BATCH, map);
+        const normalized = normalizeAppliedFromBatchMap(map);
+        lsSet(LS_KEYS.APPLIED_FROM_BATCH, normalized.map);
+    }
+    function buildAppliedFromBatchRecord(runId, phase, text) {
+        const body = String(text ?? '');
+        const rid = normalizeAppliedRunId(runId);
+        return {
+            schemaVersion: APPLIED_FROM_BATCH_RECORD_VERSION,
+            runId: rid,
+            runIdMissingReason: rid ? null : 'missing_at_write',
+            appliedAt: new Date().toISOString(),
+            phase: phase || 'phase3',
+            hash: hashTextShort(body),
+            textLength: body.length,
+        };
     }
     function recordAppliedFromBatch(stringId, runId, phase, text) {
         const map = loadAppliedFromBatch();
-        map[normalizeId(stringId)] = {
-            runId: runId || null,
-            appliedAt: new Date().toISOString(),
-            phase: phase || 'phase3',
-            hash: hashTextShort(text),
-            textLength: String(text ?? '').length,
-            text: String(text ?? ''),
-        };
+        map[normalizeId(stringId)] = buildAppliedFromBatchRecord(runId, phase, text);
         saveAppliedFromBatch(map);
     }
     function clearAppliedFromBatch(stringId) {
@@ -3361,15 +3475,19 @@
     //   skipGc:true 경로(restoreFromBackupSlot, importSessionsJson, maybeRestoreFromBackup)는
     //   saveBatchRuns 내부 GC가 돌지 않아 이전 runId를 참조하던 applied-from-batch 항목이
     //   orphan으로 남는다. 새 runs 키 집합만 살리고 나머지는 정리한다.
+    function assertRunIdSet(allowedRunIds) {
+        if (!(allowedRunIds instanceof Set)) {
+            throw new TypeError('pruneAppliedFromBatchOrphans requires a Set of allowed runIds.');
+        }
+        return allowedRunIds;
+    }
     function pruneAppliedFromBatchOrphans(allowedRunIds) {
-        const allowed = (allowedRunIds instanceof Set)
-            ? allowedRunIds
-            : new Set(Array.isArray(allowedRunIds) ? allowedRunIds : Object.keys(allowedRunIds || {}));
+        const allowed = assertRunIdSet(allowedRunIds);
         const map = loadAppliedFromBatch();
         let removed = 0;
         for (const key of Object.keys(map)) {
             const rid = map[key]?.runId;
-            // runId가 비어있는 legacy 항목은 그대로 둔다 (어떤 run 소속인지 알 수 없음).
+            // runId가 비어있는 v2 항목은 reason만 남기고 보존한다 (어떤 run 소속인지 알 수 없음).
             if (rid && !allowed.has(rid)) {
                 delete map[key];
                 removed += 1;
@@ -3382,18 +3500,117 @@
         const map = loadAppliedFromBatch();
         return map[normalizeId(stringId)] || null;
     }
+    function getAppliedFromBatchTextState(record, currentText) {
+        if (!record) return 'unknown';
+        const text = String(currentText ?? '');
+        if (typeof record.text === 'string') {
+            return text === record.text ? 'ok' : 'drifted';
+        }
+        if (typeof record.hash === 'string' && Number.isFinite(Number(record.textLength))) {
+            return text.length === Number(record.textLength) && hashTextShort(text) === record.hash
+                ? 'ok'
+                : 'drifted';
+        }
+        return 'unknown';
+    }
 
     // ========================================================================
     // 리뷰 탭 인라인 수정 override (run+id 키, phase 데이터는 불변 유지)
     // ========================================================================
+    const REVIEW_OVERRIDE_ENTRY_VERSION = 2;
+    function isReviewOverrideObject(value) {
+        return !!(value && typeof value === 'object' && !Array.isArray(value));
+    }
+    function normalizeReviewOverrideEntry(entry) {
+        const migratedAt = new Date().toISOString();
+        if (typeof entry === 'string') {
+            return {
+                entry: {
+                    schemaVersion: REVIEW_OVERRIDE_ENTRY_VERSION,
+                    text: entry,
+                    updatedAt: Date.now(),
+                    migratedAt,
+                },
+                changed: true,
+            };
+        }
+        if (!isReviewOverrideObject(entry) || typeof entry.text !== 'string') {
+            return { entry: null, changed: true };
+        }
+        const updatedAt = Number(entry.updatedAt);
+        const normalized = {
+            schemaVersion: REVIEW_OVERRIDE_ENTRY_VERSION,
+            text: entry.text,
+            updatedAt: Number.isFinite(updatedAt) ? updatedAt : Date.now(),
+        };
+        if (typeof entry.migratedAt === 'string') normalized.migratedAt = entry.migratedAt;
+        else if (entry.schemaVersion !== REVIEW_OVERRIDE_ENTRY_VERSION || !Number.isFinite(updatedAt)) normalized.migratedAt = migratedAt;
+
+        const changed = entry.schemaVersion !== normalized.schemaVersion ||
+            entry.text !== normalized.text ||
+            Number(entry.updatedAt) !== normalized.updatedAt;
+        return { entry: normalized, changed };
+    }
+    function normalizeReviewOverridesMap(raw) {
+        const source = isReviewOverrideObject(raw) ? raw : {};
+        let changed = source !== raw;
+        const out = {};
+        let migratedCount = 0;
+        let droppedCount = 0;
+        for (const [runId, bucket] of Object.entries(source)) {
+            if (!isReviewOverrideObject(bucket)) {
+                changed = true;
+                droppedCount++;
+                continue;
+            }
+            const nextBucket = {};
+            for (const [stringId, entry] of Object.entries(bucket)) {
+                const id = normalizeId(stringId);
+                if (!id) {
+                    changed = true;
+                    droppedCount++;
+                    continue;
+                }
+                const normalized = normalizeReviewOverrideEntry(entry);
+                if (!normalized.entry) {
+                    changed = true;
+                    droppedCount++;
+                    continue;
+                }
+                nextBucket[id] = normalized.entry;
+                if (String(id) !== String(stringId) || normalized.changed) {
+                    changed = true;
+                    migratedCount++;
+                }
+            }
+            if (Object.keys(nextBucket).length) out[runId] = nextBucket;
+            else if (Object.keys(bucket).length) changed = true;
+        }
+        return { map: out, changed, migratedCount, droppedCount };
+    }
+    function migrateReviewOverridesStorage() {
+        const raw = lsGet(LS_KEYS.REVIEW_OVERRIDES, {});
+        const result = normalizeReviewOverridesMap(raw);
+        if (result.changed) {
+            lsSet(LS_KEYS.REVIEW_OVERRIDES, result.map);
+            try {
+                logActivity('cleanup', 'review override 저장 구조 마이그레이션', {
+                    migrated: result.migratedCount,
+                    dropped: result.droppedCount,
+                    version: REVIEW_OVERRIDE_ENTRY_VERSION,
+                });
+            } catch (_) {}
+        }
+        return result;
+    }
     function loadReviewOverrides() {
-        const v = lsGet(LS_KEYS.REVIEW_OVERRIDES, {});
         // v0.7.23 (#C2-P1-28): 객체 구조 가드.
-        return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+        // v0.8.18: 레거시 string entry를 v2 object entry로 one-time writeback.
+        return migrateReviewOverridesStorage().map;
     }
     function saveReviewOverrides(map) {
         // v0.7.21 (#B2): 저장 성공/실패를 호출부에 전파.
-        return lsSet(LS_KEYS.REVIEW_OVERRIDES, map);
+        return lsSet(LS_KEYS.REVIEW_OVERRIDES, normalizeReviewOverridesMap(map).map);
     }
     function getReviewOverride(runId, stringId) {
         if (!runId) return null;
@@ -3410,7 +3627,11 @@
         if (!runId) return;
         const all = loadReviewOverrides();
         const bucket = all[runId] || (all[runId] = {});
-        bucket[normalizeId(stringId)] = { text: String(text ?? ''), updatedAt: Date.now() };
+        bucket[normalizeId(stringId)] = {
+            schemaVersion: REVIEW_OVERRIDE_ENTRY_VERSION,
+            text: String(text ?? ''),
+            updatedAt: Date.now(),
+        };
         saveReviewOverrides(all);
         try { _bumpOverrideWriteCounter(); } catch (e) { dwarn('backup counter bump 실패', e); }
     }
@@ -3431,16 +3652,43 @@
         return bucket ? Object.keys(bucket).length : 0;
     }
 
+    function loadKnownRunsForReviewOverrideGc() {
+        try {
+            return (typeof loadBatchRuns === 'function') ? loadBatchRuns() : (lsGet(LS_KEYS.BATCH_RUNS, {}) || {});
+        } catch (e) {
+            try { dwarn('override GC: BATCH_RUNS 조회 실패', e); } catch (_) {}
+            return {};
+        }
+    }
+    function normalizeActiveRunIdForKnownRuns(knownRuns, activeRunId, options = {}) {
+        const normalized = activeRunId && knownRuns[activeRunId] ? activeRunId : null;
+        const staleActiveRunId = activeRunId && !normalized ? activeRunId : null;
+        if (staleActiveRunId && options.clearStaleActive === true) {
+            try { lsSet(LS_KEYS.ACTIVE_BATCH_RUN, null); } catch (_) {}
+            try { logActivity('cleanup', 'stale active batch run id 정리', { runId: staleActiveRunId }); } catch (_) {}
+        }
+        return { activeRunId: normalized, staleActiveRunId };
+    }
+    function buildReviewOverrideGcIndex(options = {}) {
+        const knownRuns = loadKnownRunsForReviewOverrideGc();
+        const rawActiveRunId = lsGet(LS_KEYS.ACTIVE_BATCH_RUN, null);
+        const active = normalizeActiveRunIdForKnownRuns(knownRuns, rawActiveRunId, options);
+        return {
+            knownRuns,
+            knownRunIds: new Set(Object.keys(knownRuns)),
+            activeRunId: active.activeRunId,
+            staleActiveRunId: active.staleActiveRunId,
+        };
+    }
+
     // 고아 override 정리 — 알려진 batch run 또는 활성 run 외 버킷 + 활성 run 내 phase3에 없는 ID 정리
     function gcOrphanReviewOverrides(options = {}) {
         const all = loadReviewOverrides();
         const allRunIds = Object.keys(all);
-        if (!allRunIds.length) return { removedRunIds: [], removedItems: [], totalItemsRemoved: 0, runIdsKept: [] };
+        if (!allRunIds.length) return { removedRunIds: [], removedItems: [], totalItemsRemoved: 0, runIdsKept: [], staleActiveRunId: null };
 
-        const knownRuns = lsGet(LS_KEYS.BATCH_RUNS, {}) || {};
-        const knownRunIds = new Set(Object.keys(knownRuns));
-        const activeRunId = lsGet(LS_KEYS.ACTIVE_BATCH_RUN, null);
-        if (activeRunId) knownRunIds.add(activeRunId);
+        const index = buildReviewOverrideGcIndex({ clearStaleActive: options.clearStaleActive !== false });
+        const { knownRuns, knownRunIds, activeRunId, staleActiveRunId } = index;
 
         const removedRunIds = [];
         const removedItems = [];
@@ -3472,6 +3720,7 @@
             removedItems,
             totalItemsRemoved: removedItems.length,
             runIdsKept: Object.keys(all),
+            staleActiveRunId,
         };
     }
 
@@ -7921,9 +8170,9 @@
         const totalRuns = Object.keys(all).length;
         const totalItems = Object.values(all).reduce((sum, b) => sum + Object.keys(b || {}).length, 0);
         if (!totalItems) { toast('정리할 직접 수정 데이터가 없습니다.', 'info'); return; }
-        const knownRuns = lsGet(LS_KEYS.BATCH_RUNS, {}) || {};
-        const activeRunId = lsGet(LS_KEYS.ACTIVE_BATCH_RUN, null);
-        const orphanRunIds = Object.keys(all).filter(rid => !knownRuns[rid] && rid !== activeRunId);
+        const gcIndex = buildReviewOverrideGcIndex({ clearStaleActive: false });
+        const { knownRuns, knownRunIds, activeRunId, staleActiveRunId } = gcIndex;
+        const orphanRunIds = Object.keys(all).filter(rid => !knownRunIds.has(rid));
         const orphanItems = orphanRunIds.reduce((sum, rid) => sum + Object.keys(all[rid] || {}).length, 0);
 
         let prunedActive = 0;
@@ -7942,6 +8191,7 @@
         }
         const msg = `- 알려지지 않은 run: ${orphanRunIds.length}개 (항목 ${orphanItems}개)\n` +
             (prunedActive ? `- 활성 run 내 phase3에 없는 항목: ${prunedActive}개\n` : '') +
+            (staleActiveRunId ? `- stale activeRunId 정리: ${staleActiveRunId}\n` : '') +
             `\n총 ${removableItems}개 항목을 삭제합니다. 진행하시겠습니까?`;
         const ok = await twConfirm({ title: '직접 수정 데이터 정리', message: msg, danger: true });
         if (!ok) return;
@@ -8049,12 +8299,12 @@
             appliedCount += 1;
             const ta = findTranslationTextareaForStringId(id);
             if (ta) {
-                if (ta.value !== a.text) driftedCount += 1;
+                if (getAppliedFromBatchTextState(a, ta.value) === 'drifted') driftedCount += 1;
             } else {
                 const seg = segmentById.get(id);
                 const cur = seg?.active_result?.result;
                 if (typeof cur === 'string') {
-                    if (cur !== a.text) driftedCount += 1;
+                    if (getAppliedFromBatchTextState(a, cur) === 'drifted') driftedCount += 1;
                 } else {
                     unknownCount += 1;
                 }
@@ -8096,11 +8346,11 @@
             let appliedState = 'none';
             if (appliedActive) {
                 const ta = findTranslationTextareaForStringId(id);
-                if (ta) appliedState = ta.value === applied.text ? 'ok' : 'drifted';
+                if (ta) appliedState = getAppliedFromBatchTextState(applied, ta.value);
                 else {
                     const seg = segmentById.get(id);
                     const cur = seg?.active_result?.result;
-                    appliedState = typeof cur === 'string' ? (cur === applied.text ? 'ok' : 'drifted') : 'unknown';
+                    appliedState = typeof cur === 'string' ? getAppliedFromBatchTextState(applied, cur) : 'unknown';
                 }
             }
             return {
@@ -8535,23 +8785,34 @@
         }
     }
 
+    function getOverridePreservationPromptMeta(run, phaseTag, phaseLabel) {
+        if (!run?.runId) return null;
+        // 직접 수정 override는 최종 후보 위에 덮이는 값이다.
+        // 그래서 Phase 2 재실행(기준 번역 교체)과 Phase 3 재실행(검수 교체)처럼
+        // 최종 후보를 바꾸는 phase에서만 확인한다. Phase 1은 후보 텍스트를 직접 만들지 않는다.
+        if (phaseTag !== '3' && phaseTag !== '4+5') return null;
+        const overrideCount = countReviewOverridesForRun(run.runId);
+        if (overrideCount <= 0) return null;
+        return {
+            overrideCount,
+            title: `${phaseLabel} 재실행 — 직접 수정 보존`,
+            message: `이 run에 직접 수정한 최종 후보가 ${overrideCount}개 있습니다.\n` +
+                `${phaseLabel}을(를) 다시 실행하면 새 결과가 표시되지만 직접 수정값은 유지되어 우선 적용됩니다.\n\n` +
+                `계속하시겠습니까? (취소하면 실행이 중단됩니다)`,
+        };
+    }
     async function confirmBatchOverridePreservation(run, phaseTag, phaseLabel) {
-        // override 보호 — phase 재실행은 최종 후보에 영향 줄 수 있음
-        if ((phaseTag === '3' || phaseTag === '4+5') && run.runId) {
-            const overrideCount = countReviewOverridesForRun(run.runId);
-            if (overrideCount > 0) {
-                const ok = await twConfirm({
-                    title: `${phaseLabel} 재실행 — 직접 수정 보존`,
-                    message: `이 run에 직접 수정한 최종 후보가 ${overrideCount}개 있습니다.\n` +
-                        `${phaseLabel}을(를) 다시 실행하면 새 결과가 표시되지만 직접 수정값은 유지되어 우선 적용됩니다.\n\n` +
-                        `계속하시겠습니까? (취소하면 실행이 중단됩니다)`,
-                });
-                if (!ok) {
-                    appendBatchLog(`${phaseLabel} 재실행 취소됨 (직접 수정 ${overrideCount}개 유지)`, 'info');
-                    return false;
-                }
-                appendBatchLog(`${phaseLabel} 재실행 — 직접 수정 ${overrideCount}개는 유지됨`, 'warn');
+        const meta = getOverridePreservationPromptMeta(run, phaseTag, phaseLabel);
+        if (meta) {
+            const ok = await twConfirm({
+                title: meta.title,
+                message: meta.message,
+            });
+            if (!ok) {
+                appendBatchLog(`${phaseLabel} 재실행 취소됨 (직접 수정 ${meta.overrideCount}개 유지)`, 'info');
+                return false;
             }
+            appendBatchLog(`${phaseLabel} 재실행 — 직접 수정 ${meta.overrideCount}개는 유지됨`, 'warn');
         }
         return true;
     }
@@ -11160,9 +11421,12 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             // override LS
             getReviewOverride, setReviewOverride, clearReviewOverride,
             loadReviewOverrides, saveReviewOverrides, countReviewOverridesForRun,
-            gcOrphanReviewOverrides,
+            gcOrphanReviewOverrides, normalizeReviewOverrideEntry,
+            buildReviewOverrideGcIndex, normalizeActiveRunIdForKnownRuns,
             // applied-from-batch
             recordAppliedFromBatch, getAppliedFromBatch,
+            normalizeAppliedFromBatchRecord, getAppliedFromBatchTextState,
+            pruneAppliedFromBatchOrphans,
             // export/compare/log 헬퍼
             findPriorRunsForCurrent, buildRunCompareRows,
             buildCsvFromRun, buildJsonExportFromRun,

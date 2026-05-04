@@ -143,6 +143,13 @@ const appliedFromBatchPath = path.join(
   "sections",
   "11-applied-from-batch.js",
 );
+const reviewOverridesPath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "12-review-overrides.js",
+);
 const contextPath = path.join(
   repoRoot,
   "src",
@@ -270,6 +277,10 @@ function readModalInteractionSource() {
 
 function readAppliedFromBatchSource() {
   return fs.readFileSync(appliedFromBatchPath, "utf8");
+}
+
+function readReviewOverridesSource() {
+  return fs.readFileSync(reviewOverridesPath, "utf8");
 }
 
 function readContextSource() {
@@ -661,8 +672,8 @@ test("small known-issue fixes are backed by named guards", () => {
     "active segment id extraction should not fall back to arbitrary trailing digits",
   );
   assert.ok(
-    applied.includes("textLength: String(text ?? '').length,"),
-    "applied-from-batch records should store textLength beside the short hash",
+    applied.includes("textLength: body.length,"),
+    "applied-from-batch records should store textLength beside the short hash without full text",
   );
   assert.ok(
     context.includes("[Context ID]"),
@@ -922,4 +933,82 @@ test("DOM targeting and responsive review UI helpers are explicit", () => {
     /\.tw-seg-info[\s\S]{0,220}-webkit-line-clamp:\s*2/.test(modalStyles),
     "narrow header styles should clamp segment info",
   );
+});
+
+test("applied and override storage migrations are explicit", () => {
+  const constants = readConstantsSource();
+  const applied = readAppliedFromBatchSource();
+  const reviewOverrides = readReviewOverridesSource();
+  const reviewApply = readReviewApplySource();
+  const batchActions = readBatchActionsSource();
+  const sessions = readSessionsSource();
+  const backup = readBackupSource();
+
+  [
+    "const CURRENT_SCHEMA_VERSION = 2",
+    "2: function migrateTo2",
+    "migrateAppliedFromBatchStorage",
+    "migrateReviewOverridesStorage",
+  ].forEach((snippet) => {
+    assert.ok(constants.includes(snippet), `constants should include ${snippet}`);
+  });
+
+  [
+    "const APPLIED_FROM_BATCH_RECORD_VERSION = 2",
+    "function normalizeAppliedFromBatchRecord(",
+    "function migrateAppliedFromBatchStorage(",
+    "function getAppliedFromBatchTextState(",
+    "function assertRunIdSet(",
+    "throw new TypeError('pruneAppliedFromBatchOrphans requires a Set of allowed runIds.')",
+  ].forEach((snippet) => {
+    assert.ok(applied.includes(snippet), `applied storage should include ${snippet}`);
+  });
+
+  assert.ok(
+    !applied.includes("text: String(text ?? '')"),
+    "new applied records should not store the full applied text snapshot",
+  );
+  assert.ok(
+    batchActions.includes("getAppliedFromBatchTextState(a, ta.value)") &&
+      batchActions.includes("getAppliedFromBatchTextState(applied, cur)"),
+    "review rendering should compare applied records by signature helper",
+  );
+
+  [
+    "const REVIEW_OVERRIDE_ENTRY_VERSION = 2",
+    "function normalizeReviewOverrideEntry(",
+    "function migrateReviewOverridesStorage(",
+    "function normalizeActiveRunIdForKnownRuns(",
+    "function buildReviewOverrideGcIndex(",
+    "staleActiveRunId",
+  ].forEach((snippet) => {
+    assert.ok(reviewOverrides.includes(snippet), `review override storage should include ${snippet}`);
+  });
+
+  assert.ok(
+    reviewOverrides.includes("schemaVersion: REVIEW_OVERRIDE_ENTRY_VERSION"),
+    "setReviewOverride should write schema-versioned override entries",
+  );
+  assert.ok(
+    reviewApply.includes("buildReviewOverrideGcIndex({ clearStaleActive: false })"),
+    "review GC preview should use the shared run index without mutating active run",
+  );
+  assert.ok(
+    reviewOverrides.includes("knownRuns[activeRunId] ? activeRunId : null"),
+    "stale active run ids should not be treated as known during override GC",
+  );
+  assert.ok(
+    batchActions.includes("function getOverridePreservationPromptMeta(") &&
+      batchActions.includes("getOverridePreservationPromptMeta(run, phaseTag, phaseLabel)"),
+    "override preservation guard should be documented by a named metadata helper",
+  );
+
+  [
+    "pruneAppliedFromBatchOrphans(new Set(Object.keys(incoming)))",
+    "pruneAppliedFromBatchOrphans(new Set(Object.keys(restoredRuns)))",
+    "pruneAppliedFromBatchOrphans(new Set(Object.keys(snap.runs)))",
+  ].forEach((snippet) => {
+    const haystack = `${sessions}\n${backup}`;
+    assert.ok(haystack.includes(snippet), `restore/import callers should pass Set contract: ${snippet}`);
+  });
 });

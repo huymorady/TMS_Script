@@ -1,4 +1,4 @@
-# cat-tool-chat 패치 플레이북 (v0.8.17)
+# cat-tool-chat 패치 플레이북 (v0.8.18)
 
 이 문서는 `cat-tool-chat.user.js` 패치를 진행할 때의 기본 작업 순서다.
 
@@ -107,6 +107,7 @@ chat/docs/plans/completed/
 - 새 helper는 이름만 보고 역할을 알 수 있게 만든다.
 - 외부 이벤트 진입 함수와 내부 helper를 분리한다.
 - 저장 실패를 무시하면 안 되는 경로는 boolean 반환과 rollback을 유지한다.
+- 저장 구조를 바꾸면 `CURRENT_SCHEMA_VERSION` bump, `SCHEMA_MIGRATIONS` step, 구조 테스트를 함께 추가한다.
 - phase label만 바꾸는 작업이어도 내부 key 호환성은 유지한다.
 
 ### 구조 변경 시 추가 규칙

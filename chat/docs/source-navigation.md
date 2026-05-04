@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.17)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.18)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -136,7 +136,7 @@ logActivity
 | `fetchActiveResultSnapshot` | `04-api.js` | chat readback 결과와 `fetchOk`를 함께 반환해 호출부가 조회 실패와 빈 번역을 구분한다 |
 | `normalizeId` | `05-batch-compact-helpers.js` | 숫자는 number, 그 외 값은 trimmed string으로 통일해 object/null이 비교 키에 새지 않게 한다 |
 | `extractStringIdFromItem` | `10-active-segment.js` | `data-key`의 `stringItemNNN` 패턴만 API string id로 인정한다 |
-| `recordAppliedFromBatch` | `11-applied-from-batch.js` | 기존 short hash와 함께 `textLength`를 저장해 적용 추적 충돌 가능성을 줄인다 |
+| `recordAppliedFromBatch` | `11-applied-from-batch.js` | full text 대신 `hash` + `textLength` signature를 저장해 적용 추적과 LS 용량을 함께 관리한다 |
 | `onSend` result readback guard | `19-chat-flow.js` | request segment id와 `fetchActiveResultSnapshot.fetchOk`를 검사해 모호한 실패를 빈 결과로 처리하지 않는다 |
 
 현재 연결:
@@ -151,6 +151,48 @@ onSend
 recordAppliedFromBatch
 -> hashTextShort(text)
 -> textLength
+```
+
+---
+
+## v0.8.18 applied / override migration helper 지도
+
+위치:
+- `src/cat-tool-chat/sections/01-constants.js`
+- `src/cat-tool-chat/sections/11-applied-from-batch.js`
+- `src/cat-tool-chat/sections/12-review-overrides.js`
+- `src/cat-tool-chat/sections/17-handlers/06-final-edit-and-review-apply.js`
+- `src/cat-tool-chat/sections/17-handlers/07-batch-actions.js`
+
+| 함수/상태 | 현재 위치 | 역할 |
+|---|---:|---|
+| `SCHEMA_MIGRATIONS[2]` | `01-constants.js` | applied/override 저장소 one-time migration 진입점 |
+| `normalizeAppliedFromBatchRecord` | `11-applied-from-batch.js` | legacy string/object applied 기록을 v2 signature record로 정규화 |
+| `migrateAppliedFromBatchStorage` | `11-applied-from-batch.js` | `LS_KEYS.APPLIED_FROM_BATCH`를 v2로 writeback하고 full text snapshot을 제거 |
+| `getAppliedFromBatchTextState` | `11-applied-from-batch.js` | 현재 textarea/result 값이 기록된 `hash+textLength`와 같은지 `ok/drifted/unknown`으로 판정 |
+| `assertRunIdSet` | `11-applied-from-batch.js` | applied orphan prune 호출부가 `Set` 계약을 지키는지 강제 |
+| `normalizeReviewOverrideEntry` | `12-review-overrides.js` | legacy string override를 `{schemaVersion, text, updatedAt}` v2 entry로 정규화 |
+| `migrateReviewOverridesStorage` | `12-review-overrides.js` | `LS_KEYS.REVIEW_OVERRIDES`를 v2로 writeback하고 invalid entry를 제거 |
+| `buildReviewOverrideGcIndex` | `12-review-overrides.js` | 실제 `BATCH_RUNS` 키, 유효 activeRunId, stale activeRunId를 한 번에 계산 |
+| `normalizeActiveRunIdForKnownRuns` | `12-review-overrides.js` | activeRunId가 known run에 없으면 stale로 분류하고, confirmed GC에서만 null 처리 |
+| `getOverridePreservationPromptMeta` | `17-handlers/07-batch-actions.js` | final 후보에 영향 주는 phase 재실행에서 override 보존 confirm 문구를 만든다 |
+
+현재 연결:
+
+```text
+ensureSchemaVersion
+-> SCHEMA_MIGRATIONS[2]
+   -> migrateAppliedFromBatchStorage
+   -> migrateReviewOverridesStorage
+
+renderReviewTable
+-> getAppliedFromBatch
+-> getAppliedFromBatchTextState
+
+onReviewOverrideGc
+-> buildReviewOverrideGcIndex({ clearStaleActive: false })
+-> gcOrphanReviewOverrides()
+   -> buildReviewOverrideGcIndex({ clearStaleActive: true })
 ```
 
 ---

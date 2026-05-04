@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.17 기준)
+# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.18 기준)
 
 대상 파일: `cat-tool-chat.user.js` (배포용 단일 IIFE), `src/cat-tool-chat/` (manifest 기반 원본).
 관련 문서:
@@ -26,7 +26,7 @@
 
 | § | 영역 | 라인 | 핵심 책임 |
 |---|---|---|---|
-| §1 | 상수 & 설정 | L48 | `LS_KEYS`, `SCRIPT_VERSION`, IDB 백업 설정, `CATEGORY_CATALOG`(0–21) |
+| §1 | 상수 & 설정 | L48 | `LS_KEYS`, `SCRIPT_VERSION`, `CURRENT_SCHEMA_VERSION=2`, IDB 백업 설정, `CATEGORY_CATALOG`(0–21) |
 | §2 | 유틸리티 | L198 | DOM 헬퍼, `lsGet/Set` (손상 시 격리/정리), 로깅, URL params, `twConfirm`, debug surface setting helper |
 | §3 | Activity ring | L361 | 200건 ring buffer 감사 로그 + LS 동기화 + meta copy + 디버그 surface 게이트 |
 | §4 | API 래퍼 | L567 | `apiJson`, `callPrefixPromptTran`, `pollTask`, stale 응답 가드 |
@@ -76,7 +76,7 @@ happy path 한 번을 함수 체인으로 따라가면:
 3. 일괄 적용 버튼 → `applyBatchAndRender()` (§17) → `applyBatchTranslationsByIds()` (§17) →
    - `findStringItemByStringId` (§6) → `findTranslationTextarea` (§6)
    - `injectTextareaValue` (§6, native setter + input/change/n-input dispatch)
-   - `recordAppliedFromBatch` (§11) — djb2 해시 + textLength + runId 기록
+   - `recordAppliedFromBatch` (§11) — djb2 해시 + textLength + runId signature 기록
 
 ### 3.4 채팅 통합 (선택)
 1. 리뷰 row → `importBatchResultToChat()` (§13) — 형제 세그먼트(최대 5) + TB + 글자수 system 메시지로 시드
@@ -100,10 +100,10 @@ happy path 한 번을 함수 체인으로 따라가면:
 | `MODAL_POS` / `MODAL_SIZE` | §17 | drag/resize | showModal | 영구 | ✗ | 없음 |
 | `BATCH_RUNS` | §15 | saveBatchRuns(+GC) | loadBatchRuns | run당, 기본 10개 GC, tuning 가능 | ✓ (segments/promptLog/.raw 제외) | 없음 |
 | `ACTIVE_BATCH_RUN` | §15 | setActiveBatchRunId | getActiveBatchRunId | 단일 ref | ✓ | 없음 |
-| `APPLIED_FROM_BATCH` | §11 | recordAppliedFromBatch, prune | getAppliedFromBatch, review render | 영구 (TTL 없음) | ✗ | 레거시 string→object on read |
-| `REVIEW_OVERRIDES` | §12 | setReviewOverride, GC | loadReviewOverrides, getReviewOverride | 영구 (orphan 가능) | ✓ | 레거시 string→object on read |
+| `APPLIED_FROM_BATCH` | §11 | recordAppliedFromBatch, prune | getAppliedFromBatch, review render | 영구 (TTL 없음) | ✗ | v2: full text 제거, signature writeback |
+| `REVIEW_OVERRIDES` | §12 | setReviewOverride, GC | loadReviewOverrides, getReviewOverride | 영구 (orphan 가능) | ✓ | v2: string entry→object writeback |
 | `COMPACT_MODE` | §17 | toggle | settings init | 영구 | ✗ | 없음 |
-| `SCHEMA_VERSION` | §2/§8 | ensureSchemaVersion | ensureSchemaVersion | 단일 정수 | ✓ | infra만 (현재 step 0개) |
+| `SCHEMA_VERSION` | §2/§8 | ensureSchemaVersion | ensureSchemaVersion | 단일 정수 | ✓ | v2 applied/override migration |
 | `BACKUP_NEXT_SLOT` | §8 | _nextBackupSlot | _nextBackupSlot | ring index | ✗ | 없음 |
 | `OVERRIDE_WRITE_COUNTER` | §8/§12 | bump | bump | 누적 카운터 | ✓ | 없음 |
 | `SESSION_WRITE_COUNTER` | §8/§7 | bump | bump | 누적 카운터 | ✓ | 없음 |
@@ -127,8 +127,8 @@ happy path 한 번을 함수 체인으로 따라가면:
 |---|---|---|
 | `pruneExpiredSessions()` (modal maintenance) | tuning TTL 경과 세션 삭제. v0.8.13부터 하루 1회 cadence | 모달 안 열면 누적 |
 | `saveBatchRuns(skipGc=false)` | createdAt/updatedAt 기준 상위 10개 + active 유지 | 8/D11에서 일부 경로는 `skipGc=true` |
-| `gcOrphanReviewOverrides()` | run 없는 override 정리 | TTL 없음 → 명시 호출 필요 |
-| `clearAppliedFromBatchByRunId()` (run 삭제 시) | 자동 호출 | restore/import의 skipGc 경로는 `pruneAppliedFromBatchOrphans()` 별도 |
+| `gcOrphanReviewOverrides()` | run 없는 override 정리. 실제 `BATCH_RUNS` 키만 known으로 보고 stale activeRunId는 confirmed GC에서 null 처리 | TTL 없음 → 명시 호출 필요 |
+| `clearAppliedFromBatchByRunId()` (run 삭제 시) | 자동 호출 | restore/import의 skipGc 경로는 `pruneAppliedFromBatchOrphans(new Set(...))` 별도 |
 | `nullifyDanglingImportedFromRunId()` | session.importedFromRunId 정리 | 자동 (v0.7.32) |
 
 ### 4.4 동시성·정합성 가드 (도입 시점)
@@ -151,6 +151,7 @@ happy path 한 번을 함수 체인으로 따라가면:
 | LS 손상 격리 (`__tms_corrupted_*`) | §2 | v0.7.23 (#C2-P1-15), 30일 초과 정리 v0.8.11 |
 | Debug surface opt-in | §3/§21 | v0.7.26 → v0.7.36, helper 중앙화 v0.8.10 |
 | `onSend` detached DOM guard | §19 | v0.8.10 |
+| Applied/override schema migration v2 | §1/§11/§12 | v0.8.18 |
 
 ---
 

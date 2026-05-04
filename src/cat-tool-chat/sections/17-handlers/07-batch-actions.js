@@ -52,12 +52,12 @@
             appliedCount += 1;
             const ta = findTranslationTextareaForStringId(id);
             if (ta) {
-                if (ta.value !== a.text) driftedCount += 1;
+                if (getAppliedFromBatchTextState(a, ta.value) === 'drifted') driftedCount += 1;
             } else {
                 const seg = segmentById.get(id);
                 const cur = seg?.active_result?.result;
                 if (typeof cur === 'string') {
-                    if (cur !== a.text) driftedCount += 1;
+                    if (getAppliedFromBatchTextState(a, cur) === 'drifted') driftedCount += 1;
                 } else {
                     unknownCount += 1;
                 }
@@ -99,11 +99,11 @@
             let appliedState = 'none';
             if (appliedActive) {
                 const ta = findTranslationTextareaForStringId(id);
-                if (ta) appliedState = ta.value === applied.text ? 'ok' : 'drifted';
+                if (ta) appliedState = getAppliedFromBatchTextState(applied, ta.value);
                 else {
                     const seg = segmentById.get(id);
                     const cur = seg?.active_result?.result;
-                    appliedState = typeof cur === 'string' ? (cur === applied.text ? 'ok' : 'drifted') : 'unknown';
+                    appliedState = typeof cur === 'string' ? getAppliedFromBatchTextState(applied, cur) : 'unknown';
                 }
             }
             return {
@@ -538,23 +538,34 @@
         }
     }
 
+    function getOverridePreservationPromptMeta(run, phaseTag, phaseLabel) {
+        if (!run?.runId) return null;
+        // 직접 수정 override는 최종 후보 위에 덮이는 값이다.
+        // 그래서 Phase 2 재실행(기준 번역 교체)과 Phase 3 재실행(검수 교체)처럼
+        // 최종 후보를 바꾸는 phase에서만 확인한다. Phase 1은 후보 텍스트를 직접 만들지 않는다.
+        if (phaseTag !== '3' && phaseTag !== '4+5') return null;
+        const overrideCount = countReviewOverridesForRun(run.runId);
+        if (overrideCount <= 0) return null;
+        return {
+            overrideCount,
+            title: `${phaseLabel} 재실행 — 직접 수정 보존`,
+            message: `이 run에 직접 수정한 최종 후보가 ${overrideCount}개 있습니다.\n` +
+                `${phaseLabel}을(를) 다시 실행하면 새 결과가 표시되지만 직접 수정값은 유지되어 우선 적용됩니다.\n\n` +
+                `계속하시겠습니까? (취소하면 실행이 중단됩니다)`,
+        };
+    }
     async function confirmBatchOverridePreservation(run, phaseTag, phaseLabel) {
-        // override 보호 — phase 재실행은 최종 후보에 영향 줄 수 있음
-        if ((phaseTag === '3' || phaseTag === '4+5') && run.runId) {
-            const overrideCount = countReviewOverridesForRun(run.runId);
-            if (overrideCount > 0) {
-                const ok = await twConfirm({
-                    title: `${phaseLabel} 재실행 — 직접 수정 보존`,
-                    message: `이 run에 직접 수정한 최종 후보가 ${overrideCount}개 있습니다.\n` +
-                        `${phaseLabel}을(를) 다시 실행하면 새 결과가 표시되지만 직접 수정값은 유지되어 우선 적용됩니다.\n\n` +
-                        `계속하시겠습니까? (취소하면 실행이 중단됩니다)`,
-                });
-                if (!ok) {
-                    appendBatchLog(`${phaseLabel} 재실행 취소됨 (직접 수정 ${overrideCount}개 유지)`, 'info');
-                    return false;
-                }
-                appendBatchLog(`${phaseLabel} 재실행 — 직접 수정 ${overrideCount}개는 유지됨`, 'warn');
+        const meta = getOverridePreservationPromptMeta(run, phaseTag, phaseLabel);
+        if (meta) {
+            const ok = await twConfirm({
+                title: meta.title,
+                message: meta.message,
+            });
+            if (!ok) {
+                appendBatchLog(`${phaseLabel} 재실행 취소됨 (직접 수정 ${meta.overrideCount}개 유지)`, 'info');
+                return false;
             }
+            appendBatchLog(`${phaseLabel} 재실행 — 직접 수정 ${meta.overrideCount}개는 유지됨`, 'warn');
         }
         return true;
     }

@@ -1,11 +1,11 @@
-# cat-tool-chat 상태 / 저장소 지도 (v0.8.17)
+# cat-tool-chat 상태 / 저장소 지도 (v0.8.18)
 
 이 문서는 `cat-tool-chat.user.js`가 쓰는 상태와 저장소를 한눈에 찾기 위한 지도다.
 
 대상:
 - 원본 소스: `src/cat-tool-chat/`
 - 배포 파일: `cat-tool-chat.user.js`
-- 기준 버전: `SCRIPT_VERSION = 0.8.17`
+- 기준 버전: `SCRIPT_VERSION = 0.8.18`
 
 중요 원칙:
 - `localStorage`가 주 저장소다.
@@ -82,6 +82,11 @@
 | `CATEGORY_GUIDELINES_ENABLED` | 카테고리 가이드라인 주입 스위치 | `loadCategoryGuidelinesEnabled` |
 | `VERBOSE_PROMPT_LOG_ENABLED` | phase prompt log 저장 스위치 | `loadVerbosePromptLogEnabled` |
 | `BATCH_PHASE_PROMPTS` | Phase 1/2/3 프롬프트 슬롯 | `loadBatchPhasePrompts`, `setBatchPhasePrompt` |
+
+스키마 버전:
+- 현재 `CURRENT_SCHEMA_VERSION = 2`.
+- `SCHEMA_MIGRATIONS[2]`는 `APPLIED_FROM_BATCH`와 `REVIEW_OVERRIDES`를 v2 저장 구조로 writeback한다.
+- 새 저장 구조를 추가하면 `CURRENT_SCHEMA_VERSION`을 올리고 `SCHEMA_MIGRATIONS` step과 구조 테스트를 함께 추가한다.
 
 ### 3. IndexedDB 백업
 
@@ -261,8 +266,10 @@ snapshot 구조:
 {
   [runId]: {
     [stringId]: {
+      schemaVersion: 2,
       text: "...",
-      updatedAt: 1710000000000
+      updatedAt: 1710000000000,
+      migratedAt: "..."
     }
   }
 }
@@ -270,17 +277,20 @@ snapshot 구조:
 
 호환 구조:
 - 과거 값은 문자열일 수 있다.
-- `getReviewOverride`는 문자열과 `{ text }`를 모두 읽는다.
+- `loadReviewOverrides`/schema migration v2가 문자열을 v2 object entry로 writeback한다.
+- `getReviewOverride`는 안전망으로 문자열과 `{ text }`를 모두 읽는다.
 
 관련 흐름:
 - 저장: `setReviewOverride`
 - 삭제: `clearReviewOverride`
 - phase 재실행 확인: `countReviewOverridesForRun`
 - 정리: `gcOrphanReviewOverrides`, `clearOverridesForRun`
+- GC index: `buildReviewOverrideGcIndex`
 
 주의:
 - phase 결과 자체를 수정하지 않고 override만 별도 저장한다.
 - override 저장 횟수가 threshold를 넘으면 backup이 자동 실행된다.
+- v0.8.18부터 stale activeRunId는 known run으로 취급하지 않는다. confirmed GC에서만 `ACTIVE_BATCH_RUN`을 null로 정리한다.
 
 ### Applied from batch
 
@@ -293,12 +303,14 @@ snapshot 구조:
 ```js
 {
   [stringId]: {
+    schemaVersion: 2,
     runId,
+    runIdMissingReason,
     appliedAt,
     phase,
     hash,
     textLength,
-    text
+    migratedAt
   }
 }
 ```
@@ -309,10 +321,13 @@ snapshot 구조:
 - run 단위 삭제: `clearAppliedFromBatchByRunId`
 - orphan 정리: `pruneAppliedFromBatchOrphans`
 - 조회: `getAppliedFromBatch`
+- 비교: `getAppliedFromBatchTextState`
 
 주의:
 - `hash`는 짧은 동기 해시다. 보안용이 아니라 변경 감지용이다.
 - `textLength`는 v0.8.12부터 같이 저장하며, 해시 충돌 가능성을 좁히는 보조 단서다.
+- v0.8.18부터 새 기록에는 full `text`를 저장하지 않는다. 레거시 full text는 schema migration v2에서 `hash+textLength`로 축약된다.
+- `runId`가 없는 레거시 기록은 `runIdMissingReason`으로 이유를 남겨 `null` 의미를 구분한다.
 - TMS textarea 내용이 사용자가 직접 바꾼 것인지, 배치 적용분인지 판단할 때 쓰인다.
 
 ### Storage tuning

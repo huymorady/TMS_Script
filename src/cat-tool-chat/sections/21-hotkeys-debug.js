@@ -87,9 +87,12 @@
             // override LS
             getReviewOverride, setReviewOverride, clearReviewOverride,
             loadReviewOverrides, saveReviewOverrides, countReviewOverridesForRun,
-            gcOrphanReviewOverrides,
+            gcOrphanReviewOverrides, normalizeReviewOverrideEntry,
+            buildReviewOverrideGcIndex, normalizeActiveRunIdForKnownRuns,
             // applied-from-batch
             recordAppliedFromBatch, getAppliedFromBatch,
+            normalizeAppliedFromBatchRecord, getAppliedFromBatchTextState,
+            pruneAppliedFromBatchOrphans,
             // export/compare/log 헬퍼
             findPriorRunsForCurrent, buildRunCompareRows,
             buildCsvFromRun, buildJsonExportFromRun,

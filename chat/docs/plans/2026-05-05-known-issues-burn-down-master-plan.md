@@ -46,12 +46,12 @@ Run `npm run verify`, targeted local tests, and `git diff --check`.
 | `v0.8.15` | API and retry behavior | `§15 fetchBatchNotes adaptive`, `§15 stale phase retry`, `§4 fetchOk caller contract` | Completed: adaptive note fetch chunks, snapshot `fetchOk` fail-closed polling, stale-confirm retry |
 | `v0.8.16` | Token and language validation | `§5 TOKEN_PATTERN composer`, `§5 Han script boundary`, `§10 finalCandidate status` | Completed: token pattern builder, CJK ideograph helper, final candidate status/source |
 | `v0.8.17` | DOM targeting and responsive UI | `§6 textarea data attribute`, `§6 nested editor fallback`, `§10 grid fallback`, `§16 mobile header`, `§16 lazy tab render` | Completed: selector/depth textarea lookup, visible item top/left fallback, lazy review render, narrow header clamp |
-| `v0.8.18` | Applied/override migrations | `§11 legacy migration`, `§11 pruneOrphans Set`, `§11 rid null`, `§12 migration`, `§12 GC cross-check`, `§12 stale activeRunId`, `§12 re-run guard` | One-time migrations and override GC contract |
+| `v0.8.18` | Applied/override migrations | `§11 legacy migration`, `§11 pruneOrphans Set`, `§11 rid null`, `§12 migration`, `§12 GC cross-check`, `§12 stale activeRunId`, `§12 re-run guard`, `§1 schema step` | Completed: schema migration v2, applied signature-only records, review override v2 entries, stale activeRunId-aware GC |
 | `v0.8.19` | Prompt/config externalization | High `§9 BATCH_PHASE_FRAME`, `§9 category ID version`, `§14 workflow mode flag`, `§13 allowFallback` | Stored config schema and migration-backed prompt contracts |
 | `v0.8.20` | Remaining debug/docs polish | `§20 backup flush wording`, `§21 policy A/B/C`, any newly discovered rows | Final documentation and UI trust fixes |
 
 ## Current Patch Pointer
 
-Completed through `chat/docs/plans/completed/2026-05-05-known-issues-v0817-dom-responsive-plan.md`.
+Completed through `chat/docs/plans/completed/2026-05-05-known-issues-v0818-applied-override-migration-plan.md`.
 
-Next planned wave: `v0.8.18` applied/override migrations.
+Next planned wave: `v0.8.19` prompt/config externalization.

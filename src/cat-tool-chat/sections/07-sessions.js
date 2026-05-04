@@ -603,7 +603,7 @@
             //   사라진 runId를 가리키던 applied-from-batch 기록을 같이 정리.
             //   merge import는 기존 runs를 보존하므로 orphan이 생기지 않는다.
             if (!mergeBatchRuns) {
-                try { pruneAppliedFromBatchOrphans(incoming); } catch (e) { dwarn('import: applied orphan 정리 실패', e); }
+                try { pruneAppliedFromBatchOrphans(new Set(Object.keys(incoming))); } catch (e) { dwarn('import: applied orphan 정리 실패', e); }
             }
             batchRunsCount = Object.keys(data.batchRuns).length;
         }

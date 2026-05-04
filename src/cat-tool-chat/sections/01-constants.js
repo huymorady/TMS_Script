@@ -3,7 +3,7 @@
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.17';
+    const SCRIPT_VERSION = '0.8.18';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -43,10 +43,13 @@
     };
 
     // v0.7.7 (#10): 현재 스키마 버전. 신규 LS key/필드를 추가하거나 기존 구조를 변경할 때 +1.
-    // 마이그레이션 step은 SCHEMA_MIGRATIONS에 등록한다 (현재는 비어 있음 — infra만 도입).
-    const CURRENT_SCHEMA_VERSION = 1;
+    // 마이그레이션 step은 SCHEMA_MIGRATIONS에 등록한다.
+    const CURRENT_SCHEMA_VERSION = 2;
     const SCHEMA_MIGRATIONS = {
-        // 예: 2: function migrateTo2() { /* mutate LS keys */ },
+        2: function migrateTo2() {
+            migrateAppliedFromBatchStorage();
+            migrateReviewOverridesStorage();
+        },
     };
 
     // v0.7.7 (#12): IndexedDB ring 백업 설정. LS 손실(quota/수동 삭제/다른 유저스크립트 충돌) 시 복구용.

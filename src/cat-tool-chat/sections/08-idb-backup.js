@@ -271,7 +271,7 @@
                 }
                 // v0.7.37 (#D11-P3): overwrite는 기존 runs 집합을 통째로 교체하므로
                 //   사라진 runId를 가리키던 applied-from-batch 기록을 같이 정리.
-                try { pruneAppliedFromBatchOrphans(restoredRuns); } catch (e) { dwarn('IDB 복원(overwrite): applied orphan 정리 실패', e); }
+                try { pruneAppliedFromBatchOrphans(new Set(Object.keys(restoredRuns))); } catch (e) { dwarn('IDB 복원(overwrite): applied orphan 정리 실패', e); }
             }
             const sOk = sc.sessions ? saveSessions(snap.sessions || {}) : true;
             const oOk = sc.overrides ? saveReviewOverrides(snap.overrides || {}) : true;
@@ -382,7 +382,7 @@
                 }
                 // v0.7.37 (#D11-P3): auto-restore도 overwrite와 동일하게 orphan applied 정리.
                 //   사전 LS empty 가드는 sessions/overrides/runs만 보고 applied-from-batch는 안 본다.
-                try { pruneAppliedFromBatchOrphans(snap.runs); } catch (e) { dwarn('IDB auto-restore: applied orphan 정리 실패', e); }
+                try { pruneAppliedFromBatchOrphans(new Set(Object.keys(snap.runs))); } catch (e) { dwarn('IDB auto-restore: applied orphan 정리 실패', e); }
             }
             toast(`IDB 백업 복원: 세션 ${sCount} / override ${oCount} / run ${rCount}`, 'success');
             return true;

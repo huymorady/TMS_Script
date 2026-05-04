@@ -2,14 +2,100 @@
     // ========================================================================
     // 리뷰 탭 인라인 수정 override (run+id 키, phase 데이터는 불변 유지)
     // ========================================================================
+    const REVIEW_OVERRIDE_ENTRY_VERSION = 2;
+    function isReviewOverrideObject(value) {
+        return !!(value && typeof value === 'object' && !Array.isArray(value));
+    }
+    function normalizeReviewOverrideEntry(entry) {
+        const migratedAt = new Date().toISOString();
+        if (typeof entry === 'string') {
+            return {
+                entry: {
+                    schemaVersion: REVIEW_OVERRIDE_ENTRY_VERSION,
+                    text: entry,
+                    updatedAt: Date.now(),
+                    migratedAt,
+                },
+                changed: true,
+            };
+        }
+        if (!isReviewOverrideObject(entry) || typeof entry.text !== 'string') {
+            return { entry: null, changed: true };
+        }
+        const updatedAt = Number(entry.updatedAt);
+        const normalized = {
+            schemaVersion: REVIEW_OVERRIDE_ENTRY_VERSION,
+            text: entry.text,
+            updatedAt: Number.isFinite(updatedAt) ? updatedAt : Date.now(),
+        };
+        if (typeof entry.migratedAt === 'string') normalized.migratedAt = entry.migratedAt;
+        else if (entry.schemaVersion !== REVIEW_OVERRIDE_ENTRY_VERSION || !Number.isFinite(updatedAt)) normalized.migratedAt = migratedAt;
+
+        const changed = entry.schemaVersion !== normalized.schemaVersion ||
+            entry.text !== normalized.text ||
+            Number(entry.updatedAt) !== normalized.updatedAt;
+        return { entry: normalized, changed };
+    }
+    function normalizeReviewOverridesMap(raw) {
+        const source = isReviewOverrideObject(raw) ? raw : {};
+        let changed = source !== raw;
+        const out = {};
+        let migratedCount = 0;
+        let droppedCount = 0;
+        for (const [runId, bucket] of Object.entries(source)) {
+            if (!isReviewOverrideObject(bucket)) {
+                changed = true;
+                droppedCount++;
+                continue;
+            }
+            const nextBucket = {};
+            for (const [stringId, entry] of Object.entries(bucket)) {
+                const id = normalizeId(stringId);
+                if (!id) {
+                    changed = true;
+                    droppedCount++;
+                    continue;
+                }
+                const normalized = normalizeReviewOverrideEntry(entry);
+                if (!normalized.entry) {
+                    changed = true;
+                    droppedCount++;
+                    continue;
+                }
+                nextBucket[id] = normalized.entry;
+                if (String(id) !== String(stringId) || normalized.changed) {
+                    changed = true;
+                    migratedCount++;
+                }
+            }
+            if (Object.keys(nextBucket).length) out[runId] = nextBucket;
+            else if (Object.keys(bucket).length) changed = true;
+        }
+        return { map: out, changed, migratedCount, droppedCount };
+    }
+    function migrateReviewOverridesStorage() {
+        const raw = lsGet(LS_KEYS.REVIEW_OVERRIDES, {});
+        const result = normalizeReviewOverridesMap(raw);
+        if (result.changed) {
+            lsSet(LS_KEYS.REVIEW_OVERRIDES, result.map);
+            try {
+                logActivity('cleanup', 'review override 저장 구조 마이그레이션', {
+                    migrated: result.migratedCount,
+                    dropped: result.droppedCount,
+                    version: REVIEW_OVERRIDE_ENTRY_VERSION,
+                });
+            } catch (_) {}
+        }
+        return result;
+    }
     function loadReviewOverrides() {
-        const v = lsGet(LS_KEYS.REVIEW_OVERRIDES, {});
         // v0.7.23 (#C2-P1-28): 객체 구조 가드.
-        return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+        // v0.8.18: 레거시 string entry를 v2 object entry로 one-time writeback.
+        return migrateReviewOverridesStorage().map;
     }
     function saveReviewOverrides(map) {
         // v0.7.21 (#B2): 저장 성공/실패를 호출부에 전파.
-        return lsSet(LS_KEYS.REVIEW_OVERRIDES, map);
+        return lsSet(LS_KEYS.REVIEW_OVERRIDES, normalizeReviewOverridesMap(map).map);
     }
     function getReviewOverride(runId, stringId) {
         if (!runId) return null;
@@ -26,7 +112,11 @@
         if (!runId) return;
         const all = loadReviewOverrides();
         const bucket = all[runId] || (all[runId] = {});
-        bucket[normalizeId(stringId)] = { text: String(text ?? ''), updatedAt: Date.now() };
+        bucket[normalizeId(stringId)] = {
+            schemaVersion: REVIEW_OVERRIDE_ENTRY_VERSION,
+            text: String(text ?? ''),
+            updatedAt: Date.now(),
+        };
         saveReviewOverrides(all);
         try { _bumpOverrideWriteCounter(); } catch (e) { dwarn('backup counter bump 실패', e); }
     }
@@ -47,16 +137,43 @@
         return bucket ? Object.keys(bucket).length : 0;
     }
 
+    function loadKnownRunsForReviewOverrideGc() {
+        try {
+            return (typeof loadBatchRuns === 'function') ? loadBatchRuns() : (lsGet(LS_KEYS.BATCH_RUNS, {}) || {});
+        } catch (e) {
+            try { dwarn('override GC: BATCH_RUNS 조회 실패', e); } catch (_) {}
+            return {};
+        }
+    }
+    function normalizeActiveRunIdForKnownRuns(knownRuns, activeRunId, options = {}) {
+        const normalized = activeRunId && knownRuns[activeRunId] ? activeRunId : null;
+        const staleActiveRunId = activeRunId && !normalized ? activeRunId : null;
+        if (staleActiveRunId && options.clearStaleActive === true) {
+            try { lsSet(LS_KEYS.ACTIVE_BATCH_RUN, null); } catch (_) {}
+            try { logActivity('cleanup', 'stale active batch run id 정리', { runId: staleActiveRunId }); } catch (_) {}
+        }
+        return { activeRunId: normalized, staleActiveRunId };
+    }
+    function buildReviewOverrideGcIndex(options = {}) {
+        const knownRuns = loadKnownRunsForReviewOverrideGc();
+        const rawActiveRunId = lsGet(LS_KEYS.ACTIVE_BATCH_RUN, null);
+        const active = normalizeActiveRunIdForKnownRuns(knownRuns, rawActiveRunId, options);
+        return {
+            knownRuns,
+            knownRunIds: new Set(Object.keys(knownRuns)),
+            activeRunId: active.activeRunId,
+            staleActiveRunId: active.staleActiveRunId,
+        };
+    }
+
     // 고아 override 정리 — 알려진 batch run 또는 활성 run 외 버킷 + 활성 run 내 phase3에 없는 ID 정리
     function gcOrphanReviewOverrides(options = {}) {
         const all = loadReviewOverrides();
         const allRunIds = Object.keys(all);
-        if (!allRunIds.length) return { removedRunIds: [], removedItems: [], totalItemsRemoved: 0, runIdsKept: [] };
+        if (!allRunIds.length) return { removedRunIds: [], removedItems: [], totalItemsRemoved: 0, runIdsKept: [], staleActiveRunId: null };
 
-        const knownRuns = lsGet(LS_KEYS.BATCH_RUNS, {}) || {};
-        const knownRunIds = new Set(Object.keys(knownRuns));
-        const activeRunId = lsGet(LS_KEYS.ACTIVE_BATCH_RUN, null);
-        if (activeRunId) knownRunIds.add(activeRunId);
+        const index = buildReviewOverrideGcIndex({ clearStaleActive: options.clearStaleActive !== false });
+        const { knownRuns, knownRunIds, activeRunId, staleActiveRunId } = index;
 
         const removedRunIds = [];
         const removedItems = [];
@@ -88,6 +205,7 @@
             removedItems,
             totalItemsRemoved: removedItems.length,
             runIdsKept: Object.keys(all),
+            staleActiveRunId,
         };
     }
 

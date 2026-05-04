@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.17 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.18 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -23,7 +23,6 @@
 
 | § | 라인 | 분류 | 내용 | 권장 조치 |
 |---|---|---|---|---|
-| §1 | 89 | 아키텍처 | `SCHEMA_MIGRATIONS`가 비어 있고 step 등록 강제 메커니즘 없음 | pre-commit 체크: `CURRENT_SCHEMA_VERSION` bump 시 step 추가 강제 |
 | §9 | 2490–2510 | 마이그 | 카테고리 ID 검증: 미래 ID(예: 99) silently drop. 버전 패스 없음 | snapshot에 `CATEGORY_ID_SET` 버전 저장, load 시 검증, 업그레이드 절차 문서화 |
 
 ---
@@ -58,13 +57,7 @@
 ### §11 / §12 (applied · override)
 | 라인 | 분류 | 내용 | 권장 |
 |---|---|---|---|
-| §11 L2947–2955 | 스키마 | 레거시 in-place 마이그 없음 — LS 영구 inflated | one-time 마이그 스크립트 |
-| §11 L2969–2977 | 성능 | `pruneOrphans`: Array → Set O(n) | 계약상 Set 강제 + assert |
-| §11 L2982 | 모호 | rid=null이 legacy인지 실제값인지 구분 불가 | migration flag/version 필드 |
-| §12 L3007 | 스키마 | §11과 동일 (in-place 미마이그) | 동일 one-time 스크립트 |
-| §12 L3087–3100 | 쿼리 | `gcOrphanOverrides`가 `BATCH_RUNS` 키와 cross-check 없음 | GC 전 fetch + 검증 |
-| §12 L3095–3110 | 디자인 | activeRunId가 stale이면 GC가 그 override 보존 | 계약 문서화: activeRunId∈BATCH_RUNS or null |
-| §12 L3037–3050 | 가드 | `countReviewOverridesForRun` re-run 가드 — 의도 모호 | clarify: phase45 in-progress 시만 |
+| - | - | 현재 활성 이슈 없음 | - |
 
 ### §13 / §14 / §15 (조립 · 워크플로우)
 | 라인 | 분류 | 내용 | 권장 |
@@ -131,6 +124,7 @@
 | §4/§15 0.8.15 | API/재시도 계약 | `fetchBatchNotes`가 100개 기본 청크에서 retryable 414/431/502/503/504 실패 시 청크를 절반으로 줄여 재시도하고, phase 결과 readback은 매 snapshot의 `fetchOk`를 검사한다. stale 결과는 짧은 확인 루프를 한 번 더 돈 뒤 최종 실패 처리 |
 | §5/§10 0.8.16 | 토큰/언어/최종 후보 | `TOKEN_PATTERN_PARTS`와 `buildTokenPattern`으로 보호 토큰 패턴을 조각화하고, `containsCjkIdeograph` 테스트로 Hangul/Kana false positive를 방지. `resolveFinalCandidate`가 `phase45_revision/phase45_keep/phase3/chat/none` 상태를 명시 |
 | §6/§10/§16 0.8.17 | DOM/반응형/렌더 | 번역 textarea 탐색을 `TRANSLATION_TEXTAREA_SELECTORS` + depth 기반 선택으로 바꾸고, visible segment fallback은 `rect.left` tie-break를 사용한다. 숨은 review 탭 렌더는 `requestReviewRender`로 지연하며, 좁은 모달에서 `tw-seg-info`를 2줄 clamp로 접는다 |
+| §1/§11/§12 0.8.18 | 저장소 마이그레이션 | `CURRENT_SCHEMA_VERSION=2`와 `SCHEMA_MIGRATIONS[2]`를 추가하고 applied/override 레거시 데이터를 one-time writeback한다. applied는 full text 대신 `hash+textLength` signature만 저장하며, override GC는 실제 `BATCH_RUNS` 키와 stale activeRunId를 같은 index helper로 판정한다 |
 
 ---
 

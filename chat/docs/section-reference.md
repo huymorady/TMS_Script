@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.17)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.18)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -18,7 +18,7 @@
 
 **주요 entry point.**
 - `LS_KEYS` — 스키마 키 dict
-- `CURRENT_SCHEMA_VERSION = 1`, `SCHEMA_MIGRATIONS = {}` (infra만)
+- `CURRENT_SCHEMA_VERSION = 2`, `SCHEMA_MIGRATIONS[2]` — applied/override 저장소 마이그레이션
 - `BACKUP_DB_NAME`, `BACKUP_SLOT_COUNT = 5`, `OVERRIDE_BACKUP_THRESHOLD = 10`, `SESSION_BACKUP_THRESHOLD = 30`
 - `STORAGE_TUNING_DEFAULTS`, `STORAGE_TUNING_LIMITS` — 워크스페이스 보관/성능 설정의 기본값과 허용 범위
 - `BATCH_NOTES_CHUNK_SIZE`, `BATCH_NOTES_CHUNK_MIN` — `string_notes` adaptive 조회의 기본/최소 청크
@@ -30,6 +30,7 @@
 
 **주의사항.**
 - v0.7.7 #10: 스키마 마이그레이션 placeholder. 키 변경 시 step 등록 + `CURRENT_SCHEMA_VERSION` bump 필수
+- v0.8.18: 첫 실사용 step `migrateTo2()`가 `migrateAppliedFromBatchStorage`와 `migrateReviewOverridesStorage`를 호출한다
 - v0.7.7 #12: ring 5 슬롯 round-robin (modulo)
 - v0.7.38 #D12: 카테고리 0–21 V3.1 spec 고정. 변경 시 LS 마이그 필요
 - v0.7.43: phase 슬롯 키 하드코드 `phase12 / phase3 / phase45`
@@ -278,15 +279,37 @@
 **주요 entry point.**
 - `hashTextShort(s)` — djb2 32-bit
 - `loadAppliedFromBatch()`, `saveAppliedFromBatch()`
+- `normalizeAppliedFromBatchRecord(entry)`, `migrateAppliedFromBatchStorage()` — 레거시 string/object → v2 signature writeback
+- `buildAppliedFromBatchRecord(runId, phase, text)` — full text 없이 signature record 생성
+- `getAppliedFromBatchTextState(record, currentText)` — `ok|drifted|unknown` 비교
+- `assertRunIdSet(allowedRunIds)` — orphan prune의 Set 계약 강제
 - `recordAppliedFromBatch(stringId, runId, phase, text)`
 - `getAppliedFromBatch(stringId)`, `clearAppliedFromBatch(stringId)`
 - `clearAppliedFromBatchByRunId(runId)`
 - `pruneAppliedFromBatchOrphans(allowedRunIds)` (v0.7.37)
 
+**데이터 구조.**
+```js
+{
+  [stringId]: {
+    schemaVersion: 2,
+    runId: string | null,
+    runIdMissingReason: string | null,
+    appliedAt: string | null,
+    phase,
+    hash,
+    textLength,
+    migratedAt?
+  }
+}
+```
+
 **주의사항.**
 - v0.7.36 #D10-P2: run 삭제 시 applied 자동 정리
 - v0.7.37 #D11-P3: skipGc 경로용 별도 prune 헬퍼
 - v0.8.12: `hash` 옆에 `textLength`를 함께 저장해 짧은 해시 충돌을 한 번 더 좁힌다
+- v0.8.18: `text` full snapshot은 더 이상 새 기록에 저장하지 않는다. 레거시 기록은 migration에서 `hash+textLength`로 축약된다
+- `pruneAppliedFromBatchOrphans`는 `Set`만 받는다. import/restore 호출부는 `new Set(Object.keys(runs))`를 넘겨야 한다
 
 ---
 
@@ -296,21 +319,25 @@
 
 **주요 entry point.**
 - `loadReviewOverrides()`, `saveReviewOverrides(map)` (boolean 반환)
+- `normalizeReviewOverrideEntry(entry)`, `migrateReviewOverridesStorage()` — 레거시 string → v2 entry writeback
 - `getReviewOverride(runId, stringId)`, `setReviewOverride(runId, stringId, text)`
 - `clearReviewOverride(runId, stringId)`, `clearOverridesForRun(runId)`
 - `countReviewOverridesForRun(runId)` — phase re-run 가드용
+- `buildReviewOverrideGcIndex({clearStaleActive})`, `normalizeActiveRunIdForKnownRuns()` — known run/stale active 판정
 - `gcOrphanReviewOverrides()` → `{removedRunIds, removedItems, totalItemsRemoved, runIdsKept}`
 - `nullifyDanglingImportedFromRunId(runId)`
 
 **데이터 구조.**
-- `{[runId]: {[stringId]: {text, updatedAt} | string(legacy)}}`
+- `{[runId]: {[stringId]: {schemaVersion: 2, text, updatedAt, migratedAt?}}}`
+- legacy string entry는 `loadReviewOverrides()` 또는 schema migration v2에서 v2 object로 writeback된다
 - 카운터 `OVERRIDE_WRITE_COUNTER`, threshold 10
 
 **주의사항.**
 - v0.7.7 #12: 카운터 기반 백업 트리거
 - v0.7.21 #B2: `saveReviewOverrides` boolean 반환
 - v0.7.32 #D6-P2-11: GC 시 dangling override + importedFromRunId 정리
-- 레거시 string→object on read (in-place 마이그 없음)
+- v0.8.18: `gcOrphanReviewOverrides`는 실제 `BATCH_RUNS` 키만 known run으로 인정한다. stale activeRunId는 preview에서 표시하고 confirmed GC에서 `ACTIVE_BATCH_RUN=null`로 정리한다
+- v0.8.18: phase 재실행 confirm은 `getOverridePreservationPromptMeta`가 담당한다. Phase 2/3처럼 final 후보에 영향 주는 rerun에서만 override 보존 경고를 띄운다
 
 ---
 

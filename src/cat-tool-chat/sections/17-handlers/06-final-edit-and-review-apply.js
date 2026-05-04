@@ -361,9 +361,9 @@
         const totalRuns = Object.keys(all).length;
         const totalItems = Object.values(all).reduce((sum, b) => sum + Object.keys(b || {}).length, 0);
         if (!totalItems) { toast('정리할 직접 수정 데이터가 없습니다.', 'info'); return; }
-        const knownRuns = lsGet(LS_KEYS.BATCH_RUNS, {}) || {};
-        const activeRunId = lsGet(LS_KEYS.ACTIVE_BATCH_RUN, null);
-        const orphanRunIds = Object.keys(all).filter(rid => !knownRuns[rid] && rid !== activeRunId);
+        const gcIndex = buildReviewOverrideGcIndex({ clearStaleActive: false });
+        const { knownRuns, knownRunIds, activeRunId, staleActiveRunId } = gcIndex;
+        const orphanRunIds = Object.keys(all).filter(rid => !knownRunIds.has(rid));
         const orphanItems = orphanRunIds.reduce((sum, rid) => sum + Object.keys(all[rid] || {}).length, 0);
 
         let prunedActive = 0;
@@ -382,6 +382,7 @@
         }
         const msg = `- 알려지지 않은 run: ${orphanRunIds.length}개 (항목 ${orphanItems}개)\n` +
             (prunedActive ? `- 활성 run 내 phase3에 없는 항목: ${prunedActive}개\n` : '') +
+            (staleActiveRunId ? `- stale activeRunId 정리: ${staleActiveRunId}\n` : '') +
             `\n총 ${removableItems}개 항목을 삭제합니다. 진행하시겠습니까?`;
         const ok = await twConfirm({ title: '직접 수정 데이터 정리', message: msg, danger: true });
         if (!ok) return;
