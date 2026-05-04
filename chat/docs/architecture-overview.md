@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.12 기준)
+# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.13 기준)
 
 대상 파일: `cat-tool-chat.user.js` (배포용 단일 IIFE), `src/cat-tool-chat/` (manifest 기반 원본).
 관련 문서:
@@ -116,6 +116,7 @@ happy path 한 번을 함수 체인으로 따라가면:
 ### 4.2 백업 커버리지 비대칭
 
 - IDB ring 백업 대상: 사용자 데이터(세션/프롬프트/카테고리/배치 결과/override)
+- 배치 결과의 raw payload는 기본 제외하며, 진단용으로 `buildBackupSnapshot(..., {includeRaw:true})`를 명시할 때만 포함
 - **백업 미포함**: `APPLIED_FROM_BATCH`, `COMPACT_MODE`, `ACTIVITY_LOG`, `VERBOSE_PROMPT_LOG_ENABLED`, `BACKUP_NEXT_SLOT`
   - Rationale: applied는 derived, compact/log/verbose는 cosmetic·debug, BACKUP_NEXT_SLOT은 operational
 
@@ -123,7 +124,7 @@ happy path 한 번을 함수 체인으로 따라가면:
 
 | 트리거 | 동작 | 잔여 위험 |
 |---|---|---|
-| `pruneExpiredSessions()` (modal open) | 30일 경과 세션 삭제 | 모달 안 열면 누적 |
+| `pruneExpiredSessions()` (modal maintenance) | 30일 경과 세션 삭제. v0.8.13부터 하루 1회 cadence | 모달 안 열면 누적 |
 | `saveBatchRuns(skipGc=false)` | createdAt/updatedAt 기준 상위 10개 + active 유지 | 8/D11에서 일부 경로는 `skipGc=true` |
 | `gcOrphanReviewOverrides()` | run 없는 override 정리 | TTL 없음 → 명시 호출 필요 |
 | `clearAppliedFromBatchByRunId()` (run 삭제 시) | 자동 호출 | restore/import의 skipGc 경로는 `pruneAppliedFromBatchOrphans()` 별도 |

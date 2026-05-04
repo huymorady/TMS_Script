@@ -3,7 +3,7 @@
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.12';
+    const SCRIPT_VERSION = '0.8.13';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -56,6 +56,8 @@
     const BACKUP_STORE = 'snapshots';
     const BACKUP_SLOT_COUNT = 5;
     const OVERRIDE_BACKUP_THRESHOLD = 10;
+    const IDB_REQUEST_TIMEOUT_MS = 8000;
+    const IDB_TRANSACTION_TIMEOUT_MS = 10000;
     // v0.7.23 (#C2-P1-13): 세션 쓰기 누적 N회마다 자동 백업. override 보다 빈도가 높아서 threshold는 크게.
     const SESSION_BACKUP_THRESHOLD = 30;
 
@@ -143,6 +145,7 @@
     // 세션 관리 설정
     const SESSION_TTL_DAYS = 30;        // 30일 지난 세션은 자동 삭제
     const SESSION_CHECK_INTERVAL = 500; // ms, 세그먼트 변경 감지 폴링 주기
+    const MODAL_MAINTENANCE_INTERVAL_MS = 24 * 60 * 60 * 1000; // 모달 open 유지보수 재실행 간격
     const BATCH_DEFAULT_PAGE_SIZE = 50;
     // localStorage quota 보호용: 최근 N개 run만 보관. activeRunId는 잘리지 않음.
     const BATCH_RUNS_LIMIT = 10;

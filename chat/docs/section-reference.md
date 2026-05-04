@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.12)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.13)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -166,7 +166,7 @@
 - `getSession(stringId)`, `setSession(stringId, session)`
 - `clearSession(stringId)`, `clearAllSessions()`
 - `pruneExpiredSessions()` (modal open 시 호출)
-- `getSessionStats()`, `getWorkspaceStats()` — 집계
+- `getSessionStats()`, `getWorkspaceStats()` — 집계. `getWorkspaceStats()`는 부분 실패를 `hasErrors/errors[]`로 함께 반환
 
 **데이터 구조.**
 - 세션: `{messages: [{role:'user'|'ai', content}], system?, source?: 'manual'|'batch_import', importedFromRunId?, importedAt?, updated}`
@@ -175,6 +175,7 @@
 **주의사항.**
 - v0.7.23 #C2-P1-13: 세션 쓰기마다 카운터 bump → threshold 30회마다 IDB backup
 - v0.7.23 #C2-P1-28: load 시 object 가드 (Array면 `{}` 폴백, 그러나 silent)
+- v0.8.13: workspace stats에서 sessions/prompts/runs/overrides/LS 크기 계산 중 일부가 실패해도 나머지 값을 표시하고, 실패 소스는 워크스페이스 카드에 경고로 노출
 - TTL은 modal open 시에만 prune
 
 ---
@@ -185,9 +186,9 @@
 
 **주요 entry point.**
 - `openBackupDb()` — lazy singleton. 성공한 DB 연결은 캐시하고, open 실패는 캐시 해제 후 다음 호출에서 재시도
-- `writeBackupSlot(snapshot)` — round-robin via `BACKUP_NEXT_SLOT`
-- `readAllBackupSlots()`, `getLatestBackupSnapshot()`
-- `buildBackupSnapshot(trigger)` — sessions/overrides/runs (raw·promptLog·.raw 제외)
+- `writeBackupSlot(snapshot)` — round-robin via `BACKUP_NEXT_SLOT`. IDB transaction timeout과 request error path를 단일 settle 가드로 처리
+- `readAllBackupSlots()`, `getLatestBackupSnapshot()` — 최신 슬롯은 `savedAt` parsed timestamp 기준으로 정렬
+- `buildBackupSnapshot(trigger, options)` — sessions/overrides/runs. 기본은 raw·promptLog·.raw 제외, `{includeRaw:true}`면 raw payload 보존
 - `triggerBackupAsync(reason)` — threshold 체크 후 write
 - `maybeRestoreFromBackup()` — LS 비어 있고 IDB에 있으면 prompt
 - `restoreFromBackupSlot(slot, scope)` — scope 부분 복원 (v0.7.24)
@@ -196,6 +197,7 @@
 - IDB: `tms-workflow-backup` v1, store `snapshots`, keyPath `slot`
 - snapshot: `{slot, savedAt(ISO), schemaVersion, trigger, sessions, overrides, runs}`
 - trigger: `manual|override-threshold|run-complete|restore-init`
+- timeout: request 8초, write transaction 10초. timeout은 LS source-of-truth를 바꾸지 않고 백업 실패로만 보고
 
 **주의사항.**
 - v0.7.30 #D4-P1-5: import/restore 원자성 (`_priorSnapshot`/`_rollbackImport`), UI 슬롯 복원은 `await createBackupNow`로 사전 백업 보장
@@ -456,10 +458,11 @@ run = {
 
 ## §18 모달 Show/Hide + 자동 감지 (L8067–8259)
 
-**목적.** showModal/hideModal, segment 자동 감지(0.5s polling, epoch 가드), `loadSegmentInfo` race 가드.
+**목적.** showModal/hideModal, modal-open maintenance, segment 자동 감지(0.5s polling, epoch 가드), `loadSegmentInfo` race 가드.
 
 **주요 entry point.**
-- `showModal()` — schema 체크 → IDB restore prompt → session prune → batch sync → render
+- `showModal()` — `runModalOpenMaintenance()` → batch sync → render
+- `runModalOpenMaintenance()` — schema/IDB restore는 userscript 세션당 1회, 손상 LS 격리/세션 prune은 하루 1회 cadence로 실행
 - `hideModal()`
 - `loadSegmentInfo(stringId)` — token+epoch race 가드
 - `startSegmentWatcher()`, `stopSegmentWatcher()`
@@ -468,6 +471,7 @@ run = {
 - v0.7.22 #C1-P1-7: token+stringId stale 가드
 - v0.7.29 #D3-P1-7: `currentSegment = null` 진입 초기화
 - v0.8.11: `showModal()` 진입 maintenance에서 오래된 손상 LS 격리 키를 정리
+- v0.8.13: 모달을 여러 번 열어도 schema/IDB/prune 유지보수를 매번 반복하지 않도록 캐시
 - watcher 폴링 500ms 하드코드
 
 ---
@@ -591,4 +595,4 @@ run = {
 - v0.7.26 #C5-P1-18 → v0.7.36 #D10-P2: opt-out → opt-in 전환
 - v0.8.10: `getDebugSurfaceSetting`/`isDebugSurfaceEnabled`를 테스트 export에 포함해 on/off/오타 분기를 고정
 - INPUT 포커스 시 차단, TEXTAREA는 허용
-- showModal 실패 시 `alert()` (toast 아닌 점 주의)
+- showModal 실패 시 `notifyModalOpenFailure()`가 toast와 Activity 로그로 보고

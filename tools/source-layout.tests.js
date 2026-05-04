@@ -132,6 +132,27 @@ const lifecyclePath = path.join(
   "sections",
   "18-modal-lifecycle.js",
 );
+const constantsPath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "01-constants.js",
+);
+const sessionsPath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "07-sessions.js",
+);
+const backupPath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "08-idb-backup.js",
+);
 
 function readManifestFiles() {
   return JSON.parse(fs.readFileSync(manifestPath, "utf8")).files;
@@ -203,6 +224,18 @@ function readActivitySource() {
 
 function readLifecycleSource() {
   return fs.readFileSync(lifecyclePath, "utf8");
+}
+
+function readConstantsSource() {
+  return fs.readFileSync(constantsPath, "utf8");
+}
+
+function readSessionsSource() {
+  return fs.readFileSync(sessionsPath, "utf8");
+}
+
+function readBackupSource() {
+  return fs.readFileSync(backupPath, "utf8");
 }
 
 function extractOnRunBatchPhase(source) {
@@ -595,5 +628,51 @@ test("storage and activity infra use focused maintenance helpers", () => {
   assert.ok(
     lifecycle.includes("pruneCorruptedStorageQuarantine();"),
     "modal-open maintenance should prune old corrupted localStorage keys",
+  );
+});
+
+test("storage backup maintenance is timeout, timestamp, and cache aware", () => {
+  const constants = readConstantsSource();
+  const sessions = readSessionsSource();
+  const backup = readBackupSource();
+  const lifecycle = readLifecycleSource();
+  const workspace = readSettingsWorkspaceSource();
+
+  [
+    "const IDB_REQUEST_TIMEOUT_MS",
+    "const IDB_TRANSACTION_TIMEOUT_MS",
+    "const MODAL_MAINTENANCE_INTERVAL_MS",
+  ].forEach((snippet) => {
+    assert.ok(constants.includes(snippet), `constants should include ${snippet}`);
+  });
+
+  [
+    "function settleIdbOnce(",
+    "function _idbReq(req, {",
+    "function parseBackupSavedAt(",
+    "function _stripRunForBackup(run, { includeRaw = false } = {})",
+    "function buildBackupSnapshot(trigger = 'manual', options = {})",
+    "timerRef.id = setTimeout(() =>",
+    "putReq.onerror = () =>",
+  ].forEach((snippet) => {
+    assert.ok(backup.includes(snippet), `backup helpers should include ${snippet}`);
+  });
+
+  assert.ok(
+    backup.includes("parseBackupSavedAt(b) - parseBackupSavedAt(a)"),
+    "latest backup sort should use parsed timestamps",
+  );
+  assert.ok(
+    sessions.includes("hasErrors: errors.length > 0"),
+    "workspace stats should expose a partial-failure flag",
+  );
+  assert.ok(
+    workspace.includes("ws.hasErrors"),
+    "workspace stats UI should surface partial stat failures",
+  );
+  assert.ok(
+    lifecycle.includes("async function runModalOpenMaintenance(") &&
+      lifecycle.includes("await runModalOpenMaintenance();"),
+    "modal open should delegate cached maintenance",
   );
 });

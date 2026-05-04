@@ -87,10 +87,22 @@
     // v0.7.9: 워크스페이스 전체 통계 (sessions + prompts + runs + overrides + IDB slots + LS approx)
     // 설정 패널 "📊 저장 현황" 카드와 관리 섹션이 공유.
     function getWorkspaceStats() {
-        const sessions = (() => { try { return loadSessions(); } catch { return {}; } })();
-        const prompts = (() => { try { return loadPrompts(); } catch { return []; } })();
-        const runs = (() => { try { return loadBatchRuns(); } catch { return {}; } })();
-        const overrides = (() => { try { return loadReviewOverrides(); } catch { return {}; } })();
+        const errors = [];
+        const safeRead = (source, read, fallback) => {
+            try {
+                return read();
+            } catch (e) {
+                errors.push({
+                    source,
+                    message: e && e.message ? e.message : String(e),
+                });
+                return fallback;
+            }
+        };
+        const sessions = safeRead('sessions', () => loadSessions(), {});
+        const prompts = safeRead('prompts', () => loadPrompts(), []);
+        const runs = safeRead('batchRuns', () => loadBatchRuns(), {});
+        const overrides = safeRead('reviewOverrides', () => loadReviewOverrides(), {});
 
         const sessionCount = Object.keys(sessions).length;
         const promptCount = Array.isArray(prompts) ? prompts.length : 0;
@@ -116,13 +128,20 @@
                 const v = localStorage.getItem(k);
                 if (v != null) lsBytes += k.length + v.length;
             }
-        } catch {}
+        } catch (e) {
+            errors.push({
+                source: 'localStorage',
+                message: e && e.message ? e.message : String(e),
+            });
+        }
         const lsKb = (lsBytes / 1024).toFixed(1);
 
         return {
             sessionCount, promptCount, runCount,
             overrideCount, orphanOverrideRunCount, orphanOverrideEntryCount,
             lsBytes, lsKb,
+            errors,
+            hasErrors: errors.length > 0,
         };
     }
 

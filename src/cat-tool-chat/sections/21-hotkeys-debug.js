@@ -97,7 +97,9 @@
             // 배치 패널 카드 통계
             buildBatchSummaryStats,
             // IDB backup helpers
-            openBackupDb,
+            openBackupDb, buildBackupSnapshot, _stripRunForBackup,
+            // storage/maintenance helpers
+            getWorkspaceStats, runModalOpenMaintenance,
             // misc
             escapeHtml, LS_KEYS,
             getDebugSurfaceSetting, isDebugSurfaceEnabled,

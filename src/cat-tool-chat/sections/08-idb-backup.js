@@ -35,41 +35,84 @@
         return openPromise;
     }
 
-    function _idbReq(req) {
+    function settleIdbOnce(resolve, reject, timerRef) {
+        let settled = false;
+        return (ok, value) => {
+            if (settled) return;
+            settled = true;
+            if (timerRef && timerRef.id) clearTimeout(timerRef.id);
+            if (ok) resolve(value);
+            else reject(value);
+        };
+    }
+
+    function _idbReq(req, { label = 'IDB request', timeoutMs = IDB_REQUEST_TIMEOUT_MS } = {}) {
         return new Promise((resolve, reject) => {
-            req.onsuccess = () => resolve(req.result);
-            req.onerror = () => reject(req.error);
+            const timerRef = { id: null };
+            const settle = settleIdbOnce(resolve, reject, timerRef);
+            timerRef.id = setTimeout(() => {
+                settle(false, new Error(`${label} timed out after ${timeoutMs}ms`));
+            }, timeoutMs);
+            try {
+                req.onsuccess = () => settle(true, req.result);
+                req.onerror = () => settle(false, req.error || new Error(`${label} failed`));
+            } catch (e) {
+                settle(false, e);
+            }
         });
     }
 
     async function writeBackupSlot(snapshot) {
         const db = await openBackupDb();
         return new Promise((resolve, reject) => {
-            const tx = db.transaction(BACKUP_STORE, 'readwrite');
-            tx.oncomplete = () => resolve(snapshot.slot);
-            tx.onerror = () => reject(tx.error);
-            tx.onabort = () => reject(tx.error || new Error('tx aborted'));
-            tx.objectStore(BACKUP_STORE).put(snapshot);
+            const timerRef = { id: null };
+            const settle = settleIdbOnce(resolve, reject, timerRef);
+            timerRef.id = setTimeout(() => {
+                settle(false, new Error(`IDB backup transaction timed out after ${IDB_TRANSACTION_TIMEOUT_MS}ms`));
+            }, IDB_TRANSACTION_TIMEOUT_MS);
+            try {
+                const tx = db.transaction(BACKUP_STORE, 'readwrite');
+                tx.oncomplete = () => settle(true, snapshot.slot);
+                tx.onerror = () => settle(false, tx.error || new Error('IDB backup transaction failed'));
+                tx.onabort = () => settle(false, tx.error || new Error('IDB backup transaction aborted'));
+                const putReq = tx.objectStore(BACKUP_STORE).put(snapshot);
+                putReq.onerror = () => settle(false, putReq.error || tx.error || new Error('IDB backup put failed'));
+            } catch (e) {
+                settle(false, e);
+            }
         });
     }
 
     async function readAllBackupSlots() {
         const db = await openBackupDb();
-        const tx = db.transaction(BACKUP_STORE, 'readonly');
-        const all = await _idbReq(tx.objectStore(BACKUP_STORE).getAll());
+        let req;
+        try {
+            const tx = db.transaction(BACKUP_STORE, 'readonly');
+            req = tx.objectStore(BACKUP_STORE).getAll();
+        } catch (e) {
+            throw e;
+        }
+        const all = await _idbReq(req, { label: 'IDB backup getAll' });
         return Array.isArray(all) ? all : [];
+    }
+
+    function parseBackupSavedAt(snapshot) {
+        const t = Date.parse(snapshot && snapshot.savedAt || '');
+        return Number.isFinite(t) ? t : 0;
     }
 
     async function getLatestBackupSnapshot() {
         const all = await readAllBackupSlots().catch(() => []);
         if (!all.length) return null;
-        all.sort((a, b) => String(b.savedAt || '').localeCompare(String(a.savedAt || '')));
+        all.sort((a, b) => parseBackupSavedAt(b) - parseBackupSavedAt(a)
+            || Number(b && b.slot || 0) - Number(a && a.slot || 0));
         return all[0];
     }
 
-    function _stripRunForBackup(run) {
+    function _stripRunForBackup(run, { includeRaw = false } = {}) {
         if (!run || typeof run !== 'object') return run;
         const out = { ...run };
+        if (includeRaw) return out;
         // raw segments: 무겁고 서버에서 다시 받을 수 있음 — 백업 제외
         delete out.segments;
         // v0.7.42: verbose prompt 로그는 디버깅 전용이므로 백업에서 제외.
@@ -85,13 +128,13 @@
         return out;
     }
 
-    function buildBackupSnapshot(trigger = 'manual') {
+    function buildBackupSnapshot(trigger = 'manual', options = {}) {
         const sessions = (() => { try { return loadSessions(); } catch { return {}; } })();
         const overrides = (() => { try { return loadReviewOverrides(); } catch { return {}; } })();
         const runsRaw = (() => { try { return loadBatchRuns(); } catch { return {}; } })();
         const runs = {};
         for (const [id, r] of Object.entries(runsRaw)) {
-            runs[id] = _stripRunForBackup(r);
+            runs[id] = _stripRunForBackup(r, options);
         }
         return {
             // slot은 호출부에서 결정

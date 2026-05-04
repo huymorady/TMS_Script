@@ -8,6 +8,12 @@
             const overrideCell = ws.orphanOverrideEntryCount > 0
                 ? `${ws.overrideCount}개 <span class="tw-ws-warn-badge" title="${ws.orphanOverrideRunCount}개 run의 ${ws.orphanOverrideEntryCount}개 override가 고아">⚠ orphan ${ws.orphanOverrideEntryCount}</span>`
                 : `${ws.overrideCount}개`;
+            const statErrorTitle = ws.hasErrors
+                ? (ws.errors || []).map(e => `${e.source}: ${e.message}`).join('\n')
+                : '';
+            const statErrorRow = ws.hasErrors
+                ? `<div class="tw-stat-row"><span class="tw-stat-label">상태 경고</span><span class="tw-stat-value"><span class="tw-ws-warn-badge" title="${escapeHtml(statErrorTitle)}">부분 실패 ${Number((ws.errors || []).length) || 0}개</span></span></div>`
+                : '';
             statBody.innerHTML = `
                 <div class="tw-stat-row"><span class="tw-stat-label">💬 채팅 세션</span><span class="tw-stat-value">${ws.sessionCount}개</span></div>
                 <div class="tw-stat-row"><span class="tw-stat-label">📝 시스템 프롬프트</span><span class="tw-stat-value">${ws.promptCount}개</span></div>
@@ -15,6 +21,7 @@
                 <div class="tw-stat-row"><span class="tw-stat-label">✂ Override</span><span class="tw-stat-value">${overrideCell}</span></div>
                 <div class="tw-stat-row"><span class="tw-stat-label">가장 오래된 세션</span><span class="tw-stat-value">${sStats.oldestDays}일 전</span></div>
                 <div class="tw-stat-row"><span class="tw-stat-label">로컬스토리지 사용량</span><span class="tw-stat-value">${ws.lsKb} KB <span style="color:#666">(~${pct}% / 5MB)</span></span></div>
+                ${statErrorRow}
                 <div class="tw-ws-quota-bar"><div class="tw-ws-quota-bar-fill" style="width:${pct}%"></div></div>
             `;
         }

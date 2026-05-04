@@ -6,6 +6,38 @@
     // race 가드: 이전 watcher의 in-flight loadSegmentInfo()가 다음 watcher가 시작된 뒤
     // 늦게 도착해서 stale render를 트리거하는 것을 막기 위한 epoch.
     let segmentWatcherEpoch = 0;
+    const modalOpenMaintenanceState = {
+        schemaChecked: false,
+        backupRestoreChecked: false,
+        lastPruneAt: 0,
+    };
+
+    async function runModalOpenMaintenance(now = Date.now()) {
+        if (!modalOpenMaintenanceState.schemaChecked) {
+            try { ensureSchemaVersion(); }
+            catch (e) { console.warn('schema version 가드 실패', e); }
+            finally { modalOpenMaintenanceState.schemaChecked = true; }
+        }
+
+        const shouldRunDailyPrune = !modalOpenMaintenanceState.lastPruneAt
+            || (now - modalOpenMaintenanceState.lastPruneAt) >= MODAL_MAINTENANCE_INTERVAL_MS;
+        if (shouldRunDailyPrune) {
+            try { pruneCorruptedStorageQuarantine(); }
+            catch (e) { dwarn('LS 손상 격리 정리 실패', e); }
+        }
+
+        if (!modalOpenMaintenanceState.backupRestoreChecked) {
+            modalOpenMaintenanceState.backupRestoreChecked = true;
+            try { await maybeRestoreFromBackup(); }
+            catch (e) { dwarn('IDB 백업 복원 체크 실패', e); }
+        }
+
+        if (shouldRunDailyPrune) {
+            try { pruneExpiredSessions(); }
+            catch (e) { console.warn('세션 정리 실패', e); }
+            modalOpenMaintenanceState.lastPruneAt = now;
+        }
+    }
 
     // 모달 열린 동안 세그먼트 변경 자동 감지
     function startSegmentWatcher() {
@@ -52,15 +84,7 @@
             return;
         }
 
-        // v0.7.7 (#10): LS 스키마 버전 가드 — 마이그레이션 step 실행 (현재는 infra만)
-        try { ensureSchemaVersion(); } catch (e) { console.warn('schema version 가드 실패', e); }
-        try { pruneCorruptedStorageQuarantine(); } catch (e) { dwarn('LS 손상 격리 정리 실패', e); }
-
-        // v0.7.7 (#12): IDB 백업 자동 복원 — LS가 비어 있고 백업이 있을 때만 prompt
-        try { await maybeRestoreFromBackup(); } catch (e) { dwarn('IDB 백업 복원 체크 실패', e); }
-
-        // 만료된 세션 자동 정리 (백그라운드)
-        try { pruneExpiredSessions(); } catch (e) { console.warn('세션 정리 실패', e); }
+        await runModalOpenMaintenance();
 
         currentStringId = stringId;
 

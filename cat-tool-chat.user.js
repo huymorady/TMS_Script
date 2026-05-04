@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.12
+// @version      0.8.13
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,7 +14,7 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.12)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.13)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~48
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............ ~151
@@ -48,7 +48,7 @@
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.12';
+    const SCRIPT_VERSION = '0.8.13';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -101,6 +101,8 @@
     const BACKUP_STORE = 'snapshots';
     const BACKUP_SLOT_COUNT = 5;
     const OVERRIDE_BACKUP_THRESHOLD = 10;
+    const IDB_REQUEST_TIMEOUT_MS = 8000;
+    const IDB_TRANSACTION_TIMEOUT_MS = 10000;
     // v0.7.23 (#C2-P1-13): 세션 쓰기 누적 N회마다 자동 백업. override 보다 빈도가 높아서 threshold는 크게.
     const SESSION_BACKUP_THRESHOLD = 30;
 
@@ -188,6 +190,7 @@
     // 세션 관리 설정
     const SESSION_TTL_DAYS = 30;        // 30일 지난 세션은 자동 삭제
     const SESSION_CHECK_INTERVAL = 500; // ms, 세그먼트 변경 감지 폴링 주기
+    const MODAL_MAINTENANCE_INTERVAL_MS = 24 * 60 * 60 * 1000; // 모달 open 유지보수 재실행 간격
     const BATCH_DEFAULT_PAGE_SIZE = 50;
     // localStorage quota 보호용: 최근 N개 run만 보관. activeRunId는 잘리지 않음.
     const BATCH_RUNS_LIMIT = 10;
@@ -1737,10 +1740,22 @@
     // v0.7.9: 워크스페이스 전체 통계 (sessions + prompts + runs + overrides + IDB slots + LS approx)
     // 설정 패널 "📊 저장 현황" 카드와 관리 섹션이 공유.
     function getWorkspaceStats() {
-        const sessions = (() => { try { return loadSessions(); } catch { return {}; } })();
-        const prompts = (() => { try { return loadPrompts(); } catch { return []; } })();
-        const runs = (() => { try { return loadBatchRuns(); } catch { return {}; } })();
-        const overrides = (() => { try { return loadReviewOverrides(); } catch { return {}; } })();
+        const errors = [];
+        const safeRead = (source, read, fallback) => {
+            try {
+                return read();
+            } catch (e) {
+                errors.push({
+                    source,
+                    message: e && e.message ? e.message : String(e),
+                });
+                return fallback;
+            }
+        };
+        const sessions = safeRead('sessions', () => loadSessions(), {});
+        const prompts = safeRead('prompts', () => loadPrompts(), []);
+        const runs = safeRead('batchRuns', () => loadBatchRuns(), {});
+        const overrides = safeRead('reviewOverrides', () => loadReviewOverrides(), {});
 
         const sessionCount = Object.keys(sessions).length;
         const promptCount = Array.isArray(prompts) ? prompts.length : 0;
@@ -1766,13 +1781,20 @@
                 const v = localStorage.getItem(k);
                 if (v != null) lsBytes += k.length + v.length;
             }
-        } catch {}
+        } catch (e) {
+            errors.push({
+                source: 'localStorage',
+                message: e && e.message ? e.message : String(e),
+            });
+        }
         const lsKb = (lsBytes / 1024).toFixed(1);
 
         return {
             sessionCount, promptCount, runCount,
             overrideCount, orphanOverrideRunCount, orphanOverrideEntryCount,
             lsBytes, lsKb,
+            errors,
+            hasErrors: errors.length > 0,
         };
     }
 
@@ -2295,41 +2317,84 @@
         return openPromise;
     }
 
-    function _idbReq(req) {
+    function settleIdbOnce(resolve, reject, timerRef) {
+        let settled = false;
+        return (ok, value) => {
+            if (settled) return;
+            settled = true;
+            if (timerRef && timerRef.id) clearTimeout(timerRef.id);
+            if (ok) resolve(value);
+            else reject(value);
+        };
+    }
+
+    function _idbReq(req, { label = 'IDB request', timeoutMs = IDB_REQUEST_TIMEOUT_MS } = {}) {
         return new Promise((resolve, reject) => {
-            req.onsuccess = () => resolve(req.result);
-            req.onerror = () => reject(req.error);
+            const timerRef = { id: null };
+            const settle = settleIdbOnce(resolve, reject, timerRef);
+            timerRef.id = setTimeout(() => {
+                settle(false, new Error(`${label} timed out after ${timeoutMs}ms`));
+            }, timeoutMs);
+            try {
+                req.onsuccess = () => settle(true, req.result);
+                req.onerror = () => settle(false, req.error || new Error(`${label} failed`));
+            } catch (e) {
+                settle(false, e);
+            }
         });
     }
 
     async function writeBackupSlot(snapshot) {
         const db = await openBackupDb();
         return new Promise((resolve, reject) => {
-            const tx = db.transaction(BACKUP_STORE, 'readwrite');
-            tx.oncomplete = () => resolve(snapshot.slot);
-            tx.onerror = () => reject(tx.error);
-            tx.onabort = () => reject(tx.error || new Error('tx aborted'));
-            tx.objectStore(BACKUP_STORE).put(snapshot);
+            const timerRef = { id: null };
+            const settle = settleIdbOnce(resolve, reject, timerRef);
+            timerRef.id = setTimeout(() => {
+                settle(false, new Error(`IDB backup transaction timed out after ${IDB_TRANSACTION_TIMEOUT_MS}ms`));
+            }, IDB_TRANSACTION_TIMEOUT_MS);
+            try {
+                const tx = db.transaction(BACKUP_STORE, 'readwrite');
+                tx.oncomplete = () => settle(true, snapshot.slot);
+                tx.onerror = () => settle(false, tx.error || new Error('IDB backup transaction failed'));
+                tx.onabort = () => settle(false, tx.error || new Error('IDB backup transaction aborted'));
+                const putReq = tx.objectStore(BACKUP_STORE).put(snapshot);
+                putReq.onerror = () => settle(false, putReq.error || tx.error || new Error('IDB backup put failed'));
+            } catch (e) {
+                settle(false, e);
+            }
         });
     }
 
     async function readAllBackupSlots() {
         const db = await openBackupDb();
-        const tx = db.transaction(BACKUP_STORE, 'readonly');
-        const all = await _idbReq(tx.objectStore(BACKUP_STORE).getAll());
+        let req;
+        try {
+            const tx = db.transaction(BACKUP_STORE, 'readonly');
+            req = tx.objectStore(BACKUP_STORE).getAll();
+        } catch (e) {
+            throw e;
+        }
+        const all = await _idbReq(req, { label: 'IDB backup getAll' });
         return Array.isArray(all) ? all : [];
+    }
+
+    function parseBackupSavedAt(snapshot) {
+        const t = Date.parse(snapshot && snapshot.savedAt || '');
+        return Number.isFinite(t) ? t : 0;
     }
 
     async function getLatestBackupSnapshot() {
         const all = await readAllBackupSlots().catch(() => []);
         if (!all.length) return null;
-        all.sort((a, b) => String(b.savedAt || '').localeCompare(String(a.savedAt || '')));
+        all.sort((a, b) => parseBackupSavedAt(b) - parseBackupSavedAt(a)
+            || Number(b && b.slot || 0) - Number(a && a.slot || 0));
         return all[0];
     }
 
-    function _stripRunForBackup(run) {
+    function _stripRunForBackup(run, { includeRaw = false } = {}) {
         if (!run || typeof run !== 'object') return run;
         const out = { ...run };
+        if (includeRaw) return out;
         // raw segments: 무겁고 서버에서 다시 받을 수 있음 — 백업 제외
         delete out.segments;
         // v0.7.42: verbose prompt 로그는 디버깅 전용이므로 백업에서 제외.
@@ -2345,13 +2410,13 @@
         return out;
     }
 
-    function buildBackupSnapshot(trigger = 'manual') {
+    function buildBackupSnapshot(trigger = 'manual', options = {}) {
         const sessions = (() => { try { return loadSessions(); } catch { return {}; } })();
         const overrides = (() => { try { return loadReviewOverrides(); } catch { return {}; } })();
         const runsRaw = (() => { try { return loadBatchRuns(); } catch { return {}; } })();
         const runs = {};
         for (const [id, r] of Object.entries(runsRaw)) {
-            runs[id] = _stripRunForBackup(r);
+            runs[id] = _stripRunForBackup(r, options);
         }
         return {
             // slot은 호출부에서 결정
@@ -8396,6 +8461,38 @@
     // race 가드: 이전 watcher의 in-flight loadSegmentInfo()가 다음 watcher가 시작된 뒤
     // 늦게 도착해서 stale render를 트리거하는 것을 막기 위한 epoch.
     let segmentWatcherEpoch = 0;
+    const modalOpenMaintenanceState = {
+        schemaChecked: false,
+        backupRestoreChecked: false,
+        lastPruneAt: 0,
+    };
+
+    async function runModalOpenMaintenance(now = Date.now()) {
+        if (!modalOpenMaintenanceState.schemaChecked) {
+            try { ensureSchemaVersion(); }
+            catch (e) { console.warn('schema version 가드 실패', e); }
+            finally { modalOpenMaintenanceState.schemaChecked = true; }
+        }
+
+        const shouldRunDailyPrune = !modalOpenMaintenanceState.lastPruneAt
+            || (now - modalOpenMaintenanceState.lastPruneAt) >= MODAL_MAINTENANCE_INTERVAL_MS;
+        if (shouldRunDailyPrune) {
+            try { pruneCorruptedStorageQuarantine(); }
+            catch (e) { dwarn('LS 손상 격리 정리 실패', e); }
+        }
+
+        if (!modalOpenMaintenanceState.backupRestoreChecked) {
+            modalOpenMaintenanceState.backupRestoreChecked = true;
+            try { await maybeRestoreFromBackup(); }
+            catch (e) { dwarn('IDB 백업 복원 체크 실패', e); }
+        }
+
+        if (shouldRunDailyPrune) {
+            try { pruneExpiredSessions(); }
+            catch (e) { console.warn('세션 정리 실패', e); }
+            modalOpenMaintenanceState.lastPruneAt = now;
+        }
+    }
 
     // 모달 열린 동안 세그먼트 변경 자동 감지
     function startSegmentWatcher() {
@@ -8442,15 +8539,7 @@
             return;
         }
 
-        // v0.7.7 (#10): LS 스키마 버전 가드 — 마이그레이션 step 실행 (현재는 infra만)
-        try { ensureSchemaVersion(); } catch (e) { console.warn('schema version 가드 실패', e); }
-        try { pruneCorruptedStorageQuarantine(); } catch (e) { dwarn('LS 손상 격리 정리 실패', e); }
-
-        // v0.7.7 (#12): IDB 백업 자동 복원 — LS가 비어 있고 백업이 있을 때만 prompt
-        try { await maybeRestoreFromBackup(); } catch (e) { dwarn('IDB 백업 복원 체크 실패', e); }
-
-        // 만료된 세션 자동 정리 (백그라운드)
-        try { pruneExpiredSessions(); } catch (e) { console.warn('세션 정리 실패', e); }
+        await runModalOpenMaintenance();
 
         currentStringId = stringId;
 
@@ -9772,6 +9861,12 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             const overrideCell = ws.orphanOverrideEntryCount > 0
                 ? `${ws.overrideCount}개 <span class="tw-ws-warn-badge" title="${ws.orphanOverrideRunCount}개 run의 ${ws.orphanOverrideEntryCount}개 override가 고아">⚠ orphan ${ws.orphanOverrideEntryCount}</span>`
                 : `${ws.overrideCount}개`;
+            const statErrorTitle = ws.hasErrors
+                ? (ws.errors || []).map(e => `${e.source}: ${e.message}`).join('\n')
+                : '';
+            const statErrorRow = ws.hasErrors
+                ? `<div class="tw-stat-row"><span class="tw-stat-label">상태 경고</span><span class="tw-stat-value"><span class="tw-ws-warn-badge" title="${escapeHtml(statErrorTitle)}">부분 실패 ${Number((ws.errors || []).length) || 0}개</span></span></div>`
+                : '';
             statBody.innerHTML = `
                 <div class="tw-stat-row"><span class="tw-stat-label">💬 채팅 세션</span><span class="tw-stat-value">${ws.sessionCount}개</span></div>
                 <div class="tw-stat-row"><span class="tw-stat-label">📝 시스템 프롬프트</span><span class="tw-stat-value">${ws.promptCount}개</span></div>
@@ -9779,6 +9874,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 <div class="tw-stat-row"><span class="tw-stat-label">✂ Override</span><span class="tw-stat-value">${overrideCell}</span></div>
                 <div class="tw-stat-row"><span class="tw-stat-label">가장 오래된 세션</span><span class="tw-stat-value">${sStats.oldestDays}일 전</span></div>
                 <div class="tw-stat-row"><span class="tw-stat-label">로컬스토리지 사용량</span><span class="tw-stat-value">${ws.lsKb} KB <span style="color:#666">(~${pct}% / 5MB)</span></span></div>
+                ${statErrorRow}
                 <div class="tw-ws-quota-bar"><div class="tw-ws-quota-bar-fill" style="width:${pct}%"></div></div>
             `;
         }
@@ -10730,7 +10826,9 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             // 배치 패널 카드 통계
             buildBatchSummaryStats,
             // IDB backup helpers
-            openBackupDb,
+            openBackupDb, buildBackupSnapshot, _stripRunForBackup,
+            // storage/maintenance helpers
+            getWorkspaceStats, runModalOpenMaintenance,
             // misc
             escapeHtml, LS_KEYS,
             getDebugSurfaceSetting, isDebugSurfaceEnabled,

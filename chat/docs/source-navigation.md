@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.12)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.13)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -112,7 +112,8 @@
 
 ```text
 showModal
--> pruneCorruptedStorageQuarantine
+-> runModalOpenMaintenance
+   -> pruneCorruptedStorageQuarantine
 
 logActivity
 -> copyActivityMeta
@@ -150,6 +151,45 @@ onSend
 recordAppliedFromBatch
 -> hashTextShort(text)
 -> textLength
+```
+
+---
+
+## v0.8.13 storage backup maintenance helper 지도
+
+위치:
+- `src/cat-tool-chat/sections/07-sessions.js`
+- `src/cat-tool-chat/sections/08-idb-backup.js`
+- `src/cat-tool-chat/sections/18-modal-lifecycle.js`
+- `src/cat-tool-chat/sections/20-settings/05-workspace.js`
+
+| 함수 | 현재 위치 | 역할 |
+|---|---:|---|
+| `settleIdbOnce` | `08-idb-backup.js` | IDB request/transaction 성공·실패·timeout 중 먼저 온 결과만 반영한다 |
+| `_idbReq` | `08-idb-backup.js` | request timeout과 기본 실패 메시지를 포함한 Promise wrapper |
+| `parseBackupSavedAt` | `08-idb-backup.js` | backup snapshot의 `savedAt`을 timestamp로 바꾸고, invalid 값은 0으로 보수 처리한다 |
+| `_stripRunForBackup` | `08-idb-backup.js` | 기본 백업에서는 raw payload를 제거하고, `{includeRaw:true}` 요청에서만 보존한다 |
+| `buildBackupSnapshot` | `08-idb-backup.js` | sessions/overrides/runs snapshot을 만든다. 두 번째 인자로 raw 포함 여부를 받는다 |
+| `getWorkspaceStats` | `07-sessions.js` | 통계 부분 실패를 `hasErrors/errors[]`로 반환해 설정 UI가 경고를 표시한다 |
+| `runModalOpenMaintenance` | `18-modal-lifecycle.js` | schema/IDB restore는 세션 1회, prune은 하루 1회로 제한한다 |
+
+현재 연결:
+
+```text
+showModal
+-> runModalOpenMaintenance
+   -> ensureSchemaVersion
+   -> pruneCorruptedStorageQuarantine
+   -> maybeRestoreFromBackup
+   -> pruneExpiredSessions
+
+getLatestBackupSnapshot
+-> readAllBackupSlots
+-> parseBackupSavedAt 기준 정렬
+
+refreshSessionStats
+-> getWorkspaceStats
+-> ws.hasErrors면 저장 현황 카드에 부분 실패 표시
 ```
 
 ---

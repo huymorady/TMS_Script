@@ -41,7 +41,7 @@ Run `npm run verify`, targeted local tests, and `git diff --check`.
 | Wave | Target | Issue Rows | Patch Shape |
 |---|---|---|---|
 | `v0.8.12` | Small correctness + stale-row cleanup | `§4 normalizeId`, `§6 data-key`, `§11 hash collision`, `§19 requestSegment/fetchOk`, stale `§14 Context ID`, stale `§5 duplicate token order`, stale `§15 activeCategoryIds` | Low-risk helper hardening and evidence tests |
-| `v0.8.13` | IDB and workspace maintenance | `§8 transaction timeout`, `§8 savedAt sort`, `§8 includeRaw`, `§7 stats error flag`, `§18 open maintenance cache` | Backup reliability helpers and stats visibility |
+| `v0.8.13` | IDB and workspace maintenance | `§8 transaction timeout`, `§8 savedAt sort`, `§8 includeRaw`, `§7 stats error flag`, `§18 open maintenance cache` | Completed: backup reliability helpers, stats visibility, modal maintenance cache |
 | `v0.8.14` | Batch run retention/settings | `§15 BATCH_RUNS_LIMIT`, `§15 skipGc contract`, `§1 SESSION_BACKUP_THRESHOLD`, `§7 SESSION_TTL_DAYS`, `§18 poll interval` | Settings/constants exposure or explicit documentation with asserts |
 | `v0.8.15` | API and retry behavior | `§15 fetchBatchNotes adaptive`, `§15 stale phase retry`, `§4 fetchOk caller contract` | Retry/fail-closed wrappers and endpoint-specific tests |
 | `v0.8.16` | Token and language validation | `§5 TOKEN_PATTERN composer`, `§5 Han script boundary`, `§10 finalCandidate status` | Validation helper refactor and regression matrix |
@@ -50,6 +50,8 @@ Run `npm run verify`, targeted local tests, and `git diff --check`.
 | `v0.8.19` | Prompt/config externalization | High `§9 BATCH_PHASE_FRAME`, `§9 category ID version`, `§14 workflow mode flag`, `§13 allowFallback` | Stored config schema and migration-backed prompt contracts |
 | `v0.8.20` | Remaining debug/docs polish | `§20 backup flush wording`, `§21 policy A/B/C`, any newly discovered rows | Final documentation and UI trust fixes |
 
-## Current First Patch
+## Current Patch Pointer
 
-Implement `chat/docs/plans/2026-05-05-known-issues-v0812-small-correctness-plan.md`.
+Completed through `chat/docs/plans/completed/2026-05-05-known-issues-v0813-storage-backup-maintenance-plan.md`.
+
+Next planned wave: `v0.8.14` batch run retention/settings constants.

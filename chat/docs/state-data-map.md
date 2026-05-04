@@ -1,11 +1,11 @@
-# cat-tool-chat 상태 / 저장소 지도 (v0.8.12)
+# cat-tool-chat 상태 / 저장소 지도 (v0.8.13)
 
 이 문서는 `cat-tool-chat.user.js`가 쓰는 상태와 저장소를 한눈에 찾기 위한 지도다.
 
 대상:
 - 원본 소스: `src/cat-tool-chat/`
 - 배포 파일: `cat-tool-chat.user.js`
-- 기준 버전: `SCRIPT_VERSION = 0.8.12`
+- 기준 버전: `SCRIPT_VERSION = 0.8.13`
 
 중요 원칙:
 - `localStorage`가 주 저장소다.
@@ -28,7 +28,7 @@
 | 리뷰 직접 수정 | `LS_KEYS.REVIEW_OVERRIDES` | `sections/12-review-overrides.js` | 리뷰 행 inline edit, 최종 후보 계산 | phase 원본은 불변으로 두고 override만 별도 저장한다. |
 | 모달 위치/크기 | `LS_KEYS.MODAL_POS`, `LS_KEYS.MODAL_SIZE` | `sections/16-modal/*`, `sections/18-modal-lifecycle.js` | 모달 이동/크기 조절 | UI만 담당한다. 데이터 복원 대상은 아니다. |
 | 작업 로그 | `LS_KEYS.ACTIVITY_LOG` | `sections/03-activity.js` | 워크스페이스 activity 탭, debug surface | 운영 추적용 ring 로그다. |
-| 백업 슬롯 | IndexedDB `tms-workflow-backup/snapshots` | `sections/08-idb-backup.js` | 수동 백업, 자동 백업, 부분/전체 복원 | 원문 세그먼트와 prompt log raw는 백업에서 제외된다. |
+| 백업 슬롯 | IndexedDB `tms-workflow-backup/snapshots` | `sections/08-idb-backup.js` | 수동 백업, 자동 백업, 부분/전체 복원 | 기본 백업은 원문 세그먼트와 prompt log raw를 제외한다. 명시적 `includeRaw` 옵션만 raw를 보존한다. |
 
 ---
 
@@ -107,12 +107,17 @@ snapshot 구조:
 - `run.promptLog`: 디버깅용 verbose prompt log다.
 - `phase12.raw`, `phase3.raw`, `phase45.raw`: 원문 raw 응답이다. parsed 결과만 보존한다.
 
+예외:
+- `buildBackupSnapshot(trigger, {includeRaw:true})`를 명시하면 위 raw 항목을 보존한다. 기본값은 항상 `false`다.
+
 복원 특징:
 - `overwrite`와 `merge` 모드가 있다.
 - 부분 복원 범위는 `sessions`, `overrides`, `runs`로 나뉜다.
 - 저장 실패 시 사전 snapshot으로 rollback한다.
 - 복원된 run에 segments가 없으면 `restoredFromBackup` 플래그가 붙는다.
 - `openBackupDb()`는 성공한 DB 연결만 캐시한다. `indexedDB` 없음, `open()` 실패, `onerror`, `onblocked` 실패는 캐시하지 않고 다음 호출에서 다시 시도한다.
+- IDB request는 8초, write transaction은 10초 timeout을 둔다. timeout은 백업 실패로만 기록되고 localStorage 원본은 유지된다.
+- 최신 백업 선택은 `savedAt` 문자열 비교가 아니라 parsed timestamp 기준이다. invalid timestamp는 가장 오래된 값처럼 취급한다.
 
 ---
 
@@ -423,8 +428,10 @@ phase3 번역
 
 ```text
 sessions / overrides / runs 읽기
--> raw가 큰 필드 제거
+-> 기본은 raw가 큰 필드 제거
+-> request/transaction timeout guard
 -> IndexedDB slot에 snapshot 저장
+-> 최신 슬롯 조회 시 savedAt timestamp 정렬
 -> 복원 시 prior snapshot 확보
 -> runs 먼저 저장
 -> sessions / overrides 저장
