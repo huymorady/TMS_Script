@@ -37,13 +37,13 @@
 
 ## 2. URL 컨텍스트 계약
 
-현재 TMS 화면의 hash URL에서 `project`, `file`, `target_language`, `page`, `page_size` 값을 읽는다.
+현재 TMS 화면의 hash URL에서 `projectId`, `fileId`, `languageId`, `page`, `pageSize` 값을 읽는다. API 요청을 만들 때는 `languageId`를 `target_language` 쿼리로 넘긴다.
 
 | 값 | 처리 |
 |---|---|
-| `project`, `file`, `target_language` | 정수 문자열인지 먼저 검증한 뒤 숫자로 변환 |
-| `page` | 없으면 현재 페이지 기본값 사용 |
-| `page_size` | 없거나 잘못되면 안전한 기본값 사용 |
+| `projectId`, `fileId`, `languageId`, `stringId` | 정수 문자열인지 먼저 검증한 뒤 숫자로 변환 |
+| `page` | 없거나 잘못되면 1로 fallback |
+| `pageSize` / `page_size` | 없거나 잘못되면 `BATCH_DEFAULT_PAGE_SIZE`로 fallback |
 
 `parseInt`만 단독으로 쓰면 `12abc` 같은 값도 12로 바뀔 수 있으므로, 정규식 검증 후 변환하는 쪽을 기준으로 둔다.
 
@@ -86,7 +86,11 @@
 | `SUCCESS` | 성공한 수 |
 | `FAILURE` | 실패한 수 |
 
-기본 `pollTask` 설정은 최대 20회, 5초 간격, 총 100초 timeout이다. 진행률은 `PROCESS / TOTAL`, 성공률은 `SUCCESS / TOTAL`로 분리해서 표시한다.
+기본 `pollTask` 설정은 최대 20회, 5초 간격, 총 100초 timeout이다. batch phase 실행은 긴 작업을 고려해 `BATCH_MAX_POLL_ATTEMPTS = 90`, `BATCH_POLL_INTERVAL_MS = 5000`으로 override한다.
+
+task `SUCCESS` 이후 저장 반영은 별도 재조회로 확인한다. batch 경로는 `BATCH_RESULT_RETRY_ATTEMPTS = 30`, `BATCH_RESULT_RETRY_INTERVAL_MS = 2000`으로 `active_result.result`를 다시 읽고, 이전 raw와 `attempt_id`를 함께 비교한다.
+
+진행률은 `PROCESS / TOTAL`, 성공률은 `SUCCESS / TOTAL`로 분리해서 표시한다.
 
 ## 6. 세그먼트 목록 정규화 계약
 
@@ -124,11 +128,26 @@ chat 단건 번역과 batch 구조화 응답은 정리 방식이 다르다.
 | 경로 | 정리 방식 |
 |---|---|
 | chat 단건 번역 | `sanitizeChatTranslation`으로 코드 펜스, `번역:`, 양끝 마크다운/따옴표를 보수적으로 제거 |
-| batch 구조화 응답 | `extractJsonBody`로 JSON 본체를 추출한 뒤 파싱 |
+| batch 구조화 응답 | `stripCodeFence`, `extractAllJsonCandidates`, `parseWorkflowJson`으로 phase 일치 JSON 후보를 골라 파싱 |
 
 batch 결과는 JSON 원본일 수 있으므로 chat용 사니타이즈를 적용하지 않는다.
 
-## 9. 변경 시 점검 목록
+## 9. 코드 대조 기록
+
+2026-05-05 기준 `src/cat-tool-chat/`와 대조한 결과다.
+
+| 계약 | 코드 상태 | 비고 |
+|---|---|---|
+| 공통 API JSON/content-type 가드 | 일치 | `04-api.js`의 `apiJson` |
+| URL/DOM ID 엄격 검증 | 보강 완료 | `fetchSegmentDetail`, `callPrefixPromptTran`에서 `projectId/fileId/languageId/stringId` 검증 |
+| 세그먼트 ID 불일치 폐기 | 일치 | `fetchSegmentDetail` |
+| `pollTask` 기본값 | 일치 | 기본 20회 x 5초 |
+| batch phase 폴링 | 문서 보강 | batch는 90회 x 5초 override |
+| `strings/` 목록 정규화 | 일치 | `normalizeSegmentListResponse`가 `data[]`, `data.items[]`, `data.results[]` 처리 |
+| `string_notes/` 조회 | 일치 | `fetchBatchNotes`가 100개 chunk와 `note.id` dedupe 처리 |
+| batch JSON 파싱 | 문서 보강 | 실제 함수명은 `parseWorkflowJson` 계열 |
+
+## 10. 변경 시 점검 목록
 
 API 호출 또는 결과 해석 코드를 바꾸면 아래를 함께 확인한다.
 

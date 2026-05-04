@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.8 기준)
+# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.9 기준)
 
 대상 파일: `cat-tool-chat.user.js` (배포용 단일 IIFE), `src/cat-tool-chat/` (manifest 기반 원본).
 관련 문서:
@@ -58,7 +58,7 @@ happy path 한 번을 함수 체인으로 따라가면:
 1. `onBatchCollect()` (§17/§15)
 2. → `createBatchRunBase()` → `persistBatchRun()`  (§15, status=`idle`)
 3. → `fetchCurrentPageSegments(run)` (§15) → `normalizeSegmentListResponse` (§5)
-4. → `fetchBatchNotes(expectedIds)` (§4, 100개 단위 chunking)
+4. → `fetchBatchNotes(expectedIds)` (§15, 100개 단위 chunking)
 
 ### 3.2 Phase 1 / 2 / 3 실행
 모든 phase는 같은 `onRunBatchPhase(phase)` (§17) 골격을 쓰고, 실제 단계는 헬퍼로 분리되어 있다:

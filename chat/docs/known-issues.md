@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.8 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.9 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -25,7 +25,7 @@
 |---|---|---|---|---|
 | §1 | 89 | 아키텍처 | `SCHEMA_MIGRATIONS`가 비어 있고 step 등록 강제 메커니즘 없음 | pre-commit 체크: `CURRENT_SCHEMA_VERSION` bump 시 step 추가 강제 |
 | §2 | 239–254 | 격리 | 손상 LS 항목이 `__tms_corrupted_*`로 영구 격리 → 손상 반복 시 quota 압박 | N일 경과 quarantine 키 자동 정리 |
-| §4 | 640–670 | 취약성 | `fetchBatchNotes` 100건 chunk가 매직 넘버. adaptive batching 없음 | 502 응답 모니터 + 이진 탐색으로 chunk 사이즈 결정 |
+| §15 | fetchBatchNotes | 취약성 | `fetchBatchNotes` 100건 chunk가 매직 넘버. adaptive batching 없음 | 502 응답 모니터 + 이진 탐색으로 chunk 사이즈 결정 |
 | §5 | 749–790 | 디자인 | `TOKEN_PATTERN` 단일 모놀리식 정규식. 신규 토큰 추가 시 전체 회귀 위험 | 서브 패턴 배열로 컴포저블 리팩터 |
 | §5 | 1203–1211 | hanja 검증 | `\p{Script=Han}/u`가 의도와 달리 Hiragana/Katakana/Hangul 포함 가능 — 테스트 부족 | Han Extensions A-G 경계 explicit test, Hiragana/Katakana/Hangul 제외 의도 확인 |
 | §6 | 1428 | i18n | placeholder `请输入译文` 하드코드. TMS 다국어 UI 시 깨짐 | data attribute 기반 탐색 (예: `data-tms-lang-input`) |
@@ -148,6 +148,7 @@
 | §20 0.8.6 | 유지보수/UX | 카테고리 카드/편집/툴바 handler를 `attachCategoryGuidelineHandlers` 계열 named helper로 분리하고, single-expand 카드 빠른 클릭 race를 lock으로 완화 |
 | §20 0.8.7 | 유지보수 | 시스템 프롬프트 목록/닫기/새로 만들기/저장/삭제 handler를 `attachSystemPromptHandlers` 계열 named helper로 분리하고 구조 테스트로 고정 |
 | §8 0.8.8 | 복구성 | `openBackupDb()`가 `indexedDB` 없음, `open()` throw, `onerror`, `onblocked` 실패 promise를 캐시하지 않도록 수정하고 실패 후 재시도 회귀 테스트를 추가 |
+| §4 0.8.9 | API 계약 | `fetchSegmentDetail`과 `callPrefixPromptTran`에서 URL/DOM 유래 `projectId/fileId/languageId/stringId`를 `parseRequiredInt`로 검증하도록 보강 |
 
 ---
 

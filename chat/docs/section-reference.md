@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.8)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.9)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -91,18 +91,17 @@
 
 **주요 entry point.**
 - `apiJson(url, options)` — fetch wrapper
-- `fetchSegmentDetail(stringId)` — stale 응답 감지 (segId vs stringId)
-- `callPrefixPromptTran(projectId, stringId, prefixPrompt, model)` → taskId
+- `fetchSegmentDetail(stringId)` — URL/DOM ID 엄격 검증 + stale 응답 감지 (segId vs stringId)
+- `callPrefixPromptTran(projectId, stringId, prefixPrompt, model)` → ID 검증 후 taskId
 - `parseTaskProgress(rawResult)` — `{TOTAL, SUCCESS, FAILURE, PROCESS}`
-- `pollTask(taskId, {onProgress, timeout, ...})`
-- `fetchSavedResultSnapshot(storageStringId)` — `fetchOk` 플래그 (v0.7.33)
-- `fetchBatchNotes(expectedIds)` — 100개 chunk
+- `pollTask(taskId, {maxAttempts, interval, onProgress})`
 
 **주의사항.**
 - v0.7.22 #C1-P0-2: 응답 segId 검증 (cross-response 차단)
 - v0.7.7 #13: 에러 본문 djb2 마스킹
 - content-type 체크로 JSON vs HTML(login redirect) 조기 분기
 - task 결과는 double-encoded JSON
+- v0.8.9: `fetchSegmentDetail`, `callPrefixPromptTran`에서 `projectId/fileId/languageId/stringId` 엄격 검증
 
 ---
 
@@ -323,6 +322,8 @@
 - `createBatchRunBase()`, `ensureBatchRun()`
 - `setBatchStatus(status)`, `appendBatchLog(message, type)`
 - `fetchCurrentPageSegments(run)`
+- `fetchBatchNotes(expectedIds)` — `string_notes/` 100개 chunk + `note.id` dedupe
+- `fetchSavedResultSnapshot(storageStringId)` — `fetchOk` 플래그로 빈 칸과 조회 실패 구분
 - `onBatchCollect()`, `onRunBatchPhase(phase)`, `onBatchRefetchResult()`, `onBatchReset()`
 - `getWorkflowBasePrompt(phaseTag)` — slot → chat 폴백
 - `getActiveCategories()` — Phase1+2 결과 파싱

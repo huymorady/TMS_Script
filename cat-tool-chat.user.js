@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.8
+// @version      0.8.9
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,7 +14,7 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.8)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.9)  —  대략적 라인 범위 (편집 후 ±10줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~48
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............ ~151
@@ -48,7 +48,7 @@
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.8';
+    const SCRIPT_VERSION = '0.8.9';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -668,29 +668,37 @@
     }
 
     async function fetchSegmentDetail(stringId) {
-        const { projectId, fileId, languageId } = getUrlParams();
-        const url = `/api/translate/strings/?id=${stringId}&project=${projectId}&target_language=${languageId}&file=${fileId}`;
+        // v0.8.9: API 계약 문서와 맞춰 URL/DOM에서 온 ID를 모두 엄격 검증한다.
+        //   parseInt 단독 사용은 "123abc"를 123으로 통과시키므로 API 호출 전에 차단.
+        const params = getUrlParams();
+        const requestStringId = parseRequiredInt(stringId, 'stringId');
+        const projectId = parseRequiredInt(params.projectId, 'projectId');
+        const fileId = parseRequiredInt(params.fileId, 'fileId');
+        const languageId = parseRequiredInt(params.languageId, 'languageId');
+        const url = `/api/translate/strings/?id=${requestStringId}&project=${projectId}&target_language=${languageId}&file=${fileId}`;
         const data = await apiJson(url);
         const seg = data.data?.[0] || null;
         // v0.7.22 (#C1-P0-2): 서버 응답이 요청한 stringId와 다른 세그먼트면 폐기.
         //   nonce echo 가 없는 환경에서 stale/cross response 의 1차 방어선.
         const segId = seg?.id ?? seg?.string_id ?? seg?.stringId;
-        if (segId != null && String(segId) !== String(stringId)) {
-            dwarn('fetchSegmentDetail: id 불일치 — 응답 폐기', { requested: stringId, got: segId });
+        if (segId != null && String(segId) !== String(requestStringId)) {
+            dwarn('fetchSegmentDetail: id 불일치 — 응답 폐기', { requested: requestStringId, got: segId });
             return null;
         }
         return seg;
     }
 
     async function callPrefixPromptTran(projectId, stringId, prefixPrompt, model) {
+        const projectNum = parseRequiredInt(projectId, 'projectId');
+        const stringNum = parseRequiredInt(stringId, 'stringId');
         const languageId = parseRequiredInt(getUrlParams().languageId, 'languageId');
         const data = await apiJson(
-            `/api/translate/projects/${projectId}/prefix_prompt_tran/`,
+            `/api/translate/projects/${projectNum}/prefix_prompt_tran/`,
             {
                 method: 'POST',
                 body: JSON.stringify({
                     language_id_list: [languageId],
-                    string_id_list: [parseInt(stringId, 10)],
+                    string_id_list: [stringNum],
                     prefix_prompt: prefixPrompt,
                     is_associated: true,
                     model,
