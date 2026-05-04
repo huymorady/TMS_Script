@@ -1,0 +1,493 @@
+# cat-tool-chat 상태 / 저장소 지도 (v0.8.7)
+
+이 문서는 `cat-tool-chat.user.js`가 쓰는 상태와 저장소를 한눈에 찾기 위한 지도다.
+
+대상:
+- 원본 소스: `src/cat-tool-chat/`
+- 배포 파일: `cat-tool-chat.user.js`
+- 기준 버전: `SCRIPT_VERSION = 0.8.7`
+
+중요 원칙:
+- `localStorage`가 주 저장소다.
+- `IndexedDB`는 복구용 ring backup이다. 주 저장소로 보지 않는다.
+- 배치 phase 이름은 화면상 `Phase 1/2/3`이지만, 내부 키는 이전 호환 때문에 `phase12`, `phase3`, `phase45`를 유지한다.
+- 상태 구조를 바꾸면 렌더링, export/import, backup/restore, 테스트 문서를 같이 확인한다.
+
+---
+
+## 빠른 지도
+
+| 상태 영역 | 저장 위치 / 키 | 주 소유 파일 | 주요 읽기/쓰기 흐름 | 주의점 |
+|---|---|---|---|---|
+| 시스템 프롬프트 | `LS_KEYS.SYSTEM_PROMPTS`, `LS_KEYS.ACTIVE_PROMPT_ID` | `sections/09-prompts.js`, `sections/20-settings/04-system-prompts.js` | 채팅 프롬프트 선택, 설정 UI 저장 | 배치 phase 프롬프트와 분리되어 있다. |
+| Phase 프롬프트 | `LS_KEYS.BATCH_PHASE_PROMPTS` | `sections/09-prompts.js`, `sections/20-settings/02-phase-prompts.js` | 배치 Phase 1/2/3 실행 prompt builder | 내부 슬롯명은 `phase12`, `phase3`, `phase45`다. |
+| 카테고리 가이드라인 | `LS_KEYS.CATEGORY_GUIDELINES`, `LS_KEYS.CATEGORY_GUIDELINES_ENABLED` | `sections/09-prompts.js`, `sections/20-settings/03-category-guidelines.js` | Phase 2/3 프롬프트 주입, 설정 UI | 0번 공통 카테고리는 항상 활성 후보에 포함된다. |
+| 채팅 세션 | `LS_KEYS.SESSIONS` | `sections/07-sessions.js` | 채팅 렌더/전송/가져오기/내보내기 | TTL 정리와 run 연결 정리가 함께 걸려 있다. |
+| 배치 run | `LS_KEYS.BATCH_RUNS`, `LS_KEYS.ACTIVE_BATCH_RUN` | `sections/15-batch-state.js` | 배치 수집, phase 실행, 결과/로그/리뷰 화면 | GC는 최근 run 10개와 활성 run 중심이다. |
+| 배치 적용 기록 | `LS_KEYS.APPLIED_FROM_BATCH` | `sections/11-applied-from-batch.js` | 리뷰 탭 적용, textarea drift 감지 | run 삭제/복원/가져오기 후 고아 기록 정리가 필요하다. |
+| 리뷰 직접 수정 | `LS_KEYS.REVIEW_OVERRIDES` | `sections/12-review-overrides.js` | 리뷰 행 inline edit, 최종 후보 계산 | phase 원본은 불변으로 두고 override만 별도 저장한다. |
+| 모달 위치/크기 | `LS_KEYS.MODAL_POS`, `LS_KEYS.MODAL_SIZE` | `sections/16-modal/*`, `sections/18-modal-lifecycle.js` | 모달 이동/크기 조절 | UI만 담당한다. 데이터 복원 대상은 아니다. |
+| 작업 로그 | `LS_KEYS.ACTIVITY_LOG` | `sections/03-activity.js` | 워크스페이스 activity 탭, debug surface | 운영 추적용 ring 로그다. |
+| 백업 슬롯 | IndexedDB `tms-workflow-backup/snapshots` | `sections/08-idb-backup.js` | 수동 백업, 자동 백업, 부분/전체 복원 | 원문 세그먼트와 prompt log raw는 백업에서 제외된다. |
+
+---
+
+## 상태 계층
+
+### 1. 메모리 상태
+
+브라우저 세션 동안만 유지되는 상태다.
+
+대표 예시:
+- `modalEl`: 모달 루트 DOM.
+- `currentStringId`, `currentSegment`: 현재 선택된 TMS 세그먼트.
+- `currentMainTab`, `settingsTab`: 현재 열린 탭.
+- `reviewView`, `logView`: 리뷰/로그 필터와 선택 상태.
+- `_batchPersistPending`: 배치 run 저장 debounce 상태.
+- `_batchOpLock`, `_batchLease`: 배치 실행 중 중복 실행을 막는 잠금.
+- `_pendingSettingsCommits`: 설정 textarea 저장 예약 상태.
+
+패치 시 확인:
+- 화면만 바꾸는 상태인지, 저장까지 필요한 상태인지 먼저 구분한다.
+- 저장이 필요한 상태면 `LS_KEYS` 또는 기존 저장 helper를 먼저 찾는다.
+
+### 2. localStorage 상태
+
+실제 작업의 source of truth다.
+
+`LS_KEYS` 정의 위치:
+- `src/cat-tool-chat/sections/01-constants.js`
+
+| 키 | 용도 | 대표 소유 함수 |
+|---|---|---|
+| `SYSTEM_PROMPTS` | 채팅용 시스템 프롬프트 목록 | `loadPrompts`, `savePrompts` |
+| `ACTIVE_PROMPT_ID` | 채팅 탭 활성 프롬프트 ID | `getActivePromptId`, `setActivePromptId` |
+| `SESSIONS` | stringId별 채팅 세션 | `loadSessions`, `saveSessions`, `setSession` |
+| `MODEL` | 선택 모델 | `getSelectedModel` |
+| `MODAL_POS` | 모달 위치 | 모달 lifecycle/drag handler |
+| `MODAL_SIZE` | 모달 크기 | 모달 resize handler |
+| `BATCH_RUNS` | 배치 run 묶음 | `loadBatchRuns`, `saveBatchRuns` |
+| `ACTIVE_BATCH_RUN` | 현재 활성 batch run ID | `getActiveBatchRunId`, `setActiveBatchRunId` |
+| `APPLIED_FROM_BATCH` | TMS textarea에 적용된 배치 결과 추적 | `recordAppliedFromBatch`, `getAppliedFromBatch` |
+| `REVIEW_OVERRIDES` | 리뷰 탭 직접 수정값 | `getReviewOverride`, `setReviewOverride` |
+| `COMPACT_MODE` | compact prompt 모드 | handler toggle |
+| `SCHEMA_VERSION` | 저장 구조 버전 | 마이그레이션/진단 |
+| `BACKUP_NEXT_SLOT` | 다음 IndexedDB backup slot 번호 | `_nextBackupSlot` |
+| `OVERRIDE_WRITE_COUNTER` | override 자동 백업 카운터 | `_bumpOverrideWriteCounter` |
+| `SESSION_WRITE_COUNTER` | session 자동 백업 카운터 | `_bumpSessionWriteCounter` |
+| `ACTIVITY_LOG` | activity 로그 | `logActivity`, activity UI |
+| `CATEGORY_GUIDELINES` | 카테고리별 세부 가이드라인 | `loadCategoryGuidelines`, `saveCategoryGuidelines` |
+| `CATEGORY_GUIDELINES_ENABLED` | 카테고리 가이드라인 주입 스위치 | `loadCategoryGuidelinesEnabled` |
+| `VERBOSE_PROMPT_LOG_ENABLED` | phase prompt log 저장 스위치 | `loadVerbosePromptLogEnabled` |
+| `BATCH_PHASE_PROMPTS` | Phase 1/2/3 프롬프트 슬롯 | `loadBatchPhasePrompts`, `setBatchPhasePrompt` |
+
+### 3. IndexedDB 백업
+
+백업 DB:
+- 이름: `tms-workflow-backup`
+- store: `snapshots`
+- slot 수: 5개 ring buffer
+
+snapshot 구조:
+
+```js
+{
+  slot,
+  savedAt,
+  schemaVersion,
+  trigger,
+  sessions,
+  overrides,
+  runs
+}
+```
+
+백업에서 제외되는 항목:
+- `run.segments`: API에서 다시 받을 수 있고 용량이 크다.
+- `run.promptLog`: 디버깅용 verbose prompt log다.
+- `phase12.raw`, `phase3.raw`, `phase45.raw`: 원문 raw 응답이다. parsed 결과만 보존한다.
+
+복원 특징:
+- `overwrite`와 `merge` 모드가 있다.
+- 부분 복원 범위는 `sessions`, `overrides`, `runs`로 나뉜다.
+- 저장 실패 시 사전 snapshot으로 rollback한다.
+- 복원된 run에 segments가 없으면 `restoredFromBackup` 플래그가 붙는다.
+
+---
+
+## 핵심 객체 구조
+
+### Chat session
+
+위치:
+- `LS_KEYS.SESSIONS`
+- 소유: `sections/07-sessions.js`
+
+대표 구조:
+
+```js
+{
+  [stringId]: {
+    messages: [
+      { role: "user" | "assistant" | "system", content: "..." }
+    ],
+    system: "...",
+    source: "manual" | "batch_import",
+    importedFromRunId: "run_...",
+    importedAt: "...",
+    updated: 1710000000000
+  }
+}
+```
+
+관련 흐름:
+- 채팅 탭 렌더: `getSession(currentStringId)`
+- 채팅 전송: `setSession(stringId, session)`
+- 배치 결과 가져오기: `importBatchRunToChat`, `importSessionsJson`
+- 정리: `pruneExpiredSessions`, `nullifyDanglingImportedFromRunId`
+
+주의:
+- `messages`가 배열이 아니면 정상 세션으로 보지 않는다.
+- export/import 경로에서 redacted prompt는 복원하지 않는다.
+
+### Batch run
+
+위치:
+- `LS_KEYS.BATCH_RUNS`
+- 활성 ID: `LS_KEYS.ACTIVE_BATCH_RUN`
+- 소유: `sections/15-batch-state.js`
+
+대표 구조:
+
+```js
+{
+  runId,
+  projectId,
+  fileId,
+  languageId,
+  page,
+  pageSize,
+  model,
+  scope,
+  status,
+  segments,
+  notesByStringId,
+  storageStringId,
+  initialStorageRaw,
+  tbSummary,
+  activeCategoryIds,
+  phase12: {
+    attemptId,
+    raw,
+    parsed,
+    validation,
+    startedAt,
+    finishedAt
+  },
+  phase3: {
+    attemptId,
+    raw,
+    parsed,
+    validation,
+    startedAt,
+    finishedAt
+  },
+  phase45: {
+    attemptId,
+    raw,
+    parsed,
+    validation,
+    startedAt,
+    finishedAt
+  },
+  validations,
+  logs,
+  promptLog,
+  lastExpectedPhase,
+  lastError,
+  createdAt,
+  updatedAt
+}
+```
+
+상태 전환의 큰 흐름:
+
+```text
+수집
+-> Phase 1 분석
+-> Phase 2 번역
+-> Phase 3 검수
+-> 리뷰/적용
+```
+
+내부 키 대응:
+
+| 화면 단계 | 내부 키 | 대표 역할 |
+|---|---|---|
+| Phase 1 | `phase12` | 세그먼트 분석, 카테고리 선정, 그룹화 |
+| Phase 2 | `phase3` | 한국어 번역 생성 |
+| Phase 3 | `phase45` | 번역 검수와 수정 제안 |
+
+관련 흐름:
+- 생성: `createBatchRunBase`, `ensureBatchRun`
+- 저장: `persistBatchRun`, `persistBatchRunDebounced`
+- GC: `saveBatchRuns`
+- 수집: `fetchCurrentPageSegments`, `fetchBatchNotes`
+- phase 실행: `onRunBatchPhase`, `executeBatchPhaseTask`, `storePhaseResult`
+- 결과 확인: `waitForExpectedBatchResult`
+
+주의:
+- `saveBatchRuns`는 기본적으로 최근 run 10개와 active run을 중심으로 정리한다.
+- `phase45_ready` 전환 시 백업이 트리거된다.
+- `skipGc: true` 경로를 쓰면 별도의 orphan cleanup이 필요할 수 있다.
+
+### Review overrides
+
+위치:
+- `LS_KEYS.REVIEW_OVERRIDES`
+- 소유: `sections/12-review-overrides.js`
+
+대표 구조:
+
+```js
+{
+  [runId]: {
+    [stringId]: {
+      text: "...",
+      updatedAt: 1710000000000
+    }
+  }
+}
+```
+
+호환 구조:
+- 과거 값은 문자열일 수 있다.
+- `getReviewOverride`는 문자열과 `{ text }`를 모두 읽는다.
+
+관련 흐름:
+- 저장: `setReviewOverride`
+- 삭제: `clearReviewOverride`
+- phase 재실행 확인: `countReviewOverridesForRun`
+- 정리: `gcOrphanReviewOverrides`, `clearOverridesForRun`
+
+주의:
+- phase 결과 자체를 수정하지 않고 override만 별도 저장한다.
+- override 저장 횟수가 threshold를 넘으면 backup이 자동 실행된다.
+
+### Applied from batch
+
+위치:
+- `LS_KEYS.APPLIED_FROM_BATCH`
+- 소유: `sections/11-applied-from-batch.js`
+
+대표 구조:
+
+```js
+{
+  [stringId]: {
+    runId,
+    appliedAt,
+    phase,
+    hash,
+    text
+  }
+}
+```
+
+관련 흐름:
+- 기록: `recordAppliedFromBatch`
+- 단일 삭제: `clearAppliedFromBatch`
+- run 단위 삭제: `clearAppliedFromBatchByRunId`
+- orphan 정리: `pruneAppliedFromBatchOrphans`
+- 조회: `getAppliedFromBatch`
+
+주의:
+- `hash`는 짧은 동기 해시다. 보안용이 아니라 변경 감지용이다.
+- TMS textarea 내용이 사용자가 직접 바꾼 것인지, 배치 적용분인지 판단할 때 쓰인다.
+
+### Category guidelines
+
+위치:
+- `LS_KEYS.CATEGORY_GUIDELINES`
+- 스위치: `LS_KEYS.CATEGORY_GUIDELINES_ENABLED`
+- 소유: `sections/09-prompts.js`, `sections/20-settings/03-category-guidelines.js`
+
+대표 구조:
+
+```js
+{
+  [categoryId]: {
+    name: "...",
+    content: "..."
+  }
+}
+```
+
+관련 흐름:
+- 불러오기: `loadCategoryGuidelines`
+- 저장: `saveCategoryGuidelines`
+- 프롬프트 주입: `buildActiveCategoryGuidelinesBlock`
+- 체크리스트 추출: `extractCategoryChecklist`
+
+주의:
+- `CATEGORY_ID_SET`에 없는 ID는 무시된다.
+- Phase 3 검수에서는 체크리스트만 추출하는 경로가 있다.
+
+### Batch phase prompts
+
+위치:
+- `LS_KEYS.BATCH_PHASE_PROMPTS`
+- 소유: `sections/09-prompts.js`, `sections/20-settings/02-phase-prompts.js`
+
+대표 구조:
+
+```js
+{
+  phase12: "...",
+  phase3: "...",
+  phase45: "..."
+}
+```
+
+관련 흐름:
+- 불러오기: `loadBatchPhasePrompts`, `getBatchPhasePrompt`
+- 저장: `setBatchPhasePrompt`
+- 초기화: `resetBatchPhasePrompt`
+- 화면 label: `BATCH_PHASE_SLOT_LABELS`
+- 기본 prompt: `BATCH_PHASE_PROMPT_DEFAULTS`
+
+주의:
+- phase frame은 코드 상수 `BATCH_PHASE_FRAME`이며 localStorage에 저장되지 않는다.
+- 슬롯이 없으면 기본 prompt로 fallback한다.
+
+---
+
+## 주요 데이터 흐름
+
+### 채팅 흐름
+
+```text
+현재 TMS 세그먼트 감지
+-> currentStringId / currentSegment 갱신
+-> getSession(currentStringId)
+-> 채팅 탭 렌더
+-> 사용자가 메시지 전송
+-> callPrefixPromptTran
+-> 응답을 session.messages에 추가
+-> setSession(currentStringId, session)
+```
+
+확인 파일:
+- `sections/10-active-segment.js`
+- `sections/14-context-and-prompts.js`
+- `sections/19-chat-flow.js`
+
+### 배치 흐름
+
+```text
+현재 페이지 수집
+-> createBatchRunBase / ensureBatchRun
+-> BATCH_RUNS 저장
+-> Phase 1 실행: phase12.parsed 저장
+-> Phase 2 실행: phase3.parsed 저장
+-> Phase 3 실행: phase45.parsed 저장
+-> 리뷰 탭에서 최종 후보 계산
+-> textarea 적용
+-> APPLIED_FROM_BATCH 기록
+```
+
+확인 파일:
+- `sections/15-batch-state.js`
+- `sections/17-handlers/07-batch-actions.js`
+- `sections/17-handlers/06-final-edit-and-review-apply.js`
+
+### 리뷰 최종 후보 흐름
+
+```text
+phase3 번역
+-> phase45 검수 결과가 있으면 덮어쓰기
+-> review override가 있으면 다시 덮어쓰기
+-> 최종 후보 표시
+-> 적용 시 TMS textarea에 주입
+```
+
+확인 파일:
+- `sections/12-review-overrides.js`
+- `sections/17-handlers/02-review-controls.js`
+- `sections/17-handlers/06-final-edit-and-review-apply.js`
+
+### 백업 / 복원 흐름
+
+```text
+sessions / overrides / runs 읽기
+-> raw가 큰 필드 제거
+-> IndexedDB slot에 snapshot 저장
+-> 복원 시 prior snapshot 확보
+-> runs 먼저 저장
+-> sessions / overrides 저장
+-> 실패하면 rollback
+-> orphan applied 기록 정리
+```
+
+확인 파일:
+- `sections/08-idb-backup.js`
+- `sections/07-sessions.js`
+- `sections/11-applied-from-batch.js`
+
+---
+
+## 패치 시 확인 규칙
+
+### `BATCH_RUNS` 구조를 바꿀 때
+
+함께 확인:
+- `renderBatchRun`
+- `renderReviewTable`
+- `renderLogOutput`
+- `buildCsvFromRun`
+- `buildJsonExportFromRun`
+- `exportSessionsJson`
+- `importSessionsJson`
+- `buildBackupSnapshot`
+- `restoreFromBackupSlot`
+- `saveBatchRuns` GC 경로
+
+### `SESSIONS` 구조를 바꿀 때
+
+함께 확인:
+- `getSession`
+- `setSession`
+- `pruneExpiredSessions`
+- `getSessionStats`
+- `getWorkspaceStats`
+- `exportSessionsJson`
+- `importSessionsJson`
+- 배치 결과 chat import 경로
+
+### prompt/category 저장 구조를 바꿀 때
+
+함께 확인:
+- `buildPromptForPhase`
+- `getBatchPhasePrompt`
+- `buildActiveCategoryGuidelinesBlock`
+- 설정 UI의 저장/초기화 버튼
+- export/import의 restore 범위
+- verbose prompt log redaction
+
+### 저장 helper를 바꿀 때
+
+함께 확인:
+- `lsSet` 실패 반환을 호출부가 쓰는지
+- 실패 시 사용자에게 toast/log가 남는지
+- backup/restore rollback이 유지되는지
+- `skipGc: true` 경로에서 orphan cleanup이 필요한지
+
+---
+
+## 관련 문서
+
+- 전체 구조: [architecture-overview.md](architecture-overview.md)
+- 모달 UI 지도: [modal-ui-map.md](modal-ui-map.md)
+- 소스 위치: [source-navigation.md](source-navigation.md)
+- 섹션 레퍼런스: [section-reference.md](section-reference.md)
+- 검증 기준: [verification-matrix.md](verification-matrix.md)
