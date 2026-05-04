@@ -10,7 +10,7 @@
 - 빌드와 watch 흐름: [build-workflow.md](build-workflow.md)
 
 ## 작업 계획
-- 완료/진행 계획은 [plans/](plans/)에 둔다.
+- 진행 중 계획은 [plans/](plans/)에 두고, 완료된 계획은 [plans/completed/](plans/completed/)로 옮긴다.
 - 오래된 계획도 경로 변경 이력과 의사결정 근거로 남긴다.
 
 ## 참고 자료
