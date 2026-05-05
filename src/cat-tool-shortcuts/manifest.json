@@ -6,6 +6,13 @@
     "../shared/panel.js",
     "../shared/hotkeys.js",
     "10-main.js",
+    "20-shortcuts.js",
+    "30-tb.js",
+    "40-search.js",
+    "50-cat-list.js",
+    "60-tags.js",
+    "70-speller.js",
+    "80-ui.js",
     "99-iife-close.js"
   ]
 }

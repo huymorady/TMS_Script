@@ -170,6 +170,13 @@ test("cat-tool-shortcuts uses shared DOM value and panel helpers", () => {
     "../shared/panel.js",
     "../shared/hotkeys.js",
     "10-main.js",
+    "20-shortcuts.js",
+    "30-tb.js",
+    "40-search.js",
+    "50-cat-list.js",
+    "60-tags.js",
+    "70-speller.js",
+    "80-ui.js",
     "99-iife-close.js",
   ]);
 
@@ -190,17 +197,68 @@ test("cat-tool-shortcuts hotkey router uses shared helper", () => {
     "../shared/panel.js",
     "../shared/hotkeys.js",
     "10-main.js",
+    "20-shortcuts.js",
+    "30-tb.js",
+    "40-search.js",
+    "50-cat-list.js",
+    "60-tags.js",
+    "70-speller.js",
+    "80-ui.js",
+    "99-iife-close.js",
+  ]);
+
+  const shortcutSource = fs.readFileSync(path.join(sourceRoot, "20-shortcuts.js"), "utf8");
+  assert.match(shortcutSource, /function\s+handleCtrlEnterSaveShortcut\s*\(\s*event\s*\)/);
+  assert.match(shortcutSource, /function\s+handleAltShortcut\s*\(\s*event\s*\)/);
+  assert.match(shortcutSource, /function\s+runNumberShortcut\s*\(\s*event\s*,\s*num\s*,\s*active\s*,\s*hasSelection\s*\)/);
+  assert.match(shortcutSource, /isAltShiftKey\s*\(\s*event\s*,\s*["']s["']\s*\)/i);
+  assert.match(shortcutSource, /isPlainAltKey\s*\(\s*event\s*,\s*["']h["']\s*\)/i);
+  assert.match(shortcutSource, /consumeShortcut\s*\(\s*event\s*\)/);
+  assert.doesNotMatch(shortcutSource, /e\.preventDefault\(\);\s*e\.stopImmediatePropagation\(\);/);
+});
+
+test("cat-tool-shortcuts splits feature chunks", () => {
+  const sourceRoot = path.join(repoRoot, "src", "cat-tool-shortcuts");
+  const manifest = JSON.parse(fs.readFileSync(path.join(sourceRoot, "manifest.json"), "utf8"));
+  assert.deepEqual(manifest.files, [
+    "00-userscript-header.js",
+    "01-iife-open.js",
+    "../shared/dom-value.js",
+    "../shared/panel.js",
+    "../shared/hotkeys.js",
+    "10-main.js",
+    "20-shortcuts.js",
+    "30-tb.js",
+    "40-search.js",
+    "50-cat-list.js",
+    "60-tags.js",
+    "70-speller.js",
+    "80-ui.js",
     "99-iife-close.js",
   ]);
 
   const mainSource = fs.readFileSync(path.join(sourceRoot, "10-main.js"), "utf8");
-  assert.match(mainSource, /function\s+handleCtrlEnterSaveShortcut\s*\(\s*event\s*\)/);
-  assert.match(mainSource, /function\s+handleAltShortcut\s*\(\s*event\s*\)/);
-  assert.match(mainSource, /function\s+runNumberShortcut\s*\(\s*event\s*,\s*num\s*,\s*active\s*,\s*hasSelection\s*\)/);
-  assert.match(mainSource, /isAltShiftKey\s*\(\s*event\s*,\s*["']s["']\s*\)/i);
-  assert.match(mainSource, /isPlainAltKey\s*\(\s*event\s*,\s*["']h["']\s*\)/i);
-  assert.match(mainSource, /consumeShortcut\s*\(\s*event\s*\)/);
-  assert.doesNotMatch(mainSource, /e\.preventDefault\(\);\s*e\.stopImmediatePropagation\(\);/);
+  assert.doesNotMatch(mainSource, /document\.addEventListener\('keydown'/);
+  assert.doesNotMatch(mainSource, /function\s+handleTbAdd\s*\(/);
+  assert.doesNotMatch(mainSource, /function\s+triggerGlobalSearch\s*\(/);
+  assert.doesNotMatch(mainSource, /function\s+clickCatCheckButton\s*\(/);
+  assert.doesNotMatch(mainSource, /function\s+insertNextTag\s*\(/);
+  assert.doesNotMatch(mainSource, /function\s+spellCheckCurrent\s*\(/);
+  assert.doesNotMatch(mainSource, /function\s+initHelpPanel\s*\(/);
+
+  const chunks = {
+    "20-shortcuts.js": [/document\.addEventListener\('keydown', handleCtrlEnterSaveShortcut, true\)/, /function\s+runNumberShortcut\s*\(/],
+    "30-tb.js": [/function\s+handleTbAdd\s*\(/, /function\s+fillTbPopup\s*\(/],
+    "40-search.js": [/function\s+triggerGlobalSearch\s*\(/, /function\s+fillTmSearch\s*\(/],
+    "50-cat-list.js": [/function\s+clickCatCheckButton\s*\(/],
+    "60-tags.js": [/function\s+insertNextTag\s*\(/],
+    "70-speller.js": [/function\s+spellCheckCurrent\s*\(/, /function\s+spellCheckAll\s*\(/],
+    "80-ui.js": [/function\s+initToast\s*\(/, /function\s+initHelpPanel\s*\(/, /window\.catToast\s*=\s*showToast/],
+  };
+  for (const [file, patterns] of Object.entries(chunks)) {
+    const source = fs.readFileSync(path.join(sourceRoot, file), "utf8");
+    for (const pattern of patterns) assert.match(source, pattern, `${file} includes ${pattern}`);
+  }
 });
 
 test("root userscript outputs are fresh from their source folders", () => {

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CAT Tool - 단축키 모음
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      6.7
+// @version      6.8
 // @description  Alt+` → TB 추가 / Alt+1~6 → TM 검색/사전/CAT 체크 / Alt+S → 맞춤법 / Alt+T → 태그 / Alt+H → 도움말
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-shortcuts.user.js
@@ -129,7 +129,7 @@
   //  상수 정의
   // ═══════════════════════════════════════
 
-  const SCRIPT_VERSION = '6.7';
+  const SCRIPT_VERSION = '6.8';
   const LOG_PREFIX = '[CAT 단축키]';
 
   // DOM 셀렉터
@@ -337,7 +337,6 @@
     }
     return null;
   }
-
   // ═══════════════════════════════════════
   //  1단계: 키 이벤트 리스너 (document-start)
   // ═══════════════════════════════════════
@@ -440,7 +439,6 @@
       clickCatCheckButton(num);
     }
   }
-
   // ═══════════════════════════════════════
   //  기능 함수: TB 추가
   // ═══════════════════════════════════════
@@ -517,7 +515,6 @@
     };
     setTimeout(() => checkPopup(), 300);
   }
-
   // ═══════════════════════════════════════
   //  기능 함수: TM 검색 (全局搜索)
   // ═══════════════════════════════════════
@@ -585,7 +582,6 @@
     };
     setTimeout(() => checkSearch(), 300);
   }
-
   // ═══════════════════════════════════════
   //  기능 함수: CAT 목록 체크
   // ═══════════════════════════════════════
@@ -626,7 +622,6 @@
     showToast(`✓ CAT ${n}번 적용`);
     console.log(`${LOG_PREFIX} CAT 목록 ${n}번 체크 버튼 클릭 완료`);
   }
-
   // ═══════════════════════════════════════
   //  기능 함수: 태그 삽입
   // ═══════════════════════════════════════
@@ -692,7 +687,6 @@
     console.log(`${LOG_PREFIX} 태그 삽입: "${tag}" (${tagIndex + 1}/${tagQueue.length})`);
     tagIndex++;
   }
-
   // ═══════════════════════════════════════
   //  기능 함수: 맞춤법 검사
   // ═══════════════════════════════════════
@@ -735,7 +729,6 @@
       window.open(SPELLER_URL, '_blank');
     });
   }
-
   // ═══════════════════════════════════════
   //  2단계: UI 생성 (DOMContentLoaded)
   // ═══════════════════════════════════════

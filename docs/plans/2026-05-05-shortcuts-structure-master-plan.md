@@ -67,7 +67,7 @@ git diff --check
 
 ## Stage 2: Feature Source Split
 
-Status: next.
+Status: completed in `docs/plans/completed/2026-05-05-shortcuts-stage2-feature-split-plan.md`.
 
 Proposed source order:
 ```json
@@ -107,7 +107,7 @@ git diff --check
 
 ## Stage 3: Clipboard Helper Apply
 
-Status: queued.
+Status: next.
 
 Acceptance:
 - `manifest.json` includes `../shared/clipboard.js` before the spelling chunk.
