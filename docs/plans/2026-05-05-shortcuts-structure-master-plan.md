@@ -107,7 +107,7 @@ git diff --check
 
 ## Stage 3: Clipboard Helper Apply
 
-Status: next.
+Status: completed in `docs/plans/completed/2026-05-05-shortcuts-stage3-clipboard-helper-plan.md`.
 
 Acceptance:
 - `manifest.json` includes `../shared/clipboard.js` before the spelling chunk.
@@ -125,7 +125,7 @@ git diff --check
 
 ## Stage 4: UI Chunk Split
 
-Status: queued.
+Status: next.
 
 Acceptance:
 - toast and help panel code live in `80-ui.js`.

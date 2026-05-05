@@ -175,6 +175,7 @@ test("cat-tool-shortcuts uses shared DOM value and panel helpers", () => {
     "40-search.js",
     "50-cat-list.js",
     "60-tags.js",
+    "../shared/clipboard.js",
     "70-speller.js",
     "80-ui.js",
     "99-iife-close.js",
@@ -202,6 +203,7 @@ test("cat-tool-shortcuts hotkey router uses shared helper", () => {
     "40-search.js",
     "50-cat-list.js",
     "60-tags.js",
+    "../shared/clipboard.js",
     "70-speller.js",
     "80-ui.js",
     "99-iife-close.js",
@@ -232,6 +234,7 @@ test("cat-tool-shortcuts splits feature chunks", () => {
     "40-search.js",
     "50-cat-list.js",
     "60-tags.js",
+    "../shared/clipboard.js",
     "70-speller.js",
     "80-ui.js",
     "99-iife-close.js",
@@ -259,6 +262,34 @@ test("cat-tool-shortcuts splits feature chunks", () => {
     const source = fs.readFileSync(path.join(sourceRoot, file), "utf8");
     for (const pattern of patterns) assert.match(source, pattern, `${file} includes ${pattern}`);
   }
+});
+
+test("cat-tool-shortcuts uses shared clipboard helper for speller copy", () => {
+  const sourceRoot = path.join(repoRoot, "src", "cat-tool-shortcuts");
+  const manifest = JSON.parse(fs.readFileSync(path.join(sourceRoot, "manifest.json"), "utf8"));
+  assert.deepEqual(manifest.files, [
+    "00-userscript-header.js",
+    "01-iife-open.js",
+    "../shared/dom-value.js",
+    "../shared/panel.js",
+    "../shared/hotkeys.js",
+    "10-main.js",
+    "20-shortcuts.js",
+    "30-tb.js",
+    "40-search.js",
+    "50-cat-list.js",
+    "60-tags.js",
+    "../shared/clipboard.js",
+    "70-speller.js",
+    "80-ui.js",
+    "99-iife-close.js",
+  ]);
+
+  const spellerSource = fs.readFileSync(path.join(sourceRoot, "70-speller.js"), "utf8");
+  assert.match(spellerSource, /async\s+function\s+copyForSpellCheck\s*\(/);
+  assert.match(spellerSource, /await\s+copyTextToClipboard\s*\(/);
+  assert.match(spellerSource, /catch\s*\(/);
+  assert.doesNotMatch(spellerSource, /navigator\.clipboard\.writeText/);
 });
 
 test("root userscript outputs are fresh from their source folders", () => {

@@ -11,6 +11,7 @@
     "40-search.js",
     "50-cat-list.js",
     "60-tags.js",
+    "../shared/clipboard.js",
     "70-speller.js",
     "80-ui.js",
     "99-iife-close.js"
