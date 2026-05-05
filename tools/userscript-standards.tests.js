@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
+const vm = require("node:vm");
 
 const repoRoot = path.resolve(__dirname, "..");
 const inventoryPath = path.join(repoRoot, "docs", "scripts-inventory.md");
@@ -150,6 +151,12 @@ test("cat-tool-lookup uses the first shared helper rollout pattern", () => {
     "../shared/dom-value.js",
     "../shared/panel.js",
     "10-main.js",
+    "20-parser.js",
+    "30-storage.js",
+    "40-ui.js",
+    "50-actions.js",
+    "60-hotkeys.js",
+    "90-load-log.js",
     "99-iife-close.js",
   ]);
 
@@ -158,6 +165,42 @@ test("cat-tool-lookup uses the first shared helper rollout pattern", () => {
   assert.doesNotMatch(mainSource, /function\s+escapeHtml\s*\(/);
   assert.doesNotMatch(mainSource, /function\s+setTextareaValue\s*\(/);
   assert.doesNotMatch(mainSource, /function\s+makeDraggable\s*\(/);
+});
+
+test("cat-tool-lookup splits source chunks and preserves markdown empty cells", () => {
+  const sourceRoot = path.join(repoRoot, "src", "cat-tool-lookup");
+  const mainSource = fs.readFileSync(path.join(sourceRoot, "10-main.js"), "utf8");
+  assert.doesNotMatch(mainSource, /function\s+splitCells\s*\(/);
+  assert.doesNotMatch(mainSource, /function\s+parseInput\s*\(/);
+  assert.doesNotMatch(mainSource, /document\.addEventListener\('keydown'/);
+  assert.doesNotMatch(mainSource, /panel\.innerHTML\s*=/);
+
+  const chunks = {
+    "20-parser.js": [/function\s+splitCells\s*\(/, /function\s+convertTranslationForOrigin\s*\(/],
+    "30-storage.js": [/let\s+lookupData\s*=/, /function\s+findTranslation\s*\(/],
+    "40-ui.js": [/panel\.innerHTML\s*=/, /function\s+updatePreview\s*\(/],
+    "50-actions.js": [/function\s+parseInput\s*\(/, /function\s+insertCurrent\s*\(/, /function\s+insertAll\s*\(/],
+    "60-hotkeys.js": [/document\.addEventListener\('keydown'/],
+    "90-load-log.js": [/SCRIPT_VERSION/, /로드 완료/],
+  };
+  for (const [file, patterns] of Object.entries(chunks)) {
+    const source = fs.readFileSync(path.join(sourceRoot, file), "utf8");
+    for (const pattern of patterns) assert.match(source, pattern, `${file} includes ${pattern}`);
+  }
+
+  const parserSource = fs.readFileSync(path.join(sourceRoot, "20-parser.js"), "utf8");
+  const sandbox = {};
+  vm.runInNewContext(parserSource, sandbox);
+  assert.deepEqual(
+    Array.from(sandbox.splitCells("| key | 원문 |  | 번역문 |")),
+    ["key", "원문", "", "번역문"],
+    "inner empty markdown cells must keep their column position",
+  );
+  assert.deepEqual(
+    Array.from(sandbox.splitCells("| a \\| b | c |")),
+    ["a | b", "c"],
+    "escaped pipe stays inside the cell",
+  );
 });
 
 test("cat-tool-shortcuts uses shared DOM value and panel helpers", () => {

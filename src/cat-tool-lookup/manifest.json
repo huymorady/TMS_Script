@@ -6,6 +6,12 @@
     "../shared/dom-value.js",
     "../shared/panel.js",
     "10-main.js",
+    "20-parser.js",
+    "30-storage.js",
+    "40-ui.js",
+    "50-actions.js",
+    "60-hotkeys.js",
+    "90-load-log.js",
     "99-iife-close.js"
   ]
 }

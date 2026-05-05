@@ -9,7 +9,7 @@
 | `cat-tool-chat.user.js` | AI 번역 워크플로우 모달 | `src/cat-tool-chat/`에서 조립 후 빌드 | 이미 분리 완료 |
 | `cat-tool-tb.user.js` | TB 목록/검수/QA 팝업 | `src/cat-tool-tb/00-userscript.js` 단일 원본에서 조립 | 2,000줄 이상, API/QA/UI 수정이 계속 분리될 때 |
 | `cat-tool-shortcuts.user.js` | TMS CAT 단축키 모음 | `src/cat-tool-shortcuts/` 기능별 chunk + `src/shared/` DOM/panel/hotkeys/clipboard helper에서 조립 | 단축키 업무 분기는 로컬 소유. 토스트/도움말/로드 로그 UI chunk 분리 완료 |
-| `cat-tool-lookup.user.js` | 마크다운 표 기반 번역 조회/삽입 | `src/cat-tool-lookup/` 분리 원본 + `src/shared/` 1차 helper에서 조립 | shared 적용 예시 완료. 파서/저장소/UI가 커지면 추가 섹션 분리 |
+| `cat-tool-lookup.user.js` | 마크다운 표 기반 번역 조회/삽입 | `src/cat-tool-lookup/` parser/storage/UI/actions/hotkeys/log chunk + `src/shared/` 1차 helper에서 조립 | shared 적용 예시와 경량 섹션 분리 완료 |
 | `nara-speller-auto.user.js` | 나라 맞춤법 검사기 자동 붙여넣기 | `src/nara-speller-auto/00-userscript.js` 단일 원본에서 조립 | 현재 분리 대상 아님 |
 
 ## 조립 준비 상태
@@ -20,7 +20,7 @@
 - 실제 수정 원본은 각 `src/<스크립트명>/00-userscript.js`다.
 - 다음 단계에서 공통 함수나 섹션을 분리할 때는 manifest의 `files` 배열에 새 파일을 추가한다.
 - 공통 helper 보관함은 `src/shared/`다. manifest에서는 `../shared/<파일명>.js` 형태로 포함한다.
-- `cat-tool-lookup`은 1차 shared helper 적용 예시다. `html.js`, `dom-value.js`, `panel.js`를 manifest로 포함한다.
+- `cat-tool-lookup`은 1차 shared helper 적용 예시다. `html.js`, `dom-value.js`, `panel.js`를 manifest로 포함하고 parser/storage/UI/actions/hotkeys/log chunk로 나뉜다.
 - `cat-tool-shortcuts`는 `dom-value.js`, `panel.js`, `hotkeys.js`, `clipboard.js`를 manifest로 포함하고, shortcut/TB/search/CAT list/tags/speller/toast/help/log chunk로 나뉜다. `Alt+1`처럼 선택 상태에 따라 갈리는 업무 분기는 스크립트 내부 정책으로 유지한다.
 - 비-chat 구조 정리 계획은 `docs/plans/`에 둔다. 진행 완료된 단계 계획은 `docs/plans/completed/`로 옮긴다.
 

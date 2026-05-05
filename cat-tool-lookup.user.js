@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CAT Tool - 번역 조회 팝업
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      2.9
+// @version      3.0
 // @description  Alt+Q → 팝업 열기/닫기 / Alt+W → 현재 세그먼트 매칭 삽입 / Alt+Shift+W → 전체 일괄 삽입
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-lookup.user.js
@@ -110,7 +110,7 @@
   //  상수 정의
   // ═══════════════════════════════════════
 
-  const SCRIPT_VERSION = '2.9';
+  const SCRIPT_VERSION = '3.0';
   const LOG_PREFIX = '[번역 조회]';
 
   // DOM 셀렉터
@@ -129,7 +129,6 @@
     SOURCE: ['원문'],
     TARGET: ['번역문', '최종 수정안'],
   };
-
   /**
    * 마크다운 표 행을 셀로 분할 (이스케이프된 \| 처리)
    *
@@ -140,10 +139,12 @@
   function splitCells(line) {
     const PLACEHOLDER = '\u0000'; // null 문자 — 일반 텍스트에 등장하지 않음
     const escaped = line.replace(/\\\|/g, PLACEHOLDER);
-    return escaped
+    const cells = escaped
       .split('|')
-      .map(c => c.trim().replace(new RegExp(PLACEHOLDER, 'g'), '|'))
-      .filter(c => c !== '');
+      .map(c => c.trim().replace(new RegExp(PLACEHOLDER, 'g'), '|'));
+    if (cells[0] === '') cells.shift();
+    if (cells[cells.length - 1] === '') cells.pop();
+    return cells;
   }
 
   /**
@@ -366,7 +367,6 @@
 
     return null;
   }
-
   // ═══════════════════════════════════════
   //  데이터 관리
   // ═══════════════════════════════════════
@@ -435,7 +435,6 @@
 
   // 시작 시 데이터 복원
   restoreFromSession();
-
   // ═══════════════════════════════════════
   //  팝업 UI
   // ═══════════════════════════════════════
@@ -533,39 +532,41 @@
   document.getElementById('cat-lookup-clear').addEventListener('click', clearData);
 
   // ═══════════════════════════════════════
-  //  단축키
+  //  기능: 미리보기 테이블
   // ═══════════════════════════════════════
 
-  document.addEventListener('keydown', function (e) {
-    if (!e.altKey || e.ctrlKey) return;
-
-    // Alt+Shift+W: 전체 일괄 삽입
-    if (e.shiftKey && (e.key === 'W' || e.key === 'w')) {
-      e.preventDefault(); e.stopImmediatePropagation();
-      insertAll();
+  function updatePreview() {
+    const entries = Object.entries(lookupData);
+    if (entries.length === 0) {
+      document.getElementById('cat-lookup-preview').innerHTML = '';
       return;
     }
 
-    if (e.shiftKey) return;
+    const srcLabel = HEADER_ALIASES.SOURCE[0];
+    const tgtLabel = HEADER_ALIASES.TARGET[0];
 
-    // Alt+Q: 팝업 토글
-    if (e.key === 'q' || e.key === 'Q') {
-      e.preventDefault(); e.stopImmediatePropagation();
-      panel.classList.toggle('visible');
-      if (panel.classList.contains('visible')) {
-        document.getElementById('cat-lookup-input').focus();
-      }
-      return;
+    let html = `<table><tr><th>${srcLabel}</th><th>${tgtLabel}</th></tr>`;
+    const show = entries.slice(-20);
+    for (const [src, tgt] of show) {
+      html += `<tr><td>${escapeHtml(src)}</td><td>${escapeHtml(tgt)}</td></tr>`;
     }
-
-    // Alt+W: 현재 세그먼트 매칭 삽입
-    if (e.key === 'w' || e.key === 'W') {
-      e.preventDefault(); e.stopImmediatePropagation();
-      insertCurrent();
-      return;
+    if (entries.length > 20) {
+      html += `<tr><td colspan="2" style="text-align:center;color:#888;">... 외 ${entries.length - 20}건</td></tr>`;
     }
-  }, true);
+    html += '</table>';
+    document.getElementById('cat-lookup-preview').innerHTML = html;
+  }
 
+  // ═══════════════════════════════════════
+  //  복원된 데이터 UI 반영
+  // ═══════════════════════════════════════
+
+  if (dataCount > 0) {
+    document.getElementById('cat-lookup-count').textContent = dataCount;
+    document.getElementById('cat-lookup-status').textContent =
+      `🔄 이전 세션에서 ${dataCount}건 복원됨`;
+    updatePreview();
+  }
   // ═══════════════════════════════════════
   //  기능: 마크다운 테이블 파싱
   // ═══════════════════════════════════════
@@ -643,32 +644,6 @@
   }
 
   // ═══════════════════════════════════════
-  //  기능: 미리보기 테이블
-  // ═══════════════════════════════════════
-
-  function updatePreview() {
-    const entries = Object.entries(lookupData);
-    if (entries.length === 0) {
-      document.getElementById('cat-lookup-preview').innerHTML = '';
-      return;
-    }
-
-    const srcLabel = HEADER_ALIASES.SOURCE[0];
-    const tgtLabel = HEADER_ALIASES.TARGET[0];
-
-    let html = `<table><tr><th>${srcLabel}</th><th>${tgtLabel}</th></tr>`;
-    const show = entries.slice(-20);
-    for (const [src, tgt] of show) {
-      html += `<tr><td>${escapeHtml(src)}</td><td>${escapeHtml(tgt)}</td></tr>`;
-    }
-    if (entries.length > 20) {
-      html += `<tr><td colspan="2" style="text-align:center;color:#888;">... 외 ${entries.length - 20}건</td></tr>`;
-    }
-    html += '</table>';
-    document.getElementById('cat-lookup-preview').innerHTML = html;
-  }
-
-  // ═══════════════════════════════════════
   //  기능: 매칭 삽입
   // ═══════════════════════════════════════
 
@@ -734,18 +709,39 @@
     console.log(`${LOG_PREFIX} 일괄 삽입 완료: ${matched}건 매칭, ${skipped}건 건너뛰기`);
     if (window.catToast) window.catToast(`✅ 일괄 삽입: ${matched}건 매칭, ${skipped}건 건너뛰기`);
   }
-
   // ═══════════════════════════════════════
-  //  복원된 데이터 UI 반영
+  //  단축키
   // ═══════════════════════════════════════
 
-  if (dataCount > 0) {
-    document.getElementById('cat-lookup-count').textContent = dataCount;
-    document.getElementById('cat-lookup-status').textContent =
-      `🔄 이전 세션에서 ${dataCount}건 복원됨`;
-    updatePreview();
-  }
+  document.addEventListener('keydown', function (e) {
+    if (!e.altKey || e.ctrlKey) return;
 
+    // Alt+Shift+W: 전체 일괄 삽입
+    if (e.shiftKey && (e.key === 'W' || e.key === 'w')) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      insertAll();
+      return;
+    }
+
+    if (e.shiftKey) return;
+
+    // Alt+Q: 팝업 토글
+    if (e.key === 'q' || e.key === 'Q') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      panel.classList.toggle('visible');
+      if (panel.classList.contains('visible')) {
+        document.getElementById('cat-lookup-input').focus();
+      }
+      return;
+    }
+
+    // Alt+W: 현재 세그먼트 매칭 삽입
+    if (e.key === 'w' || e.key === 'W') {
+      e.preventDefault(); e.stopImmediatePropagation();
+      insertCurrent();
+      return;
+    }
+  }, true);
   // ═══════════════════════════════════════
   //  로드 완료
   // ═══════════════════════════════════════
