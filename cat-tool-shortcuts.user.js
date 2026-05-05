@@ -1,13 +1,13 @@
 // ==UserScript==
 // @name         CAT Tool - 단축키 모음
-// @namespace    http://tampermonkey.net/
-// @version      6.4
+// @namespace    https://github.com/huymorady/TMS_Script
+// @version      6.5
 // @description  Alt+` → TB 추가 / Alt+1~6 → TM 검색/사전/CAT 체크 / Alt+S → 맞춤법 / Alt+T → 태그 / Alt+H → 도움말
-// @match        *://tms.skyunion.net/*
+// @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-shortcuts.user.js
 // @downloadURL  https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-shortcuts.user.js
-// @grant        none
 // @run-at       document-start
+// @grant        none
 // ==/UserScript==
 
 (function () {
@@ -17,6 +17,7 @@
   //  상수 정의
   // ═══════════════════════════════════════
 
+  const SCRIPT_VERSION = '6.5';
   const LOG_PREFIX = '[CAT 단축키]';
 
   // DOM 셀렉터
@@ -865,7 +866,7 @@
   //  로드 완료 로그
   // ═══════════════════════════════════════
 
-  console.log(`${LOG_PREFIX} v6.3 로드 완료`);
+  console.log(`${LOG_PREFIX} v${SCRIPT_VERSION} 로드 완료`);
   console.log('  Alt+`       → TB 추가 (드래그 필수)');
   console.log('  Alt+1       → 드래그 O: TM 검색 / 드래그 X: CAT 1번 체크');
   console.log('  Alt+2       → 드래그 O: 중국어 사전 / 드래그 X: CAT 2번 체크');

@@ -184,6 +184,7 @@ tms.skyunion.net 웹 CAT 툴용 Tampermonkey 단축키 스크립트 모음입니
 - **Vue/React 반응성 대응**: `nativeSetter`를 사용하여 프레임워크가 값 변경을 인식하도록 합니다.
 - **sessionStorage**: 번역 조회 데이터는 새로고침 시 유지되며, 탭 닫기 시 자동 삭제됩니다.
 - **자동 업데이트**: `@updateURL` / `@downloadURL`이 GitHub Raw URL로 설정되어 있어, `@version`을 올려 push하면 Tampermonkey가 자동으로 업데이트를 감지합니다.
+- **전체 스크립트 관리 기준**: 헤더, 버전 로그, 검증 명령, 분리 기준은 `docs/scripts-inventory.md`에서 관리합니다.
 - **AI 번역 워크플로우 개발 문서**: `cat-tool-chat.user.js` 관련 문서와 참고 자료는 `chat/` 허브에 모아둡니다.
 
 ---

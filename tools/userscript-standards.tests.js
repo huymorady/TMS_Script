@@ -1,0 +1,100 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+
+const repoRoot = path.resolve(__dirname, "..");
+const inventoryPath = path.join(repoRoot, "docs", "scripts-inventory.md");
+const packagePath = path.join(repoRoot, "package.json");
+const syntaxCheckerPath = path.join(repoRoot, "tools", "check-userscript-syntax.js");
+
+const USERSCRIPTS = [
+  { file: "cat-tool-chat.user.js", match: "https://tms.skyunion.net/*", runAt: "document-end" },
+  { file: "cat-tool-lookup.user.js", match: "https://tms.skyunion.net/*", runAt: "document-idle" },
+  { file: "cat-tool-shortcuts.user.js", match: "https://tms.skyunion.net/*", runAt: "document-start" },
+  { file: "cat-tool-tb.user.js", match: "https://tms.skyunion.net/*", runAt: "document-idle" },
+  { file: "nara-speller-auto.user.js", match: "https://nara-speller.co.kr/speller/*", runAt: "document-idle" },
+];
+
+const HEADER_ORDER = [
+  "name",
+  "namespace",
+  "version",
+  "description",
+  "match",
+  "updateURL",
+  "downloadURL",
+  "run-at",
+  "grant",
+];
+
+function read(file) {
+  return fs.readFileSync(path.join(repoRoot, file), "utf8");
+}
+
+function parseHeader(file) {
+  const source = read(file);
+  const headerEnd = source.indexOf("// ==/UserScript==");
+  assert.notEqual(headerEnd, -1, `${file} must have a userscript header`);
+
+  const lines = source.slice(0, headerEnd).split(/\r?\n/);
+  const entries = [];
+  for (const line of lines) {
+    const match = line.match(/^\/\/ @(\S+)\s+(.*)$/);
+    if (match) entries.push([match[1], match[2].trim()]);
+  }
+  return {
+    source,
+    entries,
+    meta: Object.fromEntries(entries),
+  };
+}
+
+test("root userscript headers follow one metadata standard", () => {
+  for (const script of USERSCRIPTS) {
+    const { entries, meta } = parseHeader(script.file);
+    assert.deepEqual(entries.map(([key]) => key), HEADER_ORDER, `${script.file} header order`);
+    assert.equal(meta.namespace, "https://github.com/huymorady/TMS_Script", `${script.file} namespace`);
+    assert.equal(meta.match, script.match, `${script.file} match`);
+    assert.equal(meta.updateURL, `https://raw.githubusercontent.com/huymorady/TMS_Script/main/${script.file}`);
+    assert.equal(meta.downloadURL, `https://raw.githubusercontent.com/huymorady/TMS_Script/main/${script.file}`);
+    assert.equal(meta["run-at"], script.runAt, `${script.file} run-at`);
+    assert.equal(meta.grant, "none", `${script.file} grant`);
+  }
+});
+
+test("root userscript runtime version markers follow header version", () => {
+  for (const script of USERSCRIPTS) {
+    const { source, meta } = parseHeader(script.file);
+    assert.match(
+      source,
+      new RegExp(`const\\s+SCRIPT_VERSION\\s*=\\s*['"]${meta.version.replace(".", "\\.")}['"]`),
+      `${script.file} must define SCRIPT_VERSION from @version`,
+    );
+    assert.match(
+      source,
+      /SCRIPT_VERSION/,
+      `${script.file} runtime banner/logs should reference SCRIPT_VERSION`,
+    );
+  }
+});
+
+test("root scripts inventory documents every userscript", () => {
+  const source = fs.readFileSync(inventoryPath, "utf8");
+  assert.match(source, /헤더 기준/);
+  assert.match(source, /분리 기준/);
+  assert.match(source, /검증 명령/);
+  for (const script of USERSCRIPTS) {
+    assert.match(source, new RegExp(`\\\`${script.file}\\\``), `${script.file} inventory row`);
+  }
+});
+
+test("syntax check command covers every root userscript", () => {
+  const pkg = JSON.parse(fs.readFileSync(packagePath, "utf8"));
+  assert.equal(pkg.scripts["check:syntax"], "node tools/check-userscript-syntax.js");
+
+  const checkerSource = fs.readFileSync(syntaxCheckerPath, "utf8");
+  for (const script of USERSCRIPTS) {
+    assert.match(checkerSource, new RegExp(`["']${script.file}["']`), `${script.file} syntax check entry`);
+  }
+});

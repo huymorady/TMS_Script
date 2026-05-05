@@ -1,13 +1,13 @@
 // ==UserScript==
 // @name         CAT Tool - 번역 조회 팝업
-// @namespace    http://tampermonkey.net/
-// @version      2.7
+// @namespace    https://github.com/huymorady/TMS_Script
+// @version      2.8
 // @description  Alt+Q → 팝업 열기/닫기 / Alt+W → 현재 세그먼트 매칭 삽입 / Alt+Shift+W → 전체 일괄 삽입
-// @match        *://tms.skyunion.net/*
+// @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-lookup.user.js
 // @downloadURL  https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-lookup.user.js
-// @grant        none
 // @run-at       document-idle
+// @grant        none
 // ==/UserScript==
 
 (function () {
@@ -17,6 +17,7 @@
   //  상수 정의
   // ═══════════════════════════════════════
 
+  const SCRIPT_VERSION = '2.8';
   const LOG_PREFIX = '[번역 조회]';
 
   // DOM 셀렉터
@@ -694,7 +695,7 @@
   //  로드 완료
   // ═══════════════════════════════════════
 
-  console.log(`${LOG_PREFIX} v2.7 로드 완료`);
+  console.log(`${LOG_PREFIX} v${SCRIPT_VERSION} 로드 완료`);
   console.log('  Alt+Q       → 팝업 열기/닫기');
   console.log('  Alt+W       → 현재 세그먼트 매칭 삽입');
   console.log('  Alt+Shift+W → 전체 세그먼트 일괄 삽입');

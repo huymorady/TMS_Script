@@ -1,13 +1,13 @@
 // ==UserScript==
 // @name         CAT Tool - TB 도구
-// @namespace    http://tampermonkey.net/
-// @version      5.1
+// @namespace    https://github.com/huymorady/TMS_Script
+// @version      5.2
 // @description  Alt+B → TB 목록/검수/QA 팝업 (14개 정규식 QA + 🤖 AI 맞춤법 검수, 서버 컨텍스트 가드)
-// @match        *://tms.skyunion.net/*
+// @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-tb.user.js
 // @downloadURL  https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-tb.user.js
-// @grant        none
 // @run-at       document-idle
+// @grant        none
 // ==/UserScript==
 
 (function () {
@@ -17,6 +17,7 @@
   //  상수 정의
   // ═══════════════════════════════════════
 
+  const SCRIPT_VERSION = '5.2';
   const LOG_PREFIX = '[TB 도구]';
 
   // DOM 셀렉터
@@ -1435,7 +1436,7 @@ ${segBlock}
   //  로드 완료
   // ═══════════════════════════════════════
 
-  console.log(`${LOG_PREFIX} v5.1 로드 완료 (서버 컨텍스트 가드 + dummy 제외)`);
+  console.log(`${LOG_PREFIX} v${SCRIPT_VERSION} 로드 완료 (서버 컨텍스트 가드 + dummy 제외)`);
   console.log('  Alt+B → TB/QA 도구 팝업 열기/닫기');
   console.log('  QA 탭의 [🤖 AI 검수 — 검사 실행] 버튼으로 LLM 기반 오타/조사/TB 검수 실행');
 })();

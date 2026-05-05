@@ -1,0 +1,76 @@
+# Userscript Inventory
+
+이 문서는 `chat/` 허브 밖에 있는 루트 userscript까지 포함해, 저장소 전체 스크립트의 관리 기준을 한눈에 보기 위한 기준표다.
+
+## 스크립트 목록
+
+| 파일 | 역할 | 현재 관리 방식 | 분리 기준 |
+|---|---|---|---|
+| `cat-tool-chat.user.js` | AI 번역 워크플로우 모달 | `src/cat-tool-chat/`에서 조립 후 빌드 | 이미 분리 완료 |
+| `cat-tool-tb.user.js` | TB 목록/검수/QA 팝업 | 단일 파일 | 2,000줄 이상, API/QA/UI 수정이 계속 분리될 때 |
+| `cat-tool-shortcuts.user.js` | TMS CAT 단축키 모음 | 단일 파일 | 단축키 충돌 정책이나 공통 DOM 주입 헬퍼가 커질 때 |
+| `cat-tool-lookup.user.js` | 마크다운 표 기반 번역 조회/삽입 | 단일 파일 | 파서/저장소/UI가 각각 독립 패치 대상으로 커질 때 |
+| `nara-speller-auto.user.js` | 나라 맞춤법 검사기 자동 붙여넣기 | 단일 파일 | 현재 분리 대상 아님 |
+
+## 헤더 기준
+
+모든 `.user.js`는 아래 항목 순서를 유지한다.
+
+```text
+// @name
+// @namespace
+// @version
+// @description
+// @match
+// @updateURL
+// @downloadURL
+// @run-at
+// @grant
+```
+
+- `@namespace`는 `https://github.com/huymorady/TMS_Script`로 통일한다.
+- `@updateURL`과 `@downloadURL`은 `https://raw.githubusercontent.com/huymorady/TMS_Script/main/<파일명>` 형식을 사용한다.
+- TMS CAT 대상 스크립트는 `@match https://tms.skyunion.net/*`를 사용한다.
+- 나라 맞춤법 검사기 대상 스크립트는 `@match https://nara-speller.co.kr/speller/*`를 사용한다.
+- `@run-at`은 의도적으로 다를 수 있다. 예를 들어 `cat-tool-shortcuts.user.js`는 캡처 단계 단축키 선점을 위해 `document-start`를 유지한다.
+- `@grant`는 현재 모두 `none`이다. Tampermonkey 권한을 추가할 때는 README와 이 문서를 함께 갱신한다.
+
+## 버전 기준
+
+- `@version`을 바꾸면 같은 파일 안의 `SCRIPT_VERSION`도 같은 값으로 맞춘다.
+- 로드 완료 로그는 하드코딩 버전 문자열 대신 `SCRIPT_VERSION`을 사용한다.
+- 배포 대상 `.user.js` 내용이 바뀌면 Tampermonkey 자동 업데이트를 위해 `@version`을 올린다.
+- 문서/검증 파일만 바뀐 경우에는 userscript 버전을 올리지 않는다.
+
+## 공통 유지 후보
+
+아래 항목은 여러 스크립트에 반복된다. 지금은 단일 파일 구조를 유지하되, 새 패치 때 같은 정책을 유지한다.
+
+| 후보 | 포함 스크립트 | 유지 기준 |
+|---|---|---|
+| DOM 값 주입 | `chat`, `lookup`, `shortcuts`, `nara` | native setter와 `input/change` 이벤트를 함께 고려 |
+| 드래그 가능한 팝업 | `lookup`, `shortcuts`, `tb`, `chat` | 버튼 클릭은 드래그 시작에서 제외 |
+| HTML escape | `chat`, `lookup`, `tb` | 사용자/서버 문자열을 HTML에 넣기 전 escape |
+| TMS API 호출 | `chat`, `tb` | CSRF, `X-Requested-With`, task polling 실패 처리 문서화 |
+| 단축키 처리 | `chat`, `lookup`, `shortcuts`, `tb` | `Alt` 조합은 `preventDefault`와 `stopImmediatePropagation` 사용 여부를 명시 |
+| 클립보드 처리 | `chat`, `shortcuts`, `tb`, `nara` | 실패 시 사용자에게 수동 대체 경로 제공 |
+
+## 검증 명령
+
+기본 검증은 아래 순서로 본다.
+
+```powershell
+npm run verify
+```
+
+`npm run verify`에는 다음 검증이 포함된다.
+
+- `npm run build:check`: `cat-tool-chat.user.js`가 `src/cat-tool-chat/` 기준 최신인지 확인
+- `npm run check:syntax`: 루트의 모든 `.user.js`에 `node --check` 실행
+- `npm test`: `tools/*.tests.js` 실행
+
+로컬 전용 테스트까지 확인할 때만 아래 명령을 추가로 사용한다.
+
+```powershell
+npm run test:local
+```
