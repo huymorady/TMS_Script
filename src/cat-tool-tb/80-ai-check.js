@@ -39,32 +39,18 @@
     e.returnValue = 'AI 맞춤법 검수가 진행 중입니다. 지금 떠나면 마지막 세그먼트가 복원되지 않을 수 있습니다.';
   }
 
-  /** AI 검수 메인 함수 */
-  async function runAICheck() {
-    if (aiQAState.inProgress) {
-      console.warn(`${LOG_PREFIX} 이미 진행 중`);
-      return;
-    }
+  function getSelectedAiModel() {
+    return document.getElementById('cat-tb-ai-model').value || DEFAULT_MODEL;
+  }
 
-    const btn = document.getElementById('cat-tb-ai-run');
-    const modelSelect = document.getElementById('cat-tb-ai-model');
-    const model = modelSelect.value || DEFAULT_MODEL;
-
-    // ─── 사전 정보 수집 ───
+  function collectAiCheckTargets() {
     const pairs = getSegmentPairs();
     if (pairs.length === 0) {
       setAIStatus('검사할 세그먼트가 없습니다', 'error');
-      return;
+      return null;
     }
 
-    // 마지막 세그먼트는 dummy로 사용 (서버가 자동 주입하는 원문 = 이 세그먼트의 원문)
-    // 검사 대상에서 제외하여 (1) 토큰 절약 (2) LLM 혼란 최소화
-    // v5.1: getSegmentPairs()는 DOM 순서를 따르므로 마지막 pair = lastSegmentId 와 동일
-    const lastSegIdForDummy = getLastSegmentId();
-    const pairsForCheck = pairs.slice(0, -1);  // 마지막 1개 제외
-
-    // 검사 대상은 번역문이 있는 세그먼트만 (마지막 세그먼트 제외 후)
-    const targetPairs = pairsForCheck
+    const targetPairs = pairs.slice(0, -1)
       .filter(p => p.targetText.trim().length > 0)
       .map(p => ({
         segNum: p.segNum,
@@ -76,158 +62,184 @@
 
     if (targetPairs.length === 0) {
       setAIStatus('번역문이 있는 세그먼트가 없습니다 (마지막 세그먼트 제외 시)', 'error');
-      return;
+      return null;
     }
+    return { pairs, targetPairs, lastSegId: getLastSegmentId() };
+  }
 
-    // 100개 초과 시 확인
-    if (targetPairs.length > MAX_PAIRS_WARNING) {
-      const ok = confirm(
-        `검사 대상이 ${targetPairs.length}개입니다.\n` +
-        `시간이 오래 걸리고 LLM 응답 안정성이 떨어질 수 있습니다.\n\n` +
-        `진행할까요?`
-      );
-      if (!ok) return;
-    }
+  function confirmLargeAiCheck(targetCount) {
+    if (targetCount <= MAX_PAIRS_WARNING) return true;
+    return confirm(
+      `검사 대상이 ${targetCount}개입니다.\n` +
+      `시간이 오래 걸리고 LLM 응답 안정성이 떨어질 수 있습니다.\n\n` +
+      `진행할까요?`
+    );
+  }
 
-    // 마지막 세그먼트 (dummy 용)
-    const lastSegId = lastSegIdForDummy;
+  async function createAiCheckBackup(lastSegId) {
     const seg = await fetchSegmentDetail(lastSegId);
     if (!seg) {
       setAIStatus('마지막 세그먼트 조회 실패', 'error');
-      return;
+      return null;
     }
-
     const { languageId } = getUrlParams();
-    const langId = parseInt(languageId, 10);
-    const backup = {
+    return {
       segId: lastSegId,
-      languageId: langId,
+      languageId: parseInt(languageId, 10),
       result: seg.active_result?.result || '',
       translator_type: seg.active_result?.translator_type ?? 2,
     };
+  }
 
-    // 사용자 확인
+  function confirmAiCheckRun({ pairs, targetPairs, model, backup }) {
     const preview = backup.result.slice(0, 60) || '(빈 번역)';
-    const ok = confirm(
+    return confirm(
       `🤖 AI 맞춤법 검수를 시작합니다.\n\n` +
       `• 검사 대상: ${targetPairs.length}개 세그먼트\n` +
       `• 모델: ${model}\n` +
-      `• 임시 사용(dummy) 세그먼트: #${pairs.length} (ID ${lastSegId}) — 검사 대상에서 제외됨\n` +
+      `• 임시 사용(dummy) 세그먼트: #${pairs.length} (ID ${backup.segId}) — 검사 대상에서 제외됨\n` +
       `• 임시 세그먼트의 현재 번역문은 일시적으로 변경되었다가 자동 복원됩니다.\n\n` +
       `현재 번역문: ${preview}${backup.result.length > 60 ? '...' : ''}\n\n` +
       `진행할까요?`
     );
-    if (!ok) return;
+  }
 
-    // ─── 검수 시작 ───
+  function startAiCheckUi(btn, backup) {
     aiQAState.inProgress = true;
     aiQAState.backupForRestore = backup;
     btn.disabled = true;
     window.addEventListener('beforeunload', beforeUnloadGuard);
+    persistAiBackup(backup);
+  }
 
-    // 백업 저장 (sessionStorage + 콘솔)
+  function finishAiCheckUi(btn) {
+    aiQAState.inProgress = false;
+    btn.disabled = false;
+    window.removeEventListener('beforeunload', beforeUnloadGuard);
+  }
+
+  function persistAiBackup(backup) {
     sessionStorage.setItem(SESSION_BACKUP_KEY, JSON.stringify(backup));
     console.warn(`${LOG_PREFIX} 백업 저장. 복원 실패 시:`, backup);
+  }
 
+  async function executeAiCheckTask({ targetPairs, backup, model }) {
+    const tbList = tbObjectToList(extractTbTerms());
+    const prompt = buildQAPrompt({ pairs: targetPairs, tbList });
+    console.log(`${LOG_PREFIX} 프롬프트 길이: ${prompt.length}자`);
+
+    setAIStatus('호출 중...', 'running');
+    const { projectId } = getUrlParams();
+    const taskId = await callPrefixPromptTran({
+      projectId,
+      languageId: backup.languageId,
+      stringId: backup.segId,
+      prompt,
+      model,
+    });
+
+    await pollTask(taskId, ({ attempt, status, counter }) => {
+      const proc = counter.PROCESS ?? '?';
+      const total = counter.TOTAL ?? '?';
+      setAIStatus(`폴링 ${attempt}회: ${status} (${proc}/${total})`, 'running');
+    });
+
+    setAIStatus('결과 추출 중...', 'running');
+    const segDetail = await fetchSegmentDetail(backup.segId);
+    return segDetail?.active_result?.result || '';
+  }
+
+  function extractAndValidateAiReport(llmOutput, targetPairs) {
+    console.log(`${LOG_PREFIX} LLM 원본 응답:`, llmOutput);
+    const report = parseQAReport(llmOutput);
+    const validated = validateQAReport(report, targetPairs.length);
+    if (validated.dropped.length > 0) {
+      console.warn(`${LOG_PREFIX} 검증 실패 항목 ${validated.dropped.length}건:`, validated.dropped);
+    }
+    return validated;
+  }
+
+  function mapAiReportToIssues(errors, targetPairs) {
+    return errors.map(e => {
+      const targetPair = targetPairs[e.seg_id - 1];
+      if (!targetPair) {
+        console.warn(`${LOG_PREFIX} seg_id ${e.seg_id} 매핑 실패`);
+        return null;
+      }
+      return {
+        segNum: targetPair.segNum,
+        originEl: targetPair.originEl,
+        textarea: targetPair.textarea,
+        type: AI_QA_LABELS[e.type] || e.type,
+        original: e.original,
+        suggestion: e.suggestion,
+        reason: e.reason,
+      };
+    }).filter(Boolean);
+  }
+
+  async function restoreAndVerifyBackup(backup) {
+    setAIStatus('복원 중...', 'running');
+    await restoreSegment(backup);
+    const segAfter = await fetchSegmentDetail(backup.segId);
+    const restoredText = segAfter?.active_result?.result || '';
+    if (restoredText !== backup.result) {
+      throw new Error('복원 후 번역문 불일치');
+    }
+    clearAiBackup();
+  }
+
+  function clearAiBackup() {
+    sessionStorage.removeItem(SESSION_BACKUP_KEY);
+    aiQAState.backupForRestore = null;
+  }
+
+  async function handleAiCheckError(err, backup) {
+    console.error(`${LOG_PREFIX} AI 검수 오류:`, err);
+    setAIStatus(`❌ 오류: ${err.message}`, 'error');
     try {
-      // 프롬프트 조립
-      const tbList = tbObjectToList(extractTbTerms());
-      const prompt = buildQAPrompt({ pairs: targetPairs, tbList });
-      console.log(`${LOG_PREFIX} 프롬프트 길이: ${prompt.length}자`);
-
-      // API 호출
-      setAIStatus('호출 중...', 'running');
-      const { projectId } = getUrlParams();
-      const taskId = await callPrefixPromptTran({
-        projectId,
-        languageId: langId,
-        stringId: backup.segId,
-        prompt,
-        model,
-      });
-
-      // 폴링
-      await pollTask(taskId, ({ attempt, status, counter }) => {
-        const proc = counter.PROCESS ?? '?';
-        const total = counter.TOTAL ?? '?';
-        setAIStatus(`폴링 ${attempt}회: ${status} (${proc}/${total})`, 'running');
-      });
-
-      // 결과 추출
-      setAIStatus('결과 추출 중...', 'running');
-      const segDetail = await fetchSegmentDetail(backup.segId);
-      const llmOutput = segDetail?.active_result?.result || '';
-      console.log(`${LOG_PREFIX} LLM 원본 응답:`, llmOutput);
-
-      // 파싱 + 검증
-      const report = parseQAReport(llmOutput);
-      const validated = validateQAReport(report, targetPairs.length);
-
-      if (validated.dropped.length > 0) {
-        console.warn(`${LOG_PREFIX} 검증 실패 항목 ${validated.dropped.length}건:`, validated.dropped);
-      }
-
-      // ai_seg_id (1-base) → segNum, originEl, textarea 매핑
-      aiQAState.issues = validated.errors.map(e => {
-        const targetPair = targetPairs[e.seg_id - 1];  // 1-base → 0-base
-        if (!targetPair) {
-          console.warn(`${LOG_PREFIX} seg_id ${e.seg_id} 매핑 실패`);
-          return null;
-        }
-        return {
-          segNum: targetPair.segNum,
-          originEl: targetPair.originEl,
-          textarea: targetPair.textarea,
-          type: AI_QA_LABELS[e.type] || e.type,
-          original: e.original,
-          suggestion: e.suggestion,
-          reason: e.reason,
-        };
-      }).filter(Boolean);
-
-      // 복원
-      setAIStatus('복원 중...', 'running');
       await restoreSegment(backup);
-
-      // 복원 검증
       const segAfter = await fetchSegmentDetail(backup.segId);
-      const restoredText = segAfter?.active_result?.result || '';
-      if (restoredText !== backup.result) {
-        throw new Error('복원 후 번역문 불일치');
-      }
-      sessionStorage.removeItem(SESSION_BACKUP_KEY);
-      aiQAState.backupForRestore = null;
-
-      setAIStatus(
-        `✅ 검수 완료 — ${aiQAState.issues.length}건 검출 (${targetPairs.length}개 검사)`,
-        'success'
-      );
-      displayQA();
-      if (window.catToast) window.catToast(`🤖 AI 검수: ${aiQAState.issues.length}건 검출`);
-
-    } catch (err) {
-      console.error(`${LOG_PREFIX} AI 검수 오류:`, err);
-      setAIStatus(`❌ 오류: ${err.message}`, 'error');
-
-      // 복원 시도 (이미 성공했을 수도, 실패했을 수도)
-      try {
-        await restoreSegment(backup);
-        const segAfter = await fetchSegmentDetail(backup.segId);
-        if ((segAfter?.active_result?.result || '') === backup.result) {
-          sessionStorage.removeItem(SESSION_BACKUP_KEY);
-          aiQAState.backupForRestore = null;
-          console.log(`${LOG_PREFIX} 에러 후 복원 성공`);
-        } else {
-          showRecoveryUI(backup);
-        }
-      } catch (restoreErr) {
-        console.error(`${LOG_PREFIX} 복원 실패:`, restoreErr);
+      if ((segAfter?.active_result?.result || '') === backup.result) {
+        clearAiBackup();
+        console.log(`${LOG_PREFIX} 에러 후 복원 성공`);
+      } else {
         showRecoveryUI(backup);
       }
+    } catch (restoreErr) {
+      console.error(`${LOG_PREFIX} 복원 실패:`, restoreErr);
+      showRecoveryUI(backup);
+    }
+  }
+
+  /** AI 검수 메인 함수 */
+  async function runAICheck() {
+    if (aiQAState.inProgress) {
+      console.warn(`${LOG_PREFIX} 이미 진행 중`);
+      return;
+    }
+
+    const btn = document.getElementById('cat-tb-ai-run');
+    const model = getSelectedAiModel();
+    const targetInfo = collectAiCheckTargets();
+    if (!targetInfo || !confirmLargeAiCheck(targetInfo.targetPairs.length)) return;
+
+    const backup = await createAiCheckBackup(targetInfo.lastSegId);
+    if (!backup || !confirmAiCheckRun({ ...targetInfo, model, backup })) return;
+
+    startAiCheckUi(btn, backup);
+    try {
+      const llmOutput = await executeAiCheckTask({ targetPairs: targetInfo.targetPairs, backup, model });
+      const validated = extractAndValidateAiReport(llmOutput, targetInfo.targetPairs);
+      aiQAState.issues = mapAiReportToIssues(validated.errors, targetInfo.targetPairs);
+      await restoreAndVerifyBackup(backup);
+      setAIStatus(`✅ 검수 완료 — ${aiQAState.issues.length}건 검출 (${targetInfo.targetPairs.length}개 검사)`, 'success');
+      displayQA();
+      if (window.catToast) window.catToast(`🤖 AI 검수: ${aiQAState.issues.length}건 검출`);
+    } catch (err) {
+      await handleAiCheckError(err, backup);
     } finally {
-      aiQAState.inProgress = false;
-      btn.disabled = false;
-      window.removeEventListener('beforeunload', beforeUnloadGuard);
+      finishAiCheckUi(btn);
     }
   }
 
@@ -250,8 +262,7 @@
     document.getElementById('cat-tb-ai-recover-btn').addEventListener('click', async () => {
       try {
         await restoreSegment(backup);
-        sessionStorage.removeItem(SESSION_BACKUP_KEY);
-        aiQAState.backupForRestore = null;
+        clearAiBackup();
         recover.remove();
         setAIStatus('✅ 수동 복구 성공', 'success');
       } catch (e) {

@@ -40,6 +40,22 @@ function read(file) {
   return fs.readFileSync(path.join(repoRoot, file), "utf8");
 }
 
+function countFunctionLines(source, name) {
+  const lines = source.split(/\r?\n/);
+  const startIndex = lines.findIndex((line) =>
+    new RegExp(`^  (?:async\\s+)?function\\s+${name}\\s*\\(`).test(line),
+  );
+  assert.notEqual(startIndex, -1, `${name} function exists`);
+
+  for (let i = startIndex + 1; i < lines.length; i++) {
+    if (/^  (?:async\s+)?function\s+[A-Za-z0-9_$]+\s*\(/.test(lines[i])
+      || /^  const\s+aiQAState\s*=/.test(lines[i])) {
+      return i - startIndex;
+    }
+  }
+  return lines.length - startIndex;
+}
+
 function parseHeader(file) {
   const source = read(file);
   const headerEnd = source.indexOf("// ==/UserScript==");
@@ -446,6 +462,71 @@ test("cat-tool-tb uses shared helpers and splits source chunks", () => {
   assert.doesNotMatch(localSources, /function\s+escapeHtml\s*\(/);
   assert.doesNotMatch(localSources, /function\s+makeDraggable\s*\(/);
   assert.doesNotMatch(localSources, /navigator\.clipboard\.writeText/);
+});
+
+test("cat-tool-tb keeps large functions split into focused helpers", () => {
+  const sourceRoot = path.join(repoRoot, "src", "cat-tool-tb");
+  const promptSource = fs.readFileSync(path.join(sourceRoot, "40-ai-prompt.js"), "utf8");
+  const validationSource = fs.readFileSync(path.join(sourceRoot, "60-tb-list-validation.js"), "utf8");
+  const regexSource = fs.readFileSync(path.join(sourceRoot, "70-regex-qa.js"), "utf8");
+  const aiSource = fs.readFileSync(path.join(sourceRoot, "80-ai-check.js"), "utf8");
+
+  assert.ok(countFunctionLines(promptSource, "buildQAPrompt") <= 20, "buildQAPrompt stays as a coordinator");
+  assert.ok(countFunctionLines(validationSource, "displayValidation") <= 25, "displayValidation stays as a coordinator");
+  assert.ok(countFunctionLines(regexSource, "runQAChecks") <= 15, "runQAChecks stays as a coordinator");
+  assert.ok(countFunctionLines(regexSource, "displayQA") <= 35, "displayQA stays as a coordinator");
+  assert.ok(countFunctionLines(aiSource, "runAICheck") <= 55, "runAICheck stays as a coordinator");
+
+  for (const name of ["buildTbPromptBlock", "buildSegmentPromptBlock", "getQaPromptTemplate"]) {
+    assert.match(promptSource, new RegExp(`(?:async\\s+)?function\\s+${name}\\s*\\(`), `${name} exists`);
+  }
+
+  for (const name of [
+    "collectValidationIssues",
+    "renderValidationIssues",
+    "wireValidationIssueRows",
+    "handleValidationIssueClick",
+  ]) {
+    assert.match(validationSource, new RegExp(`(?:async\\s+)?function\\s+${name}\\s*\\(`), `${name} exists`);
+  }
+
+  for (const name of [
+    "collectRegexQaIssuesForSegment",
+    "checkRequiredTranslation",
+    "checkWhitespaceIssues",
+    "checkNumberMismatch",
+    "checkPairMismatches",
+    "checkTagMismatches",
+    "checkNewlineMismatch",
+    "checkPeriodMismatch",
+    "checkRepeatCharacters",
+    "checkPlaceholderSpacing",
+    "mergeQaIssues",
+    "renderQaIssuesTable",
+    "wireQaIssueRows",
+    "handleQaIssueClick",
+  ]) {
+    assert.match(regexSource, new RegExp(`(?:async\\s+)?function\\s+${name}\\s*\\(`), `${name} exists`);
+  }
+
+  for (const name of [
+    "getSelectedAiModel",
+    "collectAiCheckTargets",
+    "confirmLargeAiCheck",
+    "createAiCheckBackup",
+    "confirmAiCheckRun",
+    "startAiCheckUi",
+    "finishAiCheckUi",
+    "persistAiBackup",
+    "executeAiCheckTask",
+    "extractAndValidateAiReport",
+    "mapAiReportToIssues",
+    "restoreAndVerifyBackup",
+    "clearAiBackup",
+    "handleAiCheckError",
+  ]) {
+    assert.match(aiSource, new RegExp(`(?:async\\s+)?function\\s+${name}\\s*\\(`), `${name} exists`);
+  }
 });
 
 test("root userscript outputs are fresh from their source folders", () => {

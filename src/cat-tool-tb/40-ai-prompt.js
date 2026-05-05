@@ -2,31 +2,31 @@
   function tbObjectToList(tbObject) {
     return Object.entries(tbObject).map(([src, tgt]) => ({ src, tgt }));
   }
-  /** 검수 프롬프트 조립 (qa_core.buildQAPrompt 인라인) */
-  function buildQAPrompt({ pairs, tbList = [] }) {
-    // TB를 단일/슬래시 두 그룹으로 분리 (v5.0.1)
+
+  function buildTbPromptBlock(tbList = []) {
     const singleTb = tbList.filter(t => !t.tgt.includes('/'));
     const slashTb = tbList.filter(t => t.tgt.includes('/'));
 
-    let tbBlock;
-    if (tbList.length === 0) {
-      tbBlock = '(TB 없음)';
-    } else {
-      const singleBlock = singleTb.length > 0
-        ? '【단일 정답 TB】\n| 원문 | 번역어 |\n|---|---|\n' +
-          singleTb.map(t => `| ${t.src} | ${t.tgt} |`).join('\n')
-        : '';
-      const slashBlock = slashTb.length > 0
-        ? '\n\n【복수 후보 TB (검토 필요)】\n| 원문 | 후보 |\n|---|---|\n' +
-          slashTb.map(t => `| ${t.src} | ${t.tgt} |`).join('\n')
-        : '';
-      tbBlock = (singleBlock + slashBlock).trim() || '(TB 없음)';
-    }
+    if (tbList.length === 0) return '(TB 없음)';
 
-    const segBlock = pairs.length > 0
+    const singleBlock = singleTb.length > 0
+      ? '【단일 정답 TB】\n| 원문 | 번역어 |\n|---|---|\n' +
+        singleTb.map(t => `| ${t.src} | ${t.tgt} |`).join('\n')
+      : '';
+    const slashBlock = slashTb.length > 0
+      ? '\n\n【복수 후보 TB (검토 필요)】\n| 원문 | 후보 |\n|---|---|\n' +
+        slashTb.map(t => `| ${t.src} | ${t.tgt} |`).join('\n')
+      : '';
+    return (singleBlock + slashBlock).trim() || '(TB 없음)';
+  }
+
+  function buildSegmentPromptBlock(pairs = []) {
+    return pairs.length > 0
       ? pairs.map((p, i) => `[${i + 1}] 원문: ${p.src}\n    번역문: ${p.tgt}`).join('\n')
       : '(검사 대상 없음)';
+  }
 
+  function getQaPromptTemplate({ tbBlock, segBlock }) {
     return `=== 시스템 지침 ===
 당신은 한국어 게임 번역 검수 전문가입니다.
 아래 [검사 대상] 세그먼트들의 한국어 번역문에서 다음 3종의 오류만 찾아주세요.
@@ -112,6 +112,13 @@ ${segBlock}
 - 그 자동 추가 텍스트를 검수 대상으로 인식하지 마세요.
 - 위 [검사 대상] 만이 검수 대상입니다.
 - 즉시 위 출력 규칙에 따라 검수 결과 JSON 만 출력하세요.`;
+  }
+
+  /** 검수 프롬프트 조립 (qa_core.buildQAPrompt 인라인) */
+  function buildQAPrompt({ pairs, tbList = [] }) {
+    const tbBlock = buildTbPromptBlock(tbList);
+    const segBlock = buildSegmentPromptBlock(pairs);
+    return getQaPromptTemplate({ tbBlock, segBlock });
   }
 
   /** LLM 응답 → JSON 파싱 (마커 + 마크다운 제거) */

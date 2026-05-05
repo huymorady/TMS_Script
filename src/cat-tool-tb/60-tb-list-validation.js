@@ -29,53 +29,40 @@
     }
 
     entries.sort((a, b) => a[0].localeCompare(b[0], 'zh'));
+
     let html = '<table><tr><th>원문</th><th>TB 번역어</th></tr>';
     for (const [src, tgt] of entries) {
       html += `<tr><td>${escapeHtml(src)}</td><td>${escapeHtml(tgt)}</td></tr>`;
     }
     html += '</table>';
-
     contentEl.innerHTML = html;
-    statusEl.textContent = `총 ${count}건의 TB 용어가 추출되었습니다.`;
-    console.log(`${LOG_PREFIX} ${count}건 TB 용어 추출 완료`);
-    if (window.catToast) window.catToast(`📖 TB 용어 ${count}건 추출`);
+    statusEl.textContent = `${count}개 TB 용어 추출됨`;
   }
 
   // ═══════════════════════════════════════
-  //  TB 검수 탭
+  //  검수 탭
   // ═══════════════════════════════════════
 
-  function displayValidation() {
+  function collectValidationIssues() {
     const pairs = getSegmentPairs();
     const issues = [];
-
     for (const seg of pairs) {
-      if (!seg.targetText.trim()) continue;
-
       const tbSpans = seg.originEl.querySelectorAll('span.vb[data-tooltip]');
       if (tbSpans.length === 0) continue;
-
       for (const span of tbSpans) {
         const source = span.textContent.trim();
-        const target = span.getAttribute('data-tooltip');
-
-        if (source && target && !seg.targetText.includes(target)) {
-          issues.push({
-            segNum: seg.segNum,
-            source, expectedTarget: target,
-            originEl: seg.originEl, textarea: seg.textarea,
-          });
+        const expectedTarget = span.getAttribute('data-tooltip');
+        if (expectedTarget && !seg.targetText.includes(expectedTarget)) {
+          issues.push({ ...seg, source, expectedTarget });
         }
       }
     }
+    return issues;
+  }
 
-    const issueCount = issues.length;
-    document.getElementById('cat-tb-issue-count').textContent = issueCount;
-    const contentEl = document.getElementById('cat-tb-tab-validate');
-
-    if (issueCount === 0) {
-      contentEl.innerHTML = '<div class="cat-tb-all-good">✅ 모든 TB 용어가 올바르게 반영되었습니다!</div>';
-      return;
+  function renderValidationIssues(issues) {
+    if (issues.length === 0) {
+      return '<div class="cat-tb-all-good">✅ 모든 TB 용어가 올바르게 반영되었습니다!</div>';
     }
 
     let html = '<table><tr><th>#</th><th>원문 용어</th><th>TB 번역어</th><th>상태</th></tr>';
@@ -88,22 +75,34 @@
       html += `<td class="cat-tb-missing">미반영</td></tr>`;
     }
     html += '</table>';
-    contentEl.innerHTML = html;
+    return html;
+  }
 
-    // 클릭 이벤트
+  function handleValidationIssueClick(row, issue) {
+    navigateToSegment(issue.originEl, issue.textarea);
+    copyTextToClipboard(issue.expectedTarget).then(() => {
+      document.getElementById('cat-tb-status').textContent =
+        `✅ "${issue.expectedTarget}" 클립보드에 복사됨 → Ctrl+V로 붙여넣기`;
+      if (window.catToast) window.catToast(`📋 "${issue.expectedTarget}" 복사됨 → Ctrl+V`);
+      row.classList.add('cat-tb-copied-flash');
+      setTimeout(() => row.classList.remove('cat-tb-copied-flash'), 600);
+    });
+  }
+
+  function wireValidationIssueRows(contentEl, issues) {
     contentEl.querySelectorAll('.cat-tb-issue-row').forEach(row => {
       row.addEventListener('click', () => {
-        const issue = issues[parseInt(row.dataset.issueIdx)];
-        navigateToSegment(issue.originEl, issue.textarea);
-        copyTextToClipboard(issue.expectedTarget).then(() => {
-          document.getElementById('cat-tb-status').textContent =
-            `✅ "${issue.expectedTarget}" 클립보드에 복사됨 → Ctrl+V로 붙여넣기`;
-          if (window.catToast) window.catToast(`📋 "${issue.expectedTarget}" 복사됨 → Ctrl+V`);
-          row.classList.add('cat-tb-copied-flash');
-          setTimeout(() => row.classList.remove('cat-tb-copied-flash'), 600);
-        });
+        const issue = issues[parseInt(row.dataset.issueIdx, 10)];
+        handleValidationIssueClick(row, issue);
       });
     });
+  }
 
-    console.log(`${LOG_PREFIX} TB 검수: ${issueCount}건 미반영`);
+  function displayValidation() {
+    const issues = collectValidationIssues();
+    const contentEl = document.getElementById('cat-tb-tab-validate');
+    document.getElementById('cat-tb-issue-count').textContent = issues.length;
+    contentEl.innerHTML = renderValidationIssues(issues);
+    if (issues.length > 0) wireValidationIssueRows(contentEl, issues);
+    console.log(`${LOG_PREFIX} TB 검수: ${issues.length}건 미반영`);
   }
