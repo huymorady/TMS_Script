@@ -2,13 +2,15 @@
 
 이 폴더는 여러 Tampermonkey 스크립트에서 반복되는 작은 helper를 모아두는 준비 공간이다. 아직 모든 스크립트가 이 파일들을 사용하지는 않는다. 실제 적용은 각 스크립트의 `manifest.json`에 `../shared/<file>.js`를 추가한 뒤, 중복 local helper를 제거하는 순서로 진행한다.
 
-현재 첫 적용 예시는 `src/cat-tool-lookup/manifest.json`이다. `html.js`, `dom-value.js`, `panel.js`를 IIFE 안에 먼저 조립하고, `10-main.js`에서는 같은 이름의 local helper를 제거했다.
+현재 첫 적용 예시는 `src/cat-tool-lookup/manifest.json`이다. `html.js`, `dom-value.js`, `panel.js`, `ui-theme.js`를 IIFE 안에 먼저 조립하고, `10-main.js`에서는 같은 이름의 local helper를 제거했다. lookup UI는 `tms-ui-*` class를 붙이고, 위치/크기/스크롤처럼 해당 팝업에만 필요한 CSS만 로컬 chunk에 남긴다.
 
 두 번째 적용 예시는 `src/cat-tool-shortcuts/manifest.json`이다. `dom-value.js`, `panel.js`, `hotkeys.js`, `clipboard.js`를 공유하고, 선택 상태에 따라 갈리는 단축키 업무 분기는 shortcut chunk에 남긴다.
 
 세 번째 적용 예시는 `src/cat-tool-tb/manifest.json`이다. `html.js`, `panel.js`, `hotkeys.js`, `clipboard.js`, `log.js`를 공유하고, TMS API 호출과 AI QA 정책은 TB 로컬 chunk에 남긴다.
 
 네 번째 적용 예시는 `src/nara-speller-auto/manifest.json`이다. `dom-value.js`, `clipboard.js`, `log.js`를 공유하고, 나라 맞춤법 검사기 DOM 대기와 auto mode 실행 정책은 nara 로컬 chunk에 남긴다.
+
+`ui-theme.js`는 UI 통일 패치를 위한 1차 디자인 부품이다. 현재 첫 적용 대상은 `cat-tool-lookup`이며, 적용할 때는 대상 패널에 `tms-ui-*` class를 붙이고 `injectTmsUiThemeStyles()` 또는 `buildTmsUiBaseStyles()`로 CSS를 주입한다.
 
 ## 포함 규칙
 
@@ -41,6 +43,7 @@
 | `clipboard.js` | `copyTextToClipboard`, `readClipboardText` | 클립보드 읽기/쓰기와 복사 fallback |
 | `hotkeys.js` | `isPlainAltKey`, `isAltShiftKey`, `consumeShortcut` | 낮은 수준의 단축키 판정과 이벤트 소비 |
 | `log.js` | `logLoaded`, `logInfo` | `SCRIPT_VERSION` 기반 로드 로그 출력 |
+| `ui-theme.js` | `TMS_UI_THEME`, `buildTmsUiThemeVars`, `buildTmsUiBaseStyles`, `injectTmsUiThemeStyles` | 공통 UI 토큰과 패널/버튼/입력/테이블/토스트 기본 CSS 조각 |
 
 ## 넣지 않는 것
 
@@ -48,5 +51,7 @@
 - TMS API read/write 정책.
 - 스크립트별 UI template이나 CSS.
 - 특정 localStorage/sessionStorage schema.
+
+예외: `ui-theme.js`는 스크립트별 화면 문자열이나 업무 UI 구조를 넣지 않고, 여러 팝업이 공유할 수 있는 낮은 수준의 시각 토큰과 class 기반 CSS 조각만 제공한다.
 
 위 항목은 스크립트마다 위험도가 달라서, 별도 테스트와 문서가 준비된 뒤 2차 공통화에서 다룬다.

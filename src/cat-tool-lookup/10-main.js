@@ -2,7 +2,7 @@
   //  상수 정의
   // ═══════════════════════════════════════
 
-  const SCRIPT_VERSION = '3.0';
+  const SCRIPT_VERSION = '3.1';
   const LOG_PREFIX = '[번역 조회]';
 
   // DOM 셀렉터

@@ -132,6 +132,7 @@ test("syntax check command covers shared helper files", () => {
   assert.ok(relTargets.includes("src/shared/clipboard.js"), "shared clipboard helper syntax target");
   assert.ok(relTargets.includes("src/shared/hotkeys.js"), "shared hotkey helper syntax target");
   assert.ok(relTargets.includes("src/shared/log.js"), "shared log helper syntax target");
+  assert.ok(relTargets.includes("src/shared/ui-theme.js"), "shared UI theme helper syntax target");
 });
 
 test("shared helper toolbox has a local contract document", () => {
@@ -144,6 +145,27 @@ test("shared helper toolbox has a local contract document", () => {
   assert.match(sharedReadme, /business logic|업무 로직/);
   assert.match(srcAgents, /src\/shared/);
   assert.match(inventory, /src\/shared/);
+});
+
+test("shared UI theme helper exposes token and CSS builders", () => {
+  const source = fs.readFileSync(path.join(repoRoot, "src", "shared", "ui-theme.js"), "utf8");
+  const sandbox = {};
+  vm.runInNewContext(
+    `${source}\nthis.__theme = { TMS_UI_THEME, buildTmsUiThemeVars, buildTmsUiBaseStyles, injectTmsUiThemeStyles };`,
+    sandbox,
+  );
+
+  const css = sandbox.__theme.buildTmsUiBaseStyles({ rootSelector: "#fixture-panel" });
+
+  assert.equal(sandbox.__theme.TMS_UI_THEME.colors.accent, "#4ade80");
+  assert.match(css, /#fixture-panel/);
+  assert.match(css, /--tms-ui-accent:\s*#4ade80/);
+  assert.match(css, /\.tms-ui-panel\b/);
+  assert.match(css, /\.tms-ui-button-primary\b/);
+  assert.match(css, /\.tms-ui-icon-button\b/);
+  assert.match(css, /\.tms-ui-table\b/);
+  assert.match(css, /\.tms-ui-toast\b/);
+  assert.equal(sandbox.__theme.injectTmsUiThemeStyles(), null);
 });
 
 test("build targets cover every root userscript source folder", () => {
@@ -167,6 +189,7 @@ test("cat-tool-lookup uses the first shared helper rollout pattern", () => {
     "../shared/html.js",
     "../shared/dom-value.js",
     "../shared/panel.js",
+    "../shared/ui-theme.js",
     "10-main.js",
     "20-parser.js",
     "30-storage.js",
@@ -182,6 +205,24 @@ test("cat-tool-lookup uses the first shared helper rollout pattern", () => {
   assert.doesNotMatch(mainSource, /function\s+escapeHtml\s*\(/);
   assert.doesNotMatch(mainSource, /function\s+setTextareaValue\s*\(/);
   assert.doesNotMatch(mainSource, /function\s+makeDraggable\s*\(/);
+});
+
+test("cat-tool-lookup applies shared UI theme classes", () => {
+  const sourceRoot = path.join(repoRoot, "src", "cat-tool-lookup");
+  const uiSource = fs.readFileSync(path.join(sourceRoot, "40-ui.js"), "utf8");
+
+  assert.match(uiSource, /injectTmsUiThemeStyles\s*\(\s*["']cat-lookup-ui-theme["']/);
+  assert.match(uiSource, /className\s*=\s*["']tms-ui-panel tms-ui-root["']/);
+  assert.match(uiSource, /class=["']tms-ui-panel-header["']/);
+  assert.match(uiSource, /class=["']tms-ui-panel-title["']/);
+  assert.match(uiSource, /class=["']tms-ui-panel-actions["']/);
+  assert.match(uiSource, /class=["']tms-ui-icon-button["']/);
+  assert.match(uiSource, /class=["']tms-ui-panel-body["']/);
+  assert.match(uiSource, /class=["']tms-ui-textarea["']/);
+  assert.match(uiSource, /class=["']tms-ui-button tms-ui-button-primary["']/);
+  assert.match(uiSource, /class=["']tms-ui-table["']/);
+  assert.match(uiSource, /#cat-lookup-panel\.visible\s*\{\s*display:\s*flex;/);
+  assert.doesNotMatch(uiSource, /#2a2a2e|#5ac8a0|#4ab890/);
 });
 
 test("cat-tool-lookup splits source chunks and preserves markdown empty cells", () => {

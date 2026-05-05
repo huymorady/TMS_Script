@@ -5,6 +5,7 @@
     "../shared/html.js",
     "../shared/dom-value.js",
     "../shared/panel.js",
+    "../shared/ui-theme.js",
     "10-main.js",
     "20-parser.js",
     "30-storage.js",
