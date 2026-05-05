@@ -270,6 +270,7 @@ test("cat-tool-shortcuts uses shared DOM value and panel helpers", () => {
     "../shared/dom-value.js",
     "../shared/panel.js",
     "../shared/hotkeys.js",
+    "../shared/ui-theme.js",
     "10-main.js",
     "20-shortcuts.js",
     "30-tb.js",
@@ -300,6 +301,7 @@ test("cat-tool-shortcuts hotkey router uses shared helper", () => {
     "../shared/dom-value.js",
     "../shared/panel.js",
     "../shared/hotkeys.js",
+    "../shared/ui-theme.js",
     "10-main.js",
     "20-shortcuts.js",
     "30-tb.js",
@@ -333,6 +335,7 @@ test("cat-tool-shortcuts splits feature chunks", () => {
     "../shared/dom-value.js",
     "../shared/panel.js",
     "../shared/hotkeys.js",
+    "../shared/ui-theme.js",
     "10-main.js",
     "20-shortcuts.js",
     "30-tb.js",
@@ -382,6 +385,7 @@ test("cat-tool-shortcuts uses shared clipboard helper for speller copy", () => {
     "../shared/dom-value.js",
     "../shared/panel.js",
     "../shared/hotkeys.js",
+    "../shared/ui-theme.js",
     "10-main.js",
     "20-shortcuts.js",
     "30-tb.js",
@@ -403,6 +407,26 @@ test("cat-tool-shortcuts uses shared clipboard helper for speller copy", () => {
   assert.doesNotMatch(spellerSource, /navigator\.clipboard\.writeText/);
 });
 
+test("cat-tool-shortcuts applies shared UI theme classes", () => {
+  const sourceRoot = path.join(repoRoot, "src", "cat-tool-shortcuts");
+  const toastSource = fs.readFileSync(path.join(sourceRoot, "80-toast.js"), "utf8");
+  const helpSource = fs.readFileSync(path.join(sourceRoot, "81-help-panel.js"), "utf8");
+
+  assert.match(toastSource, /injectTmsUiThemeStyles\s*\(\s*["']cat-shortcuts-ui-theme["']/);
+  assert.match(toastSource, /cat-shortcuts-ui-root/);
+  assert.match(toastSource, /className\s*=\s*["']cat-toast tms-ui-toast cat-shortcuts-ui-root["']/);
+  assert.doesNotMatch(toastSource, /#333|#5ac8a0|#e0e0e0/);
+
+  assert.match(helpSource, /injectTmsUiThemeStyles\s*\(\s*["']cat-shortcuts-ui-theme["']/);
+  assert.match(helpSource, /className\s*=\s*["']tms-ui-panel tms-ui-root cat-shortcuts-ui-root["']/);
+  assert.match(helpSource, /class=["']tms-ui-panel-header["']/);
+  assert.match(helpSource, /class=["']tms-ui-panel-title["']/);
+  assert.match(helpSource, /class=["']tms-ui-icon-button["']/);
+  assert.match(helpSource, /class=["']tms-ui-panel-body["']/);
+  assert.match(helpSource, /class=["']tms-ui-table["']/);
+  assert.doesNotMatch(helpSource, /#2a2a2e|#5ac8a0|#555|#333|#444/);
+});
+
 test("cat-tool-shortcuts splits UI helpers", () => {
   const sourceRoot = path.join(repoRoot, "src", "cat-tool-shortcuts");
   const manifest = JSON.parse(fs.readFileSync(path.join(sourceRoot, "manifest.json"), "utf8"));
@@ -412,6 +436,7 @@ test("cat-tool-shortcuts splits UI helpers", () => {
     "../shared/dom-value.js",
     "../shared/panel.js",
     "../shared/hotkeys.js",
+    "../shared/ui-theme.js",
     "10-main.js",
     "20-shortcuts.js",
     "30-tb.js",

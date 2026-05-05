@@ -4,13 +4,13 @@
 
 현재 첫 적용 예시는 `src/cat-tool-lookup/manifest.json`이다. `html.js`, `dom-value.js`, `panel.js`, `ui-theme.js`를 IIFE 안에 먼저 조립하고, `10-main.js`에서는 같은 이름의 local helper를 제거했다. lookup UI는 `tms-ui-*` class를 붙이고, 위치/크기/스크롤처럼 해당 팝업에만 필요한 CSS만 로컬 chunk에 남긴다.
 
-두 번째 적용 예시는 `src/cat-tool-shortcuts/manifest.json`이다. `dom-value.js`, `panel.js`, `hotkeys.js`, `clipboard.js`를 공유하고, 선택 상태에 따라 갈리는 단축키 업무 분기는 shortcut chunk에 남긴다.
+두 번째 적용 예시는 `src/cat-tool-shortcuts/manifest.json`이다. `dom-value.js`, `panel.js`, `hotkeys.js`, `clipboard.js`, `ui-theme.js`를 공유하고, 선택 상태에 따라 갈리는 단축키 업무 분기는 shortcut chunk에 남긴다. 도움말 패널과 토스트는 `tms-ui-*` class를 붙이고, 위치/크기/스크롤/애니메이션처럼 shortcuts에만 필요한 CSS만 로컬 chunk에 남긴다.
 
 세 번째 적용 예시는 `src/cat-tool-tb/manifest.json`이다. `html.js`, `panel.js`, `hotkeys.js`, `clipboard.js`, `log.js`를 공유하고, TMS API 호출과 AI QA 정책은 TB 로컬 chunk에 남긴다.
 
 네 번째 적용 예시는 `src/nara-speller-auto/manifest.json`이다. `dom-value.js`, `clipboard.js`, `log.js`를 공유하고, 나라 맞춤법 검사기 DOM 대기와 auto mode 실행 정책은 nara 로컬 chunk에 남긴다.
 
-`ui-theme.js`는 UI 통일 패치를 위한 1차 디자인 부품이다. 현재 첫 적용 대상은 `cat-tool-lookup`이며, 적용할 때는 대상 패널에 `tms-ui-*` class를 붙이고 `injectTmsUiThemeStyles()` 또는 `buildTmsUiBaseStyles()`로 CSS를 주입한다.
+`ui-theme.js`는 UI 통일 패치를 위한 1차 디자인 부품이다. 현재 적용 대상은 `cat-tool-lookup`과 `cat-tool-shortcuts`이며, 적용할 때는 대상 패널/토스트에 `tms-ui-*` class를 붙이고 `injectTmsUiThemeStyles()` 또는 `buildTmsUiBaseStyles()`로 CSS를 주입한다.
 
 ## 포함 규칙
 

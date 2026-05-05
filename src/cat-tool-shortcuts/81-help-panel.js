@@ -5,15 +5,18 @@
   function initHelpPanel() {
     if (helpPanel) return;
 
+    injectTmsUiThemeStyles('cat-shortcuts-ui-theme', { rootSelector: '.cat-shortcuts-ui-root' });
+
     helpPanel = document.createElement('div');
     helpPanel.id = 'cat-help-panel';
+    helpPanel.className = 'tms-ui-panel tms-ui-root cat-shortcuts-ui-root';
     helpPanel.innerHTML = `
-    <div id="cat-help-header">
-      <span id="cat-help-title">❓ 단축키 도움말</span>
-      <button id="cat-help-close" title="닫기">✕</button>
+    <div id="cat-help-header" class="tms-ui-panel-header">
+      <span id="cat-help-title" class="tms-ui-panel-title">❓ 단축키 도움말</span>
+      <button type="button" id="cat-help-close" class="tms-ui-icon-button" title="닫기">✕</button>
     </div>
-    <div id="cat-help-body">
-      <table>
+    <div id="cat-help-body" class="tms-ui-panel-body">
+      <table class="tms-ui-table">
         <tr><th colspan="3" class="cat-help-section">📌 단축키 모음</th></tr>
         <tr><td>Alt + \`</td><td>드래그 필수</td><td>TB 추가 (비고/원문/번역문 자동 입력)</td></tr>
         <tr><td>Alt + 1</td><td>드래그 O</td><td>TM 검색 (원문: zh→ko / 번역문: ko→zh)</td></tr>
@@ -41,35 +44,43 @@
     const helpStyle = document.createElement('style');
     helpStyle.textContent = `
       #cat-help-panel {
-        display: none; position: fixed; top: 50%; left: 50%;
-        transform: translate(-50%, -50%); width: 520px; max-height: 80vh;
-        background: #2a2a2e; border: 1px solid #555; border-radius: 8px;
-        z-index: 100000; font-family: -apple-system, sans-serif;
-        font-size: 13px; color: #e0e0e0; box-shadow: 0 8px 30px rgba(0,0,0,0.6);
+        display: none;
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        width: 520px;
+        max-height: 80vh;
+        z-index: 100000;
         flex-direction: column;
       }
       #cat-help-panel.visible { display: flex; }
       #cat-help-panel.collapsed #cat-help-body { display: none; }
       #cat-help-panel.collapsed { max-height: none; transform: none; }
-      #cat-help-header {
-        display: flex; justify-content: space-between; align-items: center;
-        padding: 10px 14px; background: #3a3a3e; border-radius: 8px 8px 0 0;
-        font-weight: bold; font-size: 14px; cursor: grab; user-select: none;
-      }
       #cat-help-header:active { cursor: grabbing; }
-      #cat-help-panel.collapsed #cat-help-header { border-radius: 8px; }
       #cat-help-title { cursor: pointer; }
-      #cat-help-close {
-        background: none; border: none; color: #e0e0e0; cursor: pointer;
-        font-size: 16px; padding: 2px 6px; border-radius: 4px;
+      #cat-help-body {
+        overflow-y: auto;
+        max-height: calc(80vh - 50px);
+        padding: 10px 14px 14px;
       }
-      #cat-help-close:hover { background: #555; }
-      #cat-help-body { overflow-y: auto; max-height: calc(80vh - 50px); padding: 10px 14px 14px; }
-      #cat-help-body table { width: 100%; border-collapse: collapse; }
-      #cat-help-body th, #cat-help-body td { padding: 5px 8px; border: 1px solid #444; font-size: 12px; text-align: left; }
-      .cat-help-section { background: #333 !important; color: #5ac8a0; font-size: 13px !important; padding: 8px !important; }
-      #cat-help-body td:first-child { color: #d9d95a; white-space: nowrap; font-weight: bold; }
-      #cat-help-body td:nth-child(2) { color: #aaa; white-space: nowrap; font-size: 11px; }
+      #cat-help-body th,
+      #cat-help-body td { font-size: 12px; }
+      .cat-help-section {
+        color: var(--tms-ui-accent);
+        font-size: 13px !important;
+        padding: 8px !important;
+      }
+      #cat-help-body td:first-child {
+        color: var(--tms-ui-warn);
+        white-space: nowrap;
+        font-weight: bold;
+      }
+      #cat-help-body td:nth-child(2) {
+        color: var(--tms-ui-muted);
+        white-space: nowrap;
+        font-size: 11px;
+      }
     `;
     document.head.appendChild(helpStyle);
     document.body.appendChild(helpPanel);

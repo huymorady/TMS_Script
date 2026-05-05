@@ -5,6 +5,7 @@
     "../shared/dom-value.js",
     "../shared/panel.js",
     "../shared/hotkeys.js",
+    "../shared/ui-theme.js",
     "10-main.js",
     "20-shortcuts.js",
     "30-tb.js",

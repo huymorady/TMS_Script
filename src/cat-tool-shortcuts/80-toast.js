@@ -8,6 +8,8 @@
   function initToast() {
     if (toastContainer) return;
 
+    injectTmsUiThemeStyles('cat-shortcuts-ui-theme', { rootSelector: '.cat-shortcuts-ui-root' });
+
     toastContainer = document.createElement('div');
     toastContainer.id = 'cat-toast-container';
     document.body.appendChild(toastContainer);
@@ -23,14 +25,6 @@
         pointer-events: none;
       }
       .cat-toast {
-        background: #333;
-        color: #e0e0e0;
-        padding: 8px 18px;
-        border-radius: 6px;
-        font-family: -apple-system, sans-serif;
-        font-size: 13px;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.4);
-        border-left: 3px solid #5ac8a0;
         opacity: 0;
         transform: translateY(10px);
         transition: opacity 0.3s, transform 0.3s;
@@ -55,7 +49,7 @@
     toastContainer.innerHTML = '';
 
     const toast = document.createElement('div');
-    toast.className = 'cat-toast';
+    toast.className = 'cat-toast tms-ui-toast cat-shortcuts-ui-root';
     toast.textContent = message;
     toastContainer.appendChild(toast);
 
