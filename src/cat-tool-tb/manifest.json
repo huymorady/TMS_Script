@@ -7,6 +7,7 @@
     "../shared/hotkeys.js",
     "../shared/clipboard.js",
     "../shared/log.js",
+    "../shared/ui-theme.js",
     "10-main.js",
     "20-dom-text-utils.js",
     "30-api.js",

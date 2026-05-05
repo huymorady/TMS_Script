@@ -239,7 +239,7 @@
   }
 
   function renderQaIssuesTable(allIssues) {
-    let html = '<table><tr><th>#</th><th>유형</th><th>상세</th></tr>';
+    let html = '<table class="tms-ui-table"><tr><th>#</th><th>유형</th><th>상세</th></tr>';
     for (let i = 0; i < allIssues.length; i++) {
       const issue = allIssues[i];
       const rowCls = issue.source === 'ai' ? 'cat-tb-issue-row ai-issue' : 'cat-tb-issue-row';

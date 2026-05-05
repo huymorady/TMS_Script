@@ -483,6 +483,7 @@ test("cat-tool-tb uses shared helpers and splits source chunks", () => {
     "../shared/hotkeys.js",
     "../shared/clipboard.js",
     "../shared/log.js",
+    "../shared/ui-theme.js",
     "10-main.js",
     "20-dom-text-utils.js",
     "30-api.js",
@@ -529,6 +530,28 @@ test("cat-tool-tb uses shared helpers and splits source chunks", () => {
   assert.doesNotMatch(localSources, /function\s+escapeHtml\s*\(/);
   assert.doesNotMatch(localSources, /function\s+makeDraggable\s*\(/);
   assert.doesNotMatch(localSources, /navigator\.clipboard\.writeText/);
+});
+
+test("cat-tool-tb applies shared UI theme classes", () => {
+  const sourceRoot = path.join(repoRoot, "src", "cat-tool-tb");
+  const panelSource = fs.readFileSync(path.join(sourceRoot, "50-panel.js"), "utf8");
+  const listSource = fs.readFileSync(path.join(sourceRoot, "60-tb-list-validation.js"), "utf8");
+  const qaSource = fs.readFileSync(path.join(sourceRoot, "70-regex-qa.js"), "utf8");
+
+  assert.match(panelSource, /injectTmsUiThemeStyles\s*\(\s*["']cat-tb-ui-theme["']/);
+  assert.match(panelSource, /className\s*=\s*["']tms-ui-panel tms-ui-root["']/);
+  assert.match(panelSource, /class=["']tms-ui-panel-header["']/);
+  assert.match(panelSource, /class=["']tms-ui-panel-title["']/);
+  assert.match(panelSource, /class=["']tms-ui-panel-actions["']/);
+  assert.match(panelSource, /class=["']tms-ui-icon-button["']/);
+  assert.match(panelSource, /class=["']tms-ui-panel-body["']/);
+  assert.match(panelSource, /class=["']tms-ui-select["']/);
+  assert.match(panelSource, /class=["']tms-ui-button["']/);
+  assert.match(panelSource, /class=["']tms-ui-muted["']/);
+  assert.doesNotMatch(panelSource, /#2a2a2e|#5ac8a0|#555|#3a3a3e|#1f1f23/);
+
+  assert.match(listSource, /<table class=["']tms-ui-table["']/);
+  assert.match(qaSource, /<table class=["']tms-ui-table["']/);
 });
 
 test("cat-tool-tb keeps large functions split into focused helpers", () => {

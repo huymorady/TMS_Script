@@ -7,7 +7,7 @@
 | 파일 | 역할 | 현재 관리 방식 | 분리 기준 |
 |---|---|---|---|
 | `cat-tool-chat.user.js` | AI 번역 워크플로우 모달 | `src/cat-tool-chat/`에서 조립 후 빌드 | 이미 분리 완료 |
-| `cat-tool-tb.user.js` | TB 목록/검수/QA 팝업 | `src/cat-tool-tb/` DOM/API/prompt/UI/QA/AI/clipboard/log chunk + `src/shared/` 1차 helper에서 조립 | shared 적용과 1차 source split 완료. API/AI 세부 분리는 후속 필요 시 진행 |
+| `cat-tool-tb.user.js` | TB 목록/검수/QA 팝업 | `src/cat-tool-tb/` DOM/API/prompt/UI/QA/AI/clipboard/log chunk + `src/shared/` 1차 helper와 UI theme에서 조립 | shared 적용, 1차 source split, UI theme 적용 완료. API/AI 세부 분리는 후속 필요 시 진행 |
 | `cat-tool-shortcuts.user.js` | TMS CAT 단축키 모음 | `src/cat-tool-shortcuts/` 기능별 chunk + `src/shared/` DOM/panel/hotkeys/clipboard helper와 UI theme에서 조립 | 단축키 업무 분기는 로컬 소유. 토스트/도움말/로드 로그 UI chunk 분리 및 UI theme 적용 완료 |
 | `cat-tool-lookup.user.js` | 마크다운 표 기반 번역 조회/삽입 | `src/cat-tool-lookup/` parser/storage/UI/actions/hotkeys/log chunk + `src/shared/` 1차 helper와 UI theme에서 조립 | shared 적용 예시, 경량 섹션 분리, UI theme 1차 적용 완료 |
 | `nara-speller-auto.user.js` | 나라 맞춤법 검사기 자동 붙여넣기 | `src/nara-speller-auto/` ready/auto-run/startup chunk + `src/shared/` DOM/clipboard/log helper에서 조립 | shared 적용과 경량 source split 완료 |
@@ -23,7 +23,7 @@
 - 공통 helper 보관함은 `src/shared/`다. manifest에서는 `../shared/<파일명>.js` 형태로 포함한다.
 - `cat-tool-lookup`은 1차 shared helper와 UI theme 적용 예시다. `html.js`, `dom-value.js`, `panel.js`, `ui-theme.js`를 manifest로 포함하고 parser/storage/UI/actions/hotkeys/log chunk로 나뉜다.
 - `cat-tool-shortcuts`는 `dom-value.js`, `panel.js`, `hotkeys.js`, `clipboard.js`, `ui-theme.js`를 manifest로 포함하고, shortcut/TB/search/CAT list/tags/speller/toast/help/log chunk로 나뉜다. `Alt+1`처럼 선택 상태에 따라 갈리는 업무 분기는 스크립트 내부 정책으로 유지한다.
-- `cat-tool-tb`는 `html.js`, `panel.js`, `hotkeys.js`, `clipboard.js`, `log.js`를 manifest로 포함하고, DOM/API/prompt/panel/list-validation/regex-QA/AI-check/clipboard/log chunk로 나뉜다. TMS API와 AI 검수 정책은 로컬 chunk에 유지한다.
+- `cat-tool-tb`는 `html.js`, `panel.js`, `hotkeys.js`, `clipboard.js`, `log.js`, `ui-theme.js`를 manifest로 포함하고, DOM/API/prompt/panel/list-validation/regex-QA/AI-check/clipboard/log chunk로 나뉜다. TMS API와 AI 검수 정책은 로컬 chunk에 유지한다.
 - `nara-speller-auto`는 `dom-value.js`, `clipboard.js`, `log.js`를 manifest로 포함하고 ready/auto-run/startup chunk로 나뉜다. 나라 맞춤법 검사기 페이지 전용 DOM 선택자와 auto mode 정책은 로컬 chunk에 유지한다.
 - `tms-api-logger-debug`는 shared helper 없이 fetch/XHR/WebSocket 로깅 chunk로 나뉜다. 콘솔 헬퍼는 `window.tmsLogs`로 노출하며, 디버깅 목적 외 상시 설치는 권장하지 않는다.
 - 비-chat 구조 정리 계획은 `docs/plans/`에 둔다. 진행 완료된 단계 계획은 `docs/plans/completed/`로 옮긴다.
@@ -82,7 +82,7 @@
 | `src/shared/clipboard.js` | 클립보드 읽기/쓰기와 fallback | `cat-tool-shortcuts`, `cat-tool-tb`, `nara-speller-auto` 적용 |
 | `src/shared/hotkeys.js` | 낮은 수준의 단축키 판정과 이벤트 소비 | `cat-tool-shortcuts`, `cat-tool-tb` 적용 |
 | `src/shared/log.js` | `SCRIPT_VERSION` 기반 로드 로그 | `cat-tool-tb`, `nara-speller-auto` 적용 |
-| `src/shared/ui-theme.js` | TMS UI 토큰과 패널/버튼/입력/테이블/토스트 기본 CSS 조각 | `cat-tool-lookup`, `cat-tool-shortcuts` 적용 |
+| `src/shared/ui-theme.js` | TMS UI 토큰과 패널/버튼/입력/테이블/토스트 기본 CSS 조각 | `cat-tool-lookup`, `cat-tool-shortcuts`, `cat-tool-tb` 적용 |
 
 `src/shared/`에는 업무 로직을 넣지 않는다. batch phase, prompt, TMS API read/write, storage schema처럼 실패 영향이 큰 항목은 각 스크립트 테스트가 준비된 뒤 2차 공통화에서 다룬다.
 

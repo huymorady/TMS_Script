@@ -30,7 +30,7 @@
 
     entries.sort((a, b) => a[0].localeCompare(b[0], 'zh'));
 
-    let html = '<table><tr><th>원문</th><th>TB 번역어</th></tr>';
+    let html = '<table class="tms-ui-table"><tr><th>원문</th><th>TB 번역어</th></tr>';
     for (const [src, tgt] of entries) {
       html += `<tr><td>${escapeHtml(src)}</td><td>${escapeHtml(tgt)}</td></tr>`;
     }
@@ -65,7 +65,7 @@
       return '<div class="cat-tb-all-good">✅ 모든 TB 용어가 올바르게 반영되었습니다!</div>';
     }
 
-    let html = '<table><tr><th>#</th><th>원문 용어</th><th>TB 번역어</th><th>상태</th></tr>';
+    let html = '<table class="tms-ui-table"><tr><th>#</th><th>원문 용어</th><th>TB 번역어</th><th>상태</th></tr>';
     for (let i = 0; i < issues.length; i++) {
       const issue = issues[i];
       html += `<tr class="cat-tb-issue-row" data-issue-idx="${i}">`;
