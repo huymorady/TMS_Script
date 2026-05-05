@@ -180,6 +180,48 @@ test("build targets cover every root userscript source folder", () => {
   }
 });
 
+test("cat-tool-chat bridges shared UI theme tokens", () => {
+  const sourceRoot = path.join(repoRoot, "src", "cat-tool-chat");
+  const manifest = JSON.parse(fs.readFileSync(path.join(sourceRoot, "manifest.json"), "utf8"));
+  assert.deepEqual(
+    manifest.files.slice(0, 4),
+    [
+      "00-userscript-header.js",
+      "01-iife-open.js",
+      "../shared/ui-theme.js",
+      "sections/01-constants.js",
+    ],
+    "chat should load shared UI theme before chat sections",
+  );
+
+  const stylesSource = fs.readFileSync(
+    path.join(sourceRoot, "sections", "16-modal", "02-styles.js"),
+    "utf8",
+  );
+
+  assert.match(stylesSource, /buildTmsUiThemeVars\s*\(\s*["']#tms-workflow-modal["']\s*\)/);
+  for (const token of [
+    "--tw-accent: var(--tms-ui-accent, #4ade80);",
+    "--tw-accent-hover: var(--tms-ui-accent-hover, #22c55e);",
+    "--tw-input-bg: var(--tms-ui-input-bg, #1a1a1a);",
+    "--tw-radius-control: var(--tms-ui-radius-control, 4px);",
+    "--tw-radius-input: var(--tms-ui-radius-input, 6px);",
+    "--tw-radius-modal: var(--tms-ui-radius-modal, 10px);",
+    "--tw-shadow-modal: var(--tms-ui-shadow-modal, 0 20px 60px rgba(0,0,0,0.5));",
+    "--tw-font-family: var(--tms-ui-font-family, -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif);",
+  ]) {
+    assert.ok(stylesSource.includes(token), `chat style token bridge includes ${token}`);
+  }
+
+  assert.match(stylesSource, /background:\s*var\(--tw-bg-1\);/);
+  assert.match(stylesSource, /border-radius:\s*var\(--tw-radius-modal\);/);
+  assert.match(stylesSource, /box-shadow:\s*var\(--tw-shadow-modal\);/);
+  assert.match(stylesSource, /font-family:\s*var\(--tw-font-family\);/);
+  assert.match(stylesSource, /\.tw-btn-primary\s*\{\s*background:\s*var\(--tw-accent\);/);
+  assert.match(stylesSource, /\.tw-prompt-select,\s*\.tw-model-select\s*\{[\s\S]*background:\s*var\(--tw-input-bg\);/);
+  assert.match(stylesSource, /\.tw-chat-input\s*\{[\s\S]*background:\s*var\(--tw-input-bg\);/);
+});
+
 test("cat-tool-lookup uses the first shared helper rollout pattern", () => {
   const sourceRoot = path.join(repoRoot, "src", "cat-tool-lookup");
   const manifest = JSON.parse(fs.readFileSync(path.join(sourceRoot, "manifest.json"), "utf8"));

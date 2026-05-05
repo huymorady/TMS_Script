@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.21)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.22)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -460,6 +460,7 @@ run = {
 **주의사항.**
 - review 탭 표는 숨은 상태에서 즉시 재렌더하지 않고 `reviewView.needsRender`로 지연한다
 - 헤더 `tw-seg-info`는 좁은 모달에서 2줄 clamp로 접힌다
+- v0.8.22: `manifest.json`에서 `../shared/ui-theme.js`를 chat 섹션보다 먼저 조립한다. `injectStyles()`는 `buildTmsUiThemeVars('#tms-workflow-modal')`를 사용해 공통 `--tms-ui-*` 변수를 주입하고, 기존 `--tw-*` 토큰은 `var(--tms-ui-*, fallback)` 브리지로 유지한다
 
 ---
 

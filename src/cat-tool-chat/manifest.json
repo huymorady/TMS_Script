@@ -2,6 +2,7 @@
   "files": [
     "00-userscript-header.js",
     "01-iife-open.js",
+    "../shared/ui-theme.js",
     "sections/01-constants.js",
     "sections/02-utils.js",
     "sections/03-activity.js",

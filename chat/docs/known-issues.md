@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.21 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.22 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -122,6 +122,7 @@
 | §9/§13/§14 0.8.19 | 프롬프트/카테고리 계약 | `CURRENT_SCHEMA_VERSION=3`과 `BATCH_PHASE_PROMPT_CONFIG`를 추가해 Phase frame/default seed를 LS-backed config로 정규화한다. Phase category snapshot은 catalog version/droppedIds를 남기며, batch-to-chat import는 `allowFallback` 기본 허용, prefix prompt는 explicit `isWorkflowMode` 옵션을 지원한다 |
 | §20/§21 0.8.20 | 성능/신뢰/문서 | 워크스페이스 stats 캐시와 명시적 무효화, 초기화 전 백업 성공 확인 toast, Alt+Z 정책 A/B/C helper 문서화를 추가 |
 | §18/§19 0.8.21 | 생명주기/렌더/상태 | BigInt lifecycle token, `renderSegmentContext`, DOM 기반 batch seed run tag, chat action/adopt stringId snapshot으로 남은 Show/Hide·채팅 이슈를 정리 |
+| §16 0.8.22 | UI 기반 | `src/shared/ui-theme.js`를 chat manifest에 연결하고 기존 `--tw-*` 토큰을 공통 `--tms-ui-*` 토큰과 브리지 |
 
 ---
 

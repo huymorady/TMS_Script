@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.21)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.22)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -324,6 +324,38 @@ onAdoptTranslation
 -> getSession(requestStringId)
 -> findTranslationTextareaStrict(requestStringId)
 ```
+
+---
+
+## v0.8.22 chat UI theme bridge 지도
+
+위치:
+- `src/cat-tool-chat/manifest.json`
+- `src/shared/ui-theme.js`
+- `src/cat-tool-chat/sections/16-modal/02-styles.js`
+
+| 항목 | 현재 위치 | 역할 |
+|---|---:|---|
+| `../shared/ui-theme.js` | `manifest.json` | chat 섹션보다 먼저 조립되어 `TMS_UI_THEME`, `buildTmsUiThemeVars`를 같은 IIFE에 제공 |
+| `buildTmsUiThemeVars('#tms-workflow-modal')` | `16-modal/02-styles.js :: injectStyles` | 공통 `--tms-ui-*` CSS 변수를 chat 모달 root에 주입 |
+| `--tw-*` token bridge | `16-modal/02-styles.js` | 기존 chat CSS가 쓰는 `--tw-*` 이름을 유지하면서 공통 `--tms-ui-*` 값을 우선 참조 |
+
+현재 연결:
+
+```text
+manifest.json
+-> ../shared/ui-theme.js
+-> sections/16-modal/02-styles.js
+
+injectStyles
+-> buildTmsUiThemeVars('#tms-workflow-modal')
+-> #tms-workflow-modal --tw-* fallback bridge
+-> 기존 .tw-* CSS가 --tw-* 토큰을 사용
+```
+
+주의:
+- chat은 작은 팝업과 달리 `tms-ui-*` class를 대량 적용하지 않는다.
+- UI 구조 변경 없이 색/반경/그림자/font/input 토큰만 먼저 공통화한다.
 
 ---
 

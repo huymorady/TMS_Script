@@ -10,7 +10,9 @@
 
 네 번째 적용 예시는 `src/nara-speller-auto/manifest.json`이다. `dom-value.js`, `clipboard.js`, `log.js`를 공유하고, 나라 맞춤법 검사기 DOM 대기와 auto mode 실행 정책은 nara 로컬 chunk에 남긴다.
 
-`ui-theme.js`는 UI 통일 패치를 위한 1차 디자인 부품이다. 현재 적용 대상은 `cat-tool-lookup`, `cat-tool-shortcuts`, `cat-tool-tb`이며, 적용할 때는 대상 패널/토스트에 `tms-ui-*` class를 붙이고 `injectTmsUiThemeStyles()` 또는 `buildTmsUiBaseStyles()`로 CSS를 주입한다.
+chat 적용은 별도 브리지 방식이다. `src/cat-tool-chat/manifest.json`에서 `ui-theme.js`를 먼저 조립하고, 대형 모달의 기존 `--tw-*` 토큰이 `--tms-ui-*` 공통 토큰을 참조하게 한다. 이 단계에서는 `tms-ui-*` class를 대량으로 붙이지 않는다.
+
+`ui-theme.js`는 UI 통일 패치를 위한 1차 디자인 부품이다. 현재 적용 대상은 `cat-tool-lookup`, `cat-tool-shortcuts`, `cat-tool-tb`, `cat-tool-chat`이며, 작은 팝업은 대상 패널/토스트에 `tms-ui-*` class를 붙이고 `injectTmsUiThemeStyles()` 또는 `buildTmsUiBaseStyles()`로 CSS를 주입한다. chat은 `buildTmsUiThemeVars('#tms-workflow-modal')`로 토큰만 먼저 연결한다.
 
 ## 포함 규칙
 

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.21
+// @version      0.8.22
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,41 +14,300 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.21)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.22)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
     // ------------------------------------------------------------------------
-    //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~48
-    //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............ ~270
-    //   §3  Activity ring (감사 로그)                          ............ ~578
-    //   §4  API 래퍼 (apiJson, maskSensitive)                  ............ ~780
-    //   §5  Batch compact workflow helpers                     ............ ~963
-    //   §6  번역 입력창 탐색 & 값 주입                         ............ ~1646
-    //   §7  세션 관리 (TTL 자동 정리)                          ............ ~1788
-    //   §8  IndexedDB ring 백업 (snapshots)                    ............ ~2418
-    //   §9  시스템 프롬프트 관리                               ............ ~2812
-    //   §10 활성 세그먼트 식별 / 통합 상태                     ............ ~3210
-    //   §11 applied-from-batch 추적                            ............ ~3387
-    //   §12 리뷰 override (run+id 키)                          ............ ~3591
-    //   §13 batch → chat 시드 (importBatchResultToChat)        ............ ~3960
-    //   §14 컨텍스트 수집 / 프롬프트 조립 (§14a/§14b)         ............ ~4054
-    //   §15 Batch workflow state + prompt builders             ............ ~4128
-    //   §16 모달 UI (HTML 템플릿 + CSS)                        ............ ~4815
-    //   §17 이벤트 핸들러 (배치/리뷰/세션/워크스페이스)        ............ ~6264
-    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ............ ~9073
-    //   §19 채팅 흐름                                          ............ ~9288
-    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ............ ~9704
-    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ............ ~11473
+    //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~307
+    //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............  ~529
+    //   §3  Activity ring (감사 로그)                          ............  ~836
+    //   §4  API 래퍼 (apiJson, maskSensitive)                  ............ ~1034
+    //   §5  Batch compact workflow helpers                     ............ ~1217
+    //   §6  번역 입력창 탐색 & 값 주입                         ............ ~1899
+    //   §7  세션 관리 (TTL 자동 정리)                          ............ ~2041
+    //   §8  IndexedDB ring 백업 (snapshots)                    ............ ~2671
+    //   §9  시스템 프롬프트 관리                               ............ ~3065
+    //   §10 활성 세그먼트 식별 / 통합 상태                     ............ ~3463
+    //   §11 applied-from-batch 추적                            ............ ~3640
+    //   §12 리뷰 override (run+id 키)                          ............ ~3844
+    //   §13 batch → chat 시드 (importBatchResultToChat)        ............ ~4211
+    //   §14 컨텍스트 수집 / 프롬프트 조립 (§14a/§14b)         ............ ~4305
+    //   §15 Batch workflow state + prompt builders             ............ ~4378
+    //   §16 모달 UI (HTML 템플릿 + CSS)                        ............ ~5064
+    //   §17 이벤트 핸들러 (배치/리뷰/세션/워크스페이스)        ............ ~6526
+    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ............ ~9333
+    //   §19 채팅 흐름                                          ............ ~9548
+    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ............ ~9964
+    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ............ ~11732
     // ========================================================================
     // 버전 주석 정책 (v0.7.15~):
     //   - v0.7.x : 변경 맥락이 살아있을 동안 inline 유지
     //   - v0.6.x : prefix 제거 (이력은 git blame). 설명만 보존.
     //   - v0.5.x : 동일 (현재 0건)
     // ========================================================================
+  const TMS_UI_THEME = Object.freeze({
+    colors: Object.freeze({
+      accent: "#4ade80",
+      accentHover: "#22c55e",
+      accentSoft: "rgba(74, 222, 128, 0.18)",
+      edit: "#fbbf24",
+      editSoft: "rgba(251, 191, 36, 0.16)",
+      warn: "#facc15",
+      danger: "#e74c3c",
+      info: "#3498db",
+      success: "#27ae60",
+      bg1: "#1e1e1e",
+      bg2: "#252525",
+      bg3: "#2a2a2a",
+      inputBg: "#1a1a1a",
+      fg: "#e0e0e0",
+      muted: "#888",
+      border: "#3a3a3a",
+    }),
+    radius: Object.freeze({
+      control: "4px",
+      input: "6px",
+      panel: "8px",
+      modal: "10px",
+      pill: "999px",
+    }),
+    shadow: Object.freeze({
+      panel: "0 4px 20px rgba(0,0,0,0.5)",
+      modal: "0 20px 60px rgba(0,0,0,0.5)",
+      toast: "0 4px 12px rgba(0,0,0,0.4)",
+    }),
+    fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+  });
+
+  function buildTmsUiThemeVars(rootSelector = ".tms-ui-root") {
+    return `
+${rootSelector} {
+  --tms-ui-accent: ${TMS_UI_THEME.colors.accent};
+  --tms-ui-accent-hover: ${TMS_UI_THEME.colors.accentHover};
+  --tms-ui-accent-soft: ${TMS_UI_THEME.colors.accentSoft};
+  --tms-ui-edit: ${TMS_UI_THEME.colors.edit};
+  --tms-ui-edit-soft: ${TMS_UI_THEME.colors.editSoft};
+  --tms-ui-warn: ${TMS_UI_THEME.colors.warn};
+  --tms-ui-danger: ${TMS_UI_THEME.colors.danger};
+  --tms-ui-info: ${TMS_UI_THEME.colors.info};
+  --tms-ui-success: ${TMS_UI_THEME.colors.success};
+  --tms-ui-bg-1: ${TMS_UI_THEME.colors.bg1};
+  --tms-ui-bg-2: ${TMS_UI_THEME.colors.bg2};
+  --tms-ui-bg-3: ${TMS_UI_THEME.colors.bg3};
+  --tms-ui-input-bg: ${TMS_UI_THEME.colors.inputBg};
+  --tms-ui-fg: ${TMS_UI_THEME.colors.fg};
+  --tms-ui-muted: ${TMS_UI_THEME.colors.muted};
+  --tms-ui-border: ${TMS_UI_THEME.colors.border};
+  --tms-ui-radius-control: ${TMS_UI_THEME.radius.control};
+  --tms-ui-radius-input: ${TMS_UI_THEME.radius.input};
+  --tms-ui-radius-panel: ${TMS_UI_THEME.radius.panel};
+  --tms-ui-radius-modal: ${TMS_UI_THEME.radius.modal};
+  --tms-ui-radius-pill: ${TMS_UI_THEME.radius.pill};
+  --tms-ui-shadow-panel: ${TMS_UI_THEME.shadow.panel};
+  --tms-ui-shadow-modal: ${TMS_UI_THEME.shadow.modal};
+  --tms-ui-shadow-toast: ${TMS_UI_THEME.shadow.toast};
+  --tms-ui-font-family: ${TMS_UI_THEME.fontFamily};
+}
+`.trim();
+  }
+
+  function buildTmsUiBaseStyles(options = {}) {
+    const rootSelector = options.rootSelector || ".tms-ui-root";
+    return `
+${buildTmsUiThemeVars(rootSelector)}
+.tms-ui-panel {
+  background: var(--tms-ui-bg-1);
+  color: var(--tms-ui-fg);
+  border: 1px solid var(--tms-ui-border);
+  border-radius: var(--tms-ui-radius-panel);
+  box-shadow: var(--tms-ui-shadow-panel);
+  font-family: var(--tms-ui-font-family);
+  font-size: 13px;
+  box-sizing: border-box;
+}
+.tms-ui-panel * {
+  box-sizing: border-box;
+}
+.tms-ui-panel.is-visible {
+  display: flex;
+}
+.tms-ui-panel.is-collapsed .tms-ui-panel-body {
+  display: none;
+}
+.tms-ui-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  background: var(--tms-ui-bg-3);
+  border-bottom: 1px solid var(--tms-ui-border);
+  border-radius: var(--tms-ui-radius-panel) var(--tms-ui-radius-panel) 0 0;
+  cursor: grab;
+  user-select: none;
+}
+.tms-ui-panel.is-collapsed .tms-ui-panel-header {
+  border-radius: var(--tms-ui-radius-panel);
+  border-bottom: none;
+}
+.tms-ui-panel-title {
+  min-width: 0;
+  color: var(--tms-ui-accent);
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tms-ui-panel-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+.tms-ui-panel-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.tms-ui-button,
+.tms-ui-icon-button {
+  border: none;
+  border-radius: var(--tms-ui-radius-control);
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.15s, border-color 0.15s, color 0.15s, opacity 0.15s;
+}
+.tms-ui-button {
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.tms-ui-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  color: var(--tms-ui-fg);
+}
+.tms-ui-icon-button:hover {
+  background: var(--tms-ui-border);
+  color: #fff;
+}
+.tms-ui-button-primary {
+  background: var(--tms-ui-accent);
+  color: #000;
+}
+.tms-ui-button-primary:hover:not(:disabled) {
+  background: var(--tms-ui-accent-hover);
+}
+.tms-ui-button-ghost {
+  background: transparent;
+  color: #aaa;
+  border: 1px solid var(--tms-ui-border);
+}
+.tms-ui-button-ghost:hover:not(:disabled) {
+  background: var(--tms-ui-bg-3);
+  color: var(--tms-ui-fg);
+}
+.tms-ui-button-danger {
+  background: var(--tms-ui-danger);
+  color: #fff;
+}
+.tms-ui-button:disabled,
+.tms-ui-icon-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.tms-ui-input,
+.tms-ui-select,
+.tms-ui-textarea {
+  background: var(--tms-ui-input-bg);
+  color: var(--tms-ui-fg);
+  border: 1px solid var(--tms-ui-border);
+  border-radius: var(--tms-ui-radius-input);
+  font-family: inherit;
+  font-size: 12px;
+}
+.tms-ui-input,
+.tms-ui-select {
+  min-height: 28px;
+  padding: 4px 8px;
+}
+.tms-ui-textarea {
+  padding: 8px 10px;
+  line-height: 1.5;
+  resize: vertical;
+}
+.tms-ui-input:focus,
+.tms-ui-select:focus,
+.tms-ui-textarea:focus {
+  outline: none;
+  border-color: var(--tms-ui-accent);
+}
+.tms-ui-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.tms-ui-table th,
+.tms-ui-table td {
+  padding: 5px 8px;
+  border: 1px solid var(--tms-ui-border);
+  text-align: left;
+}
+.tms-ui-table th {
+  background: var(--tms-ui-bg-3);
+  color: var(--tms-ui-fg);
+  font-weight: 600;
+}
+.tms-ui-table tr:hover td {
+  background: var(--tms-ui-bg-3);
+}
+.tms-ui-muted {
+  color: var(--tms-ui-muted);
+}
+.tms-ui-status-success {
+  color: var(--tms-ui-success);
+}
+.tms-ui-status-warn {
+  color: var(--tms-ui-warn);
+}
+.tms-ui-status-danger {
+  color: var(--tms-ui-danger);
+}
+.tms-ui-toast {
+  background: var(--tms-ui-bg-3);
+  color: var(--tms-ui-fg);
+  padding: 8px 18px;
+  border-left: 3px solid var(--tms-ui-accent);
+  border-radius: var(--tms-ui-radius-input);
+  box-shadow: var(--tms-ui-shadow-toast);
+  font-family: var(--tms-ui-font-family);
+  font-size: 13px;
+}
+`.trim();
+  }
+
+  function injectTmsUiThemeStyles(styleId = "tms-ui-theme-styles", options = {}) {
+    if (typeof document === "undefined") return null;
+    const id = String(styleId || "tms-ui-theme-styles");
+    const existing = document.getElementById(id);
+    if (existing) return existing;
+    const style = document.createElement("style");
+    style.id = id;
+    style.textContent = buildTmsUiBaseStyles(options);
+    document.head.appendChild(style);
+    return style;
+  }
 
     // ========================================================================
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.21';
+    const SCRIPT_VERSION = '0.8.22';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -5029,25 +5288,38 @@
         if ($('#tms-workflow-styles')) return;
         const style = document.createElement('style');
         style.id = 'tms-workflow-styles';
+        const sharedThemeVars = typeof buildTmsUiThemeVars === 'function'
+            ? buildTmsUiThemeVars('#tms-workflow-modal')
+            : '';
         style.textContent = `
+${sharedThemeVars}
 /* 디자인 토큰 — 색·간격을 한 곳에서 관리. 신규 컴포넌트는 var(--tw-*) 사용을 권장 */
 #tms-workflow-modal {
-    --tw-accent: #4ade80;
-    --tw-accent-soft: rgba(74, 222, 128, 0.18);
-    --tw-edit: #fbbf24;        /* 사용자 직접 수정 (✏️) */
-    --tw-edit-soft: rgba(251, 191, 36, 0.16);
-    --tw-warn: #facc15;        /* 길이 등 경고 */
+    --tw-accent: var(--tms-ui-accent, #4ade80);
+    --tw-accent-hover: var(--tms-ui-accent-hover, #22c55e);
+    --tw-accent-soft: var(--tms-ui-accent-soft, rgba(74, 222, 128, 0.18));
+    --tw-edit: var(--tms-ui-edit, #fbbf24);        /* 사용자 직접 수정 (✏️) */
+    --tw-edit-soft: var(--tms-ui-edit-soft, rgba(251, 191, 36, 0.16));
+    --tw-warn: var(--tms-ui-warn, #facc15);        /* 길이 등 경고 */
     --tw-warn-order: #93c5fd;  /* placeholder 순서 */
     --tw-warn-tb: #f9a8d4;     /* TB 용어 */
-    --tw-danger: #e74c3c;
-    --tw-info: #3498db;
-    --tw-success: #27ae60;
-    --tw-bg-1: #1e1e1e;
-    --tw-bg-2: #252525;
-    --tw-bg-3: #2a2a2a;
-    --tw-fg: #e0e0e0;
-    --tw-muted: #888;
-    --tw-border: #3a3a3a;
+    --tw-danger: var(--tms-ui-danger, #e74c3c);
+    --tw-info: var(--tms-ui-info, #3498db);
+    --tw-success: var(--tms-ui-success, #27ae60);
+    --tw-bg-1: var(--tms-ui-bg-1, #1e1e1e);
+    --tw-bg-2: var(--tms-ui-bg-2, #252525);
+    --tw-bg-3: var(--tms-ui-bg-3, #2a2a2a);
+    --tw-input-bg: var(--tms-ui-input-bg, #1a1a1a);
+    --tw-fg: var(--tms-ui-fg, #e0e0e0);
+    --tw-muted: var(--tms-ui-muted, #888);
+    --tw-border: var(--tms-ui-border, #3a3a3a);
+    --tw-radius-control: var(--tms-ui-radius-control, 4px);
+    --tw-radius-input: var(--tms-ui-radius-input, 6px);
+    --tw-radius-panel: var(--tms-ui-radius-panel, 8px);
+    --tw-radius-modal: var(--tms-ui-radius-modal, 10px);
+    --tw-radius-pill: var(--tms-ui-radius-pill, 999px);
+    --tw-shadow-modal: var(--tms-ui-shadow-modal, 0 20px 60px rgba(0,0,0,0.5));
+    --tw-font-family: var(--tms-ui-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
 }
 #tms-workflow-modal {
     position: fixed;
@@ -5058,97 +5330,97 @@
     height: 640px;
     min-width: 600px;
     min-height: 400px;
-    background: #1e1e1e;
-    color: #e0e0e0;
-    border: 1px solid #3a3a3a;
-    border-radius: 10px;
-    box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+    background: var(--tw-bg-1);
+    color: var(--tw-fg);
+    border: 1px solid var(--tw-border);
+    border-radius: var(--tw-radius-modal);
+    box-shadow: var(--tw-shadow-modal);
     z-index: 999999;
     display: flex;
     flex-direction: column;
     container-type: inline-size;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--tw-font-family);
     font-size: 13px;
 }
 #tms-workflow-modal * { box-sizing: border-box; }
 .tw-header {
     display: flex; align-items: center; padding: 12px 18px;
-    background: #2a2a2a; border-bottom: 1px solid #3a3a3a;
-    border-radius: 10px 10px 0 0; cursor: move; user-select: none;
+    background: var(--tw-bg-3); border-bottom: 1px solid var(--tw-border);
+    border-radius: var(--tw-radius-modal) var(--tw-radius-modal) 0 0; cursor: move; user-select: none;
     flex-shrink: 0;
 }
-.tw-title { font-weight: 600; color: #4ade80; margin-right: 12px; }
-.tw-seg-info { flex: 1; color: #888; font-size: 12px; overflow: hidden;
+.tw-title { font-weight: 600; color: var(--tw-accent); margin-right: 12px; }
+.tw-seg-info { flex: 1; color: var(--tw-muted); font-size: 12px; overflow: hidden;
     text-overflow: ellipsis; white-space: nowrap; }
 .tw-header-right { display: flex; gap: 4px; }
 .tw-main-tabs {
     display: flex; gap: 4px; padding: 10px 14px 0;
-    background: #202020; border-bottom: 1px solid #333;
+    background: var(--tw-bg-1); border-bottom: 1px solid var(--tw-border);
     flex-shrink: 0;
 }
 .tw-main-tab {
     background: transparent; color: #999; border: 1px solid transparent;
-    border-bottom: none; padding: 8px 14px; border-radius: 6px 6px 0 0;
+    border-bottom: none; padding: 8px 14px; border-radius: var(--tw-radius-input) var(--tw-radius-input) 0 0;
     cursor: pointer; font-size: 12px; transition: all 0.15s;
 }
-.tw-main-tab:hover { color: #ddd; background: #282828; }
+.tw-main-tab:hover { color: #ddd; background: var(--tw-bg-2); }
 .tw-main-tab.active {
-    background: #2a2a2a; color: #4ade80; border-color: #3a3a3a;
+    background: var(--tw-bg-3); color: var(--tw-accent); border-color: var(--tw-border);
     font-weight: 600;
 }
 .tw-btn {
-    cursor: pointer; border: none; border-radius: 4px;
+    cursor: pointer; border: none; border-radius: var(--tw-radius-control);
     padding: 6px 12px; font-size: 12px; transition: all 0.15s;
 }
 .tw-btn-ghost { background: transparent; color: #aaa; }
-.tw-btn-ghost:hover { background: #3a3a3a; color: #fff; }
-.tw-btn-primary { background: #4ade80; color: #000; font-weight: 500; }
-.tw-btn-primary:hover:not(:disabled) { background: #22c55e; }
-.tw-btn-primary:disabled { background: #3a3a3a; color: #666; cursor: not-allowed; }
+.tw-btn-ghost:hover { background: var(--tw-border); color: #fff; }
+.tw-btn-primary { background: var(--tw-accent); color: #000; font-weight: 500; }
+.tw-btn-primary:hover:not(:disabled) { background: var(--tw-accent-hover); }
+.tw-btn-primary:disabled { background: var(--tw-border); color: #666; cursor: not-allowed; }
 .tw-body { flex: 1; display: flex; overflow: hidden; }
 .tw-tab-content { flex: 1; overflow: hidden; display: none; }
 .tw-tab-content.active { display: flex; }
 .tw-context-panel {
     width: 320px; flex-shrink: 0; padding: 16px;
-    border-right: 1px solid #3a3a3a; overflow-y: auto;
-    background: #252525;
+    border-right: 1px solid var(--tw-border); overflow-y: auto;
+    background: var(--tw-bg-2);
     display: flex; flex-direction: column; gap: 14px;
 }
-.tw-panel-title { font-weight: 600; color: #4ade80; margin: 0 0 4px; font-size: 12px;
-    padding-bottom: 8px; border-bottom: 1px solid #333; }
+.tw-panel-title { font-weight: 600; color: var(--tw-accent); margin: 0 0 4px; font-size: 12px;
+    padding-bottom: 8px; border-bottom: 1px solid var(--tw-border); }
 .tw-context-content { font-size: 12px; line-height: 1.55; word-break: break-word; }
-.tw-muted { color: #888; }
+.tw-muted { color: var(--tw-muted); }
 .tw-context-section { margin: 0 0 14px; display: flex; flex-direction: column; gap: 6px; }
 .tw-context-section:last-child { margin-bottom: 0; }
-.tw-context-label { color: #4ade80; font-size: 10px; font-weight: 600;
+.tw-context-label { color: var(--tw-accent); font-size: 10px; font-weight: 600;
     text-transform: uppercase; letter-spacing: 0.5px; margin: 0; }
-.tw-context-value { background: #1a1a1a; padding: 8px 10px; border-radius: 4px; color: #ddd;
+.tw-context-value { background: var(--tw-input-bg); padding: 8px 10px; border-radius: var(--tw-radius-control); color: #ddd;
     white-space: pre-wrap; word-break: break-word; line-height: 1.5; }
 .tw-chat-panel { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
 .tw-chat-messages { flex: 1; overflow-y: auto; padding: 18px; }
 .tw-msg { margin-bottom: 16px; max-width: 90%; word-wrap: break-word; }
 .tw-msg-user { margin-left: auto; }
 .tw-msg-ai { margin-right: auto; }
-.tw-msg-role { font-size: 11px; color: #888; margin-bottom: 4px; }
+.tw-msg-role { font-size: 11px; color: var(--tw-muted); margin-bottom: 4px; }
 .tw-msg-user .tw-msg-role { text-align: right; }
-.tw-msg-content { padding: 12px 16px; border-radius: 8px; white-space: pre-wrap;
+.tw-msg-content { padding: 12px 16px; border-radius: var(--tw-radius-panel, 8px); white-space: pre-wrap;
     line-height: 1.55; }
 .tw-msg-user .tw-msg-content { background: #2563eb; color: #fff; }
-.tw-msg-ai .tw-msg-content { background: #2a2a2a; color: #e0e0e0; border: 1px solid #3a3a3a; }
-.tw-msg-system .tw-msg-content { background: transparent; color: #888; font-style: italic;
+.tw-msg-ai .tw-msg-content { background: var(--tw-bg-3); color: var(--tw-fg); border: 1px solid var(--tw-border); }
+.tw-msg-system .tw-msg-content { background: transparent; color: var(--tw-muted); font-style: italic;
     text-align: center; padding: 4px; font-size: 11px; }
 .tw-msg-system { max-width: 100%; }
-.tw-msg-progress { color: #fbbf24; }
+.tw-msg-progress { color: var(--tw-edit); }
 /* AI 메시지 인라인 액션 버튼 */
 .tw-msg-actions { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
 .tw-msg-progress .tw-msg-actions { display: none; }
 .tw-msg-action {
-    background: transparent; color: #94a3b8; border: 1px solid #3a3a3a;
-    border-radius: 4px; padding: 3px 8px; font-size: 11px; cursor: pointer;
+    background: transparent; color: #94a3b8; border: 1px solid var(--tw-border);
+    border-radius: var(--tw-radius-control); padding: 3px 8px; font-size: 11px; cursor: pointer;
     transition: all 0.12s ease;
 }
-.tw-msg-action:hover { background: #2a2a2a; color: #e0e0e0; border-color: #4ade80; }
-.tw-msg-action-apply:hover { color: #4ade80; }
+.tw-msg-action:hover { background: var(--tw-bg-3); color: var(--tw-fg); border-color: var(--tw-accent); }
+.tw-msg-action-apply:hover { color: var(--tw-accent); }
 /* chat seed 메시지의 (run xxx) 클릭 가능 태그 */
 .tw-chat-runid-tag {
     display: inline-block;
@@ -5162,34 +5434,34 @@
     border: 1px solid #3a4660;
     cursor: pointer;
 }
-.tw-chat-runid-tag:hover { background: #344056; color: #cfe5ff; border-color: #4ade80; }
-.tw-chat-input-wrap { padding: 14px 16px; border-top: 1px solid #3a3a3a;
-    background: #252525; flex-shrink: 0; }
+.tw-chat-runid-tag:hover { background: #344056; color: #cfe5ff; border-color: var(--tw-accent); }
+.tw-chat-input-wrap { padding: 14px 16px; border-top: 1px solid var(--tw-border);
+    background: var(--tw-bg-2); flex-shrink: 0; }
 .tw-input-controls { display: flex; gap: 14px; margin-bottom: 10px; font-size: 12px; color: #aaa; }
 .tw-ctrl { display: flex; align-items: center; gap: 6px; }
 .tw-prompt-select, .tw-model-select {
-    background: #1a1a1a; color: #e0e0e0; border: 1px solid #3a3a3a;
-    padding: 5px 8px; border-radius: 4px; font-size: 12px; min-width: 140px;
+    background: var(--tw-input-bg); color: var(--tw-fg); border: 1px solid var(--tw-border);
+    padding: 5px 8px; border-radius: var(--tw-radius-control); font-size: 12px; min-width: 140px;
 }
 .tw-chat-input {
     width: 100%; min-height: 70px; max-height: 180px; resize: vertical;
-    background: #1a1a1a; color: #e0e0e0; border: 1px solid #3a3a3a;
-    border-radius: 6px; padding: 10px 12px; font-size: 13px; font-family: inherit;
+    background: var(--tw-input-bg); color: var(--tw-fg); border: 1px solid var(--tw-border);
+    border-radius: var(--tw-radius-input); padding: 10px 12px; font-size: 13px; font-family: inherit;
     line-height: 1.45;
 }
-.tw-chat-input:focus { outline: none; border-color: #4ade80; }
+.tw-chat-input:focus { outline: none; border-color: var(--tw-accent); }
 .tw-chat-buttons { display: flex; gap: 8px; justify-content: flex-end;
     margin-top: 12px; align-items: center; }
 .tw-btn-reset { margin-right: auto; }
 .tw-review-panel, .tw-log-panel {
-    flex-direction: column; padding: 14px; gap: 12px; background: #202020;
+    flex-direction: column; padding: 14px; gap: 12px; background: var(--tw-bg-1);
 }
 .tw-batch-panel {
-    flex-direction: row; padding: 0; gap: 0; background: #202020; min-width: 0;
+    flex-direction: row; padding: 0; gap: 0; background: var(--tw-bg-1); min-width: 0;
 }
 .tw-batch-sidebar {
-    width: 320px; flex-shrink: 0; padding: 12px; border-right: 1px solid #3a3a3a;
-    background: #252525; overflow-y: auto; display: flex; flex-direction: column; gap: 12px;
+    width: 320px; flex-shrink: 0; padding: 12px; border-right: 1px solid var(--tw-border);
+    background: var(--tw-bg-2); overflow-y: auto; display: flex; flex-direction: column; gap: 12px;
 }
 .tw-batch-chat-panel { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
 .tw-batch-timeline { flex: 1; overflow-y: auto; padding: 14px; }
@@ -5200,16 +5472,16 @@
 .tw-batch-event-warn .tw-msg-content { background: #33290f; border-color: #7c5c11; color: #facc15; }
 .tw-batch-event-error .tw-msg-content { background: #3a1d1d; border-color: #7f1d1d; color: #fecaca; }
 .tw-batch-input-wrap {
-    padding: 14px 16px; border-top: 1px solid #3a3a3a;
-    background: #252525; flex-shrink: 0;
+    padding: 14px 16px; border-top: 1px solid var(--tw-border);
+    background: var(--tw-bg-2); flex-shrink: 0;
 }
 .tw-batch-header-row { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
 .tw-batch-heading { min-width: 0; flex: 1 1 auto; }
 .tw-batch-heading .tw-panel-title { line-height: 1.25; }
 .tw-batch-meta { margin-top: 3px; line-height: 1.35; }
 .tw-batch-status {
-    padding: 5px 10px; border: 1px solid #3a3a3a; border-radius: 999px;
-    color: #4ade80; background: #1a1a1a; font-size: 12px; white-space: nowrap;
+    padding: 5px 10px; border: 1px solid var(--tw-border); border-radius: var(--tw-radius-pill);
+    color: var(--tw-accent); background: var(--tw-input-bg); font-size: 12px; white-space: nowrap;
     flex: 0 0 auto;
 }
 .tw-batch-card { min-width: 0; }

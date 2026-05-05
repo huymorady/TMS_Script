@@ -1,6 +1,6 @@
-# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.21 기준)
+# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.22 기준)
 
-대상 파일: `cat-tool-chat.user.js` (배포용 단일 IIFE), `src/cat-tool-chat/` (manifest 기반 원본).
+대상 파일: `cat-tool-chat.user.js` (배포용 단일 IIFE), `src/cat-tool-chat/` (manifest 기반 원본), `src/shared/ui-theme.js` (chat UI token bridge).
 관련 문서:
 - 모듈별 상세: [section-reference.md](section-reference.md)
 - 소스 위치 / 함수 역할 안내: [source-navigation.md](source-navigation.md)
@@ -41,7 +41,7 @@
 | §13 | batch → chat 시드 | L3236 | 배치 결과 + 형제 세그먼트 + TB 용어로 채팅 시드 |
 | §14a/14b | 컨텍스트·프롬프트 조립 | L3321/L3354 | 세그먼트 메타 → 텍스트, 최종 prefix_prompt 생성 |
 | §15 | Batch workflow state | L3394 | run 객체 lifecycle, Phase 1 / 2 / 3 실행기 (internal `1+2 / 3 / 4+5`) |
-| §16 | 모달 UI | L4006 | HTML 템플릿 + CSS, 4개 메인 탭 |
+| §16 | 모달 UI | L4006 | HTML 템플릿 + CSS, 4개 메인 탭, shared UI token bridge |
 | §17 | 이벤트 핸들러 | L5394 | `attachHandlers` — 버튼/탭/입력 전부 |
 | §18 | Show/Hide + 자동 감지 | L8067 | `showModal`, `loadSegmentInfo`(BigInt token+epoch), segment context renderer, 0.5s polling watcher |
 | §19 | 채팅 흐름 | L8260 | `onSend` (snapshot + detached DOM 가드), DOM 기반 batch seed tag, 인라인 액션/adopt stringId snapshot |

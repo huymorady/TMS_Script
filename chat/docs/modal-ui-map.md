@@ -7,10 +7,11 @@
 - 버튼/탭/렌더 함수/상태 저장소의 연결고리를 한눈에 본다.
 - 새 패치 전에 어느 범위를 건드려야 하는지 빠르게 판단한다.
 
-기준 버전: `v0.8.21`
+기준 버전: `v0.8.22`
 
 주요 소스:
 - 모달 HTML: `src/cat-tool-chat/sections/16-modal/01-template.js`
+- 모달 스타일/토큰 브리지: `src/cat-tool-chat/sections/16-modal/02-styles.js`
 - 공용 selector/render select: `src/cat-tool-chat/sections/16-modal/03-selects.js`
 - 메인 handler 연결: `src/cat-tool-chat/sections/17-handlers/01-attach-handlers.js`
 - 탭/드래그/리사이즈/lock: `src/cat-tool-chat/sections/17-handlers/03-modal-interaction.js`
@@ -30,7 +31,7 @@ flowchart TD
     B --> E[maybeRestoreFromBackup]
     B --> F[pruneExpiredSessions]
     B --> G[createModal]
-    G --> H[injectStyles]
+    G --> H[injectStyles<br/>shared theme vars + tw bridge]
     G --> I[attachHandlers]
     G --> J[restoreModalPosition]
     G --> K[populateSelects]
