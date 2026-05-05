@@ -10,6 +10,7 @@ const {
   checkFreshnessTargets,
   checkFreshnessPaths,
   normalizeText,
+  readSource,
 } = require("./build-userscript.js");
 
 const USER_SCRIPT = [
@@ -113,6 +114,50 @@ test("buildUserscriptPaths joins manifest files in order", () => {
       "  const a = 1;",
       "",
       "  const b = 2;",
+      "})();",
+      "",
+    ].join("\n"));
+  });
+});
+
+test("manifest source roots may include sibling shared helpers", () => {
+  withTempDir((dir) => {
+    const srcRoot = path.join(dir, "src");
+    const sourceRoot = path.join(srcRoot, "sample-tool");
+    const sharedRoot = path.join(srcRoot, "shared");
+    const target = path.join(dir, "target.user.js");
+    fs.mkdirSync(sourceRoot, { recursive: true });
+    fs.mkdirSync(sharedRoot, { recursive: true });
+    fs.writeFileSync(
+      path.join(sourceRoot, "manifest.json"),
+      JSON.stringify({
+        files: [
+          "00-header.js",
+          "01-iife-open.js",
+          "../shared/html.js",
+          "99-iife-close.js",
+        ],
+      }),
+      "utf8",
+    );
+    fs.writeFileSync(path.join(sourceRoot, "00-header.js"), "// ==UserScript==\n// @name Test\n// ==/UserScript==\n", "utf8");
+    fs.writeFileSync(path.join(sourceRoot, "01-iife-open.js"), "\n(function () {\n", "utf8");
+    fs.writeFileSync(path.join(sharedRoot, "html.js"), "\n  function escapeHtml(value) { return String(value); }\n", "utf8");
+    fs.writeFileSync(path.join(sourceRoot, "99-iife-close.js"), "})();\n", "utf8");
+
+    const source = readSource(sourceRoot);
+    const result = buildUserscriptPaths(sourceRoot, target);
+
+    assert.equal(result.changed, true);
+    assert.equal(source.files.some((file) => file === path.join(sharedRoot, "html.js")), true);
+    assert.equal(fs.readFileSync(target, "utf8"), [
+      "// ==UserScript==",
+      "// @name Test",
+      "// ==/UserScript==",
+      "",
+      "(function () {",
+      "",
+      "  function escapeHtml(value) { return String(value); }",
       "})();",
       "",
     ].join("\n"));

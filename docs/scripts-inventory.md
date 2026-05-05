@@ -19,7 +19,8 @@
 - 루트 `.user.js`는 Tampermonkey 설치/배포용 결과물이다.
 - 실제 수정 원본은 각 `src/<스크립트명>/00-userscript.js`다.
 - 다음 단계에서 공통 함수나 섹션을 분리할 때는 manifest의 `files` 배열에 새 파일을 추가한다.
-- 공통 스크립트 분리는 아직 적용하지 않는다.
+- 공통 helper 보관함은 `src/shared/`다. manifest에서는 `../shared/<파일명>.js` 형태로 포함한다.
+- 현재 `src/shared/`는 1차 부품 상자이며, 각 스크립트의 manifest에는 아직 연결하지 않았다.
 
 ## 헤더 기준
 
@@ -53,7 +54,7 @@
 
 ## 공통 유지 후보
 
-아래 항목은 여러 스크립트에 반복된다. 지금은 단일 파일 구조를 유지하되, 새 패치 때 같은 정책을 유지한다.
+아래 항목은 여러 스크립트에 반복된다. 지금은 `src/shared/`에 낮은 위험도의 공통 helper를 먼저 만들고, 실제 스크립트 적용은 별도 패치에서 하나씩 진행한다.
 
 | 후보 | 포함 스크립트 | 유지 기준 |
 |---|---|---|
@@ -63,6 +64,19 @@
 | TMS API 호출 | `chat`, `tb` | CSRF, `X-Requested-With`, task polling 실패 처리 문서화 |
 | 단축키 처리 | `chat`, `lookup`, `shortcuts`, `tb` | `Alt` 조합은 `preventDefault`와 `stopImmediatePropagation` 사용 여부를 명시 |
 | 클립보드 처리 | `chat`, `shortcuts`, `tb`, `nara` | 실패 시 사용자에게 수동 대체 경로 제공 |
+
+### `src/shared/` 1차 helper
+
+| 파일 | 역할 | 적용 상태 |
+|---|---|---|
+| `src/shared/html.js` | `escapeHtml` 공통 escape | 보관함 준비, 미적용 |
+| `src/shared/dom-value.js` | native setter 기반 입력값 주입 | 보관함 준비, 미적용 |
+| `src/shared/panel.js` | 드래그 가능한 패널 | 보관함 준비, 미적용 |
+| `src/shared/clipboard.js` | 클립보드 읽기/쓰기와 fallback | 보관함 준비, 미적용 |
+| `src/shared/hotkeys.js` | 낮은 수준의 단축키 판정과 이벤트 소비 | 보관함 준비, 미적용 |
+| `src/shared/log.js` | `SCRIPT_VERSION` 기반 로드 로그 | 보관함 준비, 미적용 |
+
+`src/shared/`에는 업무 로직을 넣지 않는다. batch phase, prompt, TMS API read/write, storage schema처럼 실패 영향이 큰 항목은 각 스크립트 테스트가 준비된 뒤 2차 공통화에서 다룬다.
 
 ## 검증 명령
 
@@ -75,7 +89,7 @@ npm run verify
 `npm run verify`에는 다음 검증이 포함된다.
 
 - `npm run build:check`: 모든 루트 `.user.js`가 각 `src/<스크립트명>/` 기준 최신인지 확인
-- `npm run check:syntax`: 루트의 모든 `.user.js`에 `node --check` 실행
+- `npm run check:syntax`: 루트의 모든 `.user.js`와 `src/shared/*.js`에 `node --check` 실행
 - `npm test`: `tools/*.tests.js` 실행
 
 로컬 전용 테스트까지 확인할 때만 아래 명령을 추가로 사용한다.

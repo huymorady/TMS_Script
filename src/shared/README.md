@@ -1,0 +1,44 @@
+# Userscript 공통 부품 상자
+
+이 폴더는 여러 Tampermonkey 스크립트에서 반복되는 작은 helper를 모아두는 준비 공간이다. 아직 모든 스크립트가 이 파일들을 사용하지는 않는다. 실제 적용은 각 스크립트의 `manifest.json`에 `../shared/<file>.js`를 추가한 뒤, 중복 local helper를 제거하는 순서로 진행한다.
+
+## 포함 규칙
+
+- `src/<script>/manifest.json`에서만 포함한다.
+- 포함 경로는 `../shared/html.js`처럼 `src/shared/`를 가리킨다.
+- IIFE를 쓰는 스크립트에서는 `01-iife-open.js` 뒤, helper를 쓰는 섹션 앞에 둔다.
+- `src/shared/` 밖으로 나가는 경로는 빌드 도구가 막는다.
+
+예시:
+
+```json
+{
+  "files": [
+    "00-userscript-header.js",
+    "01-iife-open.js",
+    "../shared/html.js",
+    "sections/02-utils.js",
+    "99-iife-close.js"
+  ]
+}
+```
+
+## 1차 helper 목록
+
+| 파일 | 함수 | 역할 |
+|---|---|---|
+| `html.js` | `escapeHtml` | 서버/사용자 문자열을 HTML에 넣기 전 escape |
+| `dom-value.js` | `setNativeValue`, `setTextareaValue`, `setInputValue` | Vue/React 계열 입력창 값 주입과 `input/change` 이벤트 발행 |
+| `panel.js` | `makeDraggable` | 팝업/모달 헤더 드래그 이동 |
+| `clipboard.js` | `copyTextToClipboard`, `readClipboardText` | 클립보드 읽기/쓰기와 복사 fallback |
+| `hotkeys.js` | `isPlainAltKey`, `isAltShiftKey`, `consumeShortcut` | 낮은 수준의 단축키 판정과 이벤트 소비 |
+| `log.js` | `logLoaded`, `logInfo` | `SCRIPT_VERSION` 기반 로드 로그 출력 |
+
+## 넣지 않는 것
+
+- batch phase, prompt, category guideline 같은 업무 로직.
+- TMS API read/write 정책.
+- 스크립트별 UI template이나 CSS.
+- 특정 localStorage/sessionStorage schema.
+
+위 항목은 스크립트마다 위험도가 달라서, 별도 테스트와 문서가 준비된 뒤 2차 공통화에서 다룬다.

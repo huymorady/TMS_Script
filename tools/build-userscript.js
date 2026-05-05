@@ -28,6 +28,18 @@ function isInsideRoot(rootPath, candidatePath) {
   return candidate === root || candidate.startsWith(root + path.sep);
 }
 
+function getAllowedSourceRoots(sourceRoot) {
+  const root = path.resolve(sourceRoot);
+  return [
+    root,
+    path.resolve(root, "..", "shared"),
+  ];
+}
+
+function isInsideAnyRoot(rootPaths, candidatePath) {
+  return rootPaths.some((rootPath) => isInsideRoot(rootPath, candidatePath));
+}
+
 function readManifestSource(sourceRoot) {
   const manifestPath = path.join(sourceRoot, "manifest.json");
   const manifest = JSON.parse(readUtf8(manifestPath));
@@ -35,6 +47,7 @@ function readManifestSource(sourceRoot) {
     throw new Error(`${manifestPath} must contain a non-empty files array.`);
   }
 
+  const allowedRoots = getAllowedSourceRoots(sourceRoot);
   const files = manifest.files.map((entry) => {
     if (typeof entry !== "string" || entry.trim() === "") {
       throw new Error(`${manifestPath} files entries must be non-empty strings.`);
@@ -43,8 +56,8 @@ function readManifestSource(sourceRoot) {
       throw new Error(`${manifestPath} must use relative file paths.`);
     }
     const filePath = path.resolve(sourceRoot, entry);
-    if (!isInsideRoot(sourceRoot, filePath)) {
-      throw new Error(`${entry} resolves outside ${sourceRoot}.`);
+    if (!isInsideAnyRoot(allowedRoots, filePath)) {
+      throw new Error(`${entry} resolves outside ${sourceRoot} or its sibling shared source folder.`);
     }
     return filePath;
   });
@@ -211,6 +224,7 @@ module.exports = {
   buildUserscriptPaths,
   checkFreshnessTargets,
   checkFreshnessPaths,
+  getAllowedSourceRoots,
   getBuildTargets,
   normalizeText,
   readManifestSource,

@@ -9,7 +9,9 @@
 - 비-chat 스크립트의 현재 원본은 각 `src/<스크립트명>/00-userscript.js`다.
 - 원본을 수정한 뒤 `npm run build`로 루트 배포 파일을 갱신한다.
 - 원본 파일을 쪼개면 같은 폴더의 `manifest.json`에 조립 순서를 추가한다.
-- 공통 함수 분리는 아직 적용하지 않는다. 공통 분리를 시작하면 `src/shared/`와 관련 문서를 먼저 만든다.
+- 공통 helper는 `src/shared/`에 둔다.
+- 공통 helper를 실제 스크립트에 적용할 때는 `manifest.json`에 `../shared/<파일명>.js`를 추가하고, 중복 local helper를 함께 제거한다.
+- `src/shared/`에는 브라우저 공통 동작만 둔다. phase, prompt, TMS API 같은 업무 로직은 각 스크립트 폴더에 남긴다.
 
 ## 검증
 - 기본 검증: `npm run verify`

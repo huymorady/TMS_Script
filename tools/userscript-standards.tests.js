@@ -11,6 +11,9 @@ const {
   getBuildTargets,
   checkFreshnessTargets,
 } = require("./build-userscript.js");
+const {
+  collectSyntaxTargets,
+} = require("./check-userscript-syntax.js");
 
 const USERSCRIPTS = [
   { file: "cat-tool-chat.user.js", match: "https://tms.skyunion.net/*", runAt: "document-end" },
@@ -101,6 +104,28 @@ test("syntax check command covers every root userscript", () => {
   for (const script of USERSCRIPTS) {
     assert.match(checkerSource, new RegExp(`["']${script.file}["']`), `${script.file} syntax check entry`);
   }
+});
+
+test("syntax check command covers shared helper files", () => {
+  const relTargets = collectSyntaxTargets(repoRoot).map((target) => path.relative(repoRoot, target).replace(/\\/g, "/"));
+  assert.ok(relTargets.includes("src/shared/html.js"), "shared HTML helper syntax target");
+  assert.ok(relTargets.includes("src/shared/dom-value.js"), "shared DOM value helper syntax target");
+  assert.ok(relTargets.includes("src/shared/panel.js"), "shared panel helper syntax target");
+  assert.ok(relTargets.includes("src/shared/clipboard.js"), "shared clipboard helper syntax target");
+  assert.ok(relTargets.includes("src/shared/hotkeys.js"), "shared hotkey helper syntax target");
+  assert.ok(relTargets.includes("src/shared/log.js"), "shared log helper syntax target");
+});
+
+test("shared helper toolbox has a local contract document", () => {
+  const sharedReadme = fs.readFileSync(path.join(repoRoot, "src", "shared", "README.md"), "utf8");
+  const srcAgents = fs.readFileSync(path.join(repoRoot, "src", "AGENTS.md"), "utf8");
+  const inventory = fs.readFileSync(inventoryPath, "utf8");
+
+  assert.match(sharedReadme, /공통 부품 상자/);
+  assert.match(sharedReadme, /manifest/);
+  assert.match(sharedReadme, /business logic|업무 로직/);
+  assert.match(srcAgents, /src\/shared/);
+  assert.match(inventory, /src\/shared/);
 });
 
 test("build targets cover every root userscript source folder", () => {
