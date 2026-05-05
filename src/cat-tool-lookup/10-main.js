@@ -1,23 +1,8 @@
-// ==UserScript==
-// @name         CAT Tool - 번역 조회 팝업
-// @namespace    https://github.com/huymorady/TMS_Script
-// @version      2.8
-// @description  Alt+Q → 팝업 열기/닫기 / Alt+W → 현재 세그먼트 매칭 삽입 / Alt+Shift+W → 전체 일괄 삽입
-// @match        https://tms.skyunion.net/*
-// @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-lookup.user.js
-// @downloadURL  https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-lookup.user.js
-// @run-at       document-idle
-// @grant        none
-// ==/UserScript==
-
-(function () {
-  'use strict';
-
   // ═══════════════════════════════════════
   //  상수 정의
   // ═══════════════════════════════════════
 
-  const SCRIPT_VERSION = '2.8';
+  const SCRIPT_VERSION = '2.9';
   const LOG_PREFIX = '[번역 조회]';
 
   // DOM 셀렉터
@@ -36,14 +21,6 @@
     SOURCE: ['원문'],
     TARGET: ['번역문', '최종 수정안'],
   };
-
-  // ═══════════════════════════════════════
-  //  공통 유틸리티 함수
-  // ═══════════════════════════════════════
-
-  function escapeHtml(str) {
-    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  }
 
   /**
    * 마크다운 표 행을 셀로 분할 (이스케이프된 \| 처리)
@@ -258,36 +235,6 @@
       return existingNL ? match : match + '\n';
     });
     return result;
-  }
-
-  /** textarea 값 설정 (Vue/React 반응성 대응) */
-  function setTextareaValue(textarea, value) {
-    const nativeSetter = Object.getOwnPropertyDescriptor(
-      window.HTMLTextAreaElement.prototype, 'value'
-    ).set;
-    nativeSetter.call(textarea, value);
-    textarea.dispatchEvent(new Event('input', { bubbles: true }));
-    textarea.dispatchEvent(new Event('change', { bubbles: true }));
-  }
-
-  /** 드래그 가능 패널 설정 */
-  function makeDraggable(headerEl, panelEl) {
-    let dragging = false, startX, startY, panelX, panelY;
-    headerEl.addEventListener('mousedown', (e) => {
-      if (e.target.closest('button')) return;
-      dragging = true;
-      startX = e.clientX; startY = e.clientY;
-      const rect = panelEl.getBoundingClientRect();
-      panelX = rect.left; panelY = rect.top;
-      e.preventDefault();
-    });
-    document.addEventListener('mousemove', (e) => {
-      if (!dragging) return;
-      panelEl.style.left = (panelX + e.clientX - startX) + 'px';
-      panelEl.style.top = (panelY + e.clientY - startY) + 'px';
-      panelEl.style.right = 'auto';
-    });
-    document.addEventListener('mouseup', () => { dragging = false; });
   }
 
   /** textarea에서 같은 행의 원문 찾기 */
@@ -701,4 +648,3 @@
   console.log('  Alt+Shift+W → 전체 세그먼트 일괄 삽입');
   console.log(`  지원 헤더(원문):   ${HEADER_ALIASES.SOURCE.join(' / ')} (+ "(zh-CN)" 같은 괄호 부가정보 허용)`);
   console.log(`  지원 헤더(번역문): ${HEADER_ALIASES.TARGET.join(' / ')} (+ "(ko-KR)" 같은 괄호 부가정보 허용)`);
-})();

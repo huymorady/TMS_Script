@@ -140,6 +140,26 @@ test("build targets cover every root userscript source folder", () => {
   }
 });
 
+test("cat-tool-lookup uses the first shared helper rollout pattern", () => {
+  const sourceRoot = path.join(repoRoot, "src", "cat-tool-lookup");
+  const manifest = JSON.parse(fs.readFileSync(path.join(sourceRoot, "manifest.json"), "utf8"));
+  assert.deepEqual(manifest.files, [
+    "00-userscript-header.js",
+    "01-iife-open.js",
+    "../shared/html.js",
+    "../shared/dom-value.js",
+    "../shared/panel.js",
+    "10-main.js",
+    "99-iife-close.js",
+  ]);
+
+  const mainSource = fs.readFileSync(path.join(sourceRoot, "10-main.js"), "utf8");
+  assert.equal(fs.existsSync(path.join(sourceRoot, "00-userscript.js")), false, "legacy single source should be removed");
+  assert.doesNotMatch(mainSource, /function\s+escapeHtml\s*\(/);
+  assert.doesNotMatch(mainSource, /function\s+setTextareaValue\s*\(/);
+  assert.doesNotMatch(mainSource, /function\s+makeDraggable\s*\(/);
+});
+
 test("root userscript outputs are fresh from their source folders", () => {
   const results = checkFreshnessTargets();
   assert.deepEqual(

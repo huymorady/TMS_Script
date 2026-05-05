@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CAT Tool - 번역 조회 팝업
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      2.8
+// @version      2.9
 // @description  Alt+Q → 팝업 열기/닫기 / Alt+W → 현재 세그먼트 매칭 삽입 / Alt+Shift+W → 전체 일괄 삽입
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-lookup.user.js
@@ -12,12 +12,105 @@
 
 (function () {
   'use strict';
+  function escapeHtml(value) {
+    if (value == null) return "";
+    return String(value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+  function getNativeValueSetter(element) {
+    if (!element) return null;
+    const doc = element.ownerDocument || document;
+    const win = doc.defaultView || window;
+    const tagName = String(element.tagName || "").toUpperCase();
+    let proto = null;
+    if (tagName === "TEXTAREA") proto = win.HTMLTextAreaElement && win.HTMLTextAreaElement.prototype;
+    else if (tagName === "INPUT") proto = win.HTMLInputElement && win.HTMLInputElement.prototype;
+    const descriptor = proto && Object.getOwnPropertyDescriptor(proto, "value");
+    return descriptor && descriptor.set ? descriptor.set : null;
+  }
 
+  function dispatchValueEvents(element, options = {}) {
+    if (!element) return;
+    const dispatchChange = options.dispatchChange !== false;
+    const doc = element.ownerDocument || document;
+    const win = doc.defaultView || window;
+    const EventCtor = win.Event || Event;
+    element.dispatchEvent(new EventCtor("input", { bubbles: true }));
+    if (dispatchChange) element.dispatchEvent(new EventCtor("change", { bubbles: true }));
+  }
+
+  function setNativeValue(element, value, options = {}) {
+    if (!element) return null;
+    const setter = getNativeValueSetter(element);
+    if (setter) setter.call(element, value);
+    else element.value = value;
+    dispatchValueEvents(element, options);
+    return element;
+  }
+
+  function setTextareaValue(textarea, value, options = {}) {
+    return setNativeValue(textarea, value, { dispatchChange: true, ...options });
+  }
+
+  function setInputValue(input, value, options = {}) {
+    return setNativeValue(input, value, { dispatchChange: false, ...options });
+  }
+  function makeDraggable(handleEl, panelEl, options = {}) {
+    if (!handleEl || !panelEl) return () => {};
+    const ignoreSelector = options.ignoreSelector || "button, input, textarea, select, a, [data-no-drag]";
+    let dragging = false;
+    let startX = 0;
+    let startY = 0;
+    let panelX = 0;
+    let panelY = 0;
+
+    function onMouseMove(event) {
+      if (!dragging) return;
+      panelEl.style.left = `${panelX + event.clientX - startX}px`;
+      panelEl.style.top = `${panelY + event.clientY - startY}px`;
+      panelEl.style.right = "auto";
+    }
+
+    function onMouseUp() {
+      if (!dragging) return;
+      dragging = false;
+      document.removeEventListener("mousemove", onMouseMove);
+      if (typeof options.onDragEnd === "function") options.onDragEnd(panelEl);
+    }
+
+    function onMouseDown(event) {
+      if (event.target && event.target.closest && event.target.closest(ignoreSelector)) return;
+      const rect = panelEl.getBoundingClientRect();
+      dragging = true;
+      startX = event.clientX;
+      startY = event.clientY;
+      panelX = rect.left;
+      panelY = rect.top;
+      if (options.resetTransform !== false) panelEl.style.transform = "none";
+      panelEl.style.left = `${panelX}px`;
+      panelEl.style.top = `${panelY}px`;
+      document.addEventListener("mousemove", onMouseMove);
+      document.addEventListener("mouseup", onMouseUp, { once: true });
+      event.preventDefault();
+    }
+
+    handleEl.addEventListener("mousedown", onMouseDown);
+    return () => {
+      dragging = false;
+      handleEl.removeEventListener("mousedown", onMouseDown);
+      document.removeEventListener("mousemove", onMouseMove);
+      document.removeEventListener("mouseup", onMouseUp);
+    };
+  }
   // ═══════════════════════════════════════
   //  상수 정의
   // ═══════════════════════════════════════
 
-  const SCRIPT_VERSION = '2.8';
+  const SCRIPT_VERSION = '2.9';
   const LOG_PREFIX = '[번역 조회]';
 
   // DOM 셀렉터
@@ -36,14 +129,6 @@
     SOURCE: ['원문'],
     TARGET: ['번역문', '최종 수정안'],
   };
-
-  // ═══════════════════════════════════════
-  //  공통 유틸리티 함수
-  // ═══════════════════════════════════════
-
-  function escapeHtml(str) {
-    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  }
 
   /**
    * 마크다운 표 행을 셀로 분할 (이스케이프된 \| 처리)
@@ -258,36 +343,6 @@
       return existingNL ? match : match + '\n';
     });
     return result;
-  }
-
-  /** textarea 값 설정 (Vue/React 반응성 대응) */
-  function setTextareaValue(textarea, value) {
-    const nativeSetter = Object.getOwnPropertyDescriptor(
-      window.HTMLTextAreaElement.prototype, 'value'
-    ).set;
-    nativeSetter.call(textarea, value);
-    textarea.dispatchEvent(new Event('input', { bubbles: true }));
-    textarea.dispatchEvent(new Event('change', { bubbles: true }));
-  }
-
-  /** 드래그 가능 패널 설정 */
-  function makeDraggable(headerEl, panelEl) {
-    let dragging = false, startX, startY, panelX, panelY;
-    headerEl.addEventListener('mousedown', (e) => {
-      if (e.target.closest('button')) return;
-      dragging = true;
-      startX = e.clientX; startY = e.clientY;
-      const rect = panelEl.getBoundingClientRect();
-      panelX = rect.left; panelY = rect.top;
-      e.preventDefault();
-    });
-    document.addEventListener('mousemove', (e) => {
-      if (!dragging) return;
-      panelEl.style.left = (panelX + e.clientX - startX) + 'px';
-      panelEl.style.top = (panelY + e.clientY - startY) + 'px';
-      panelEl.style.right = 'auto';
-    });
-    document.addEventListener('mouseup', () => { dragging = false; });
   }
 
   /** textarea에서 같은 행의 원문 찾기 */

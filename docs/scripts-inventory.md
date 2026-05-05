@@ -9,18 +9,18 @@
 | `cat-tool-chat.user.js` | AI 번역 워크플로우 모달 | `src/cat-tool-chat/`에서 조립 후 빌드 | 이미 분리 완료 |
 | `cat-tool-tb.user.js` | TB 목록/검수/QA 팝업 | `src/cat-tool-tb/00-userscript.js` 단일 원본에서 조립 | 2,000줄 이상, API/QA/UI 수정이 계속 분리될 때 |
 | `cat-tool-shortcuts.user.js` | TMS CAT 단축키 모음 | `src/cat-tool-shortcuts/00-userscript.js` 단일 원본에서 조립 | 단축키 충돌 정책이나 공통 DOM 주입 헬퍼가 커질 때 |
-| `cat-tool-lookup.user.js` | 마크다운 표 기반 번역 조회/삽입 | `src/cat-tool-lookup/00-userscript.js` 단일 원본에서 조립 | 파서/저장소/UI가 각각 독립 패치 대상으로 커질 때 |
+| `cat-tool-lookup.user.js` | 마크다운 표 기반 번역 조회/삽입 | `src/cat-tool-lookup/` 분리 원본 + `src/shared/` 1차 helper에서 조립 | shared 적용 예시 완료. 파서/저장소/UI가 커지면 추가 섹션 분리 |
 | `nara-speller-auto.user.js` | 나라 맞춤법 검사기 자동 붙여넣기 | `src/nara-speller-auto/00-userscript.js` 단일 원본에서 조립 | 현재 분리 대상 아님 |
 
 ## 조립 준비 상태
 
-`cat-tool-chat.user.js`를 제외한 스크립트는 아직 내부 섹션을 나누지 않았다. 대신 각 스크립트마다 `src/<스크립트명>/manifest.json`과 `00-userscript.js`를 먼저 만들어 두었다.
+`cat-tool-chat.user.js`와 `cat-tool-lookup.user.js`를 제외한 스크립트는 아직 내부 섹션을 나누지 않았다. 대신 각 스크립트마다 `src/<스크립트명>/manifest.json`과 `00-userscript.js`를 먼저 만들어 두었다.
 
 - 루트 `.user.js`는 Tampermonkey 설치/배포용 결과물이다.
 - 실제 수정 원본은 각 `src/<스크립트명>/00-userscript.js`다.
 - 다음 단계에서 공통 함수나 섹션을 분리할 때는 manifest의 `files` 배열에 새 파일을 추가한다.
 - 공통 helper 보관함은 `src/shared/`다. manifest에서는 `../shared/<파일명>.js` 형태로 포함한다.
-- 현재 `src/shared/`는 1차 부품 상자이며, 각 스크립트의 manifest에는 아직 연결하지 않았다.
+- `cat-tool-lookup`은 1차 shared helper 적용 예시다. `html.js`, `dom-value.js`, `panel.js`를 manifest로 포함한다.
 
 ## 헤더 기준
 
@@ -69,9 +69,9 @@
 
 | 파일 | 역할 | 적용 상태 |
 |---|---|---|
-| `src/shared/html.js` | `escapeHtml` 공통 escape | 보관함 준비, 미적용 |
-| `src/shared/dom-value.js` | native setter 기반 입력값 주입 | 보관함 준비, 미적용 |
-| `src/shared/panel.js` | 드래그 가능한 패널 | 보관함 준비, 미적용 |
+| `src/shared/html.js` | `escapeHtml` 공통 escape | `cat-tool-lookup` 적용 |
+| `src/shared/dom-value.js` | native setter 기반 입력값 주입 | `cat-tool-lookup` 적용 |
+| `src/shared/panel.js` | 드래그 가능한 패널 | `cat-tool-lookup` 적용 |
 | `src/shared/clipboard.js` | 클립보드 읽기/쓰기와 fallback | 보관함 준비, 미적용 |
 | `src/shared/hotkeys.js` | 낮은 수준의 단축키 판정과 이벤트 소비 | 보관함 준비, 미적용 |
 | `src/shared/log.js` | `SCRIPT_VERSION` 기반 로드 로그 | 보관함 준비, 미적용 |
