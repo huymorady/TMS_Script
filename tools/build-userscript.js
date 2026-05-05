@@ -4,10 +4,15 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const REPO_ROOT = path.resolve(__dirname, "..");
-const DEFAULT_SOURCE_ROOT = path.join(REPO_ROOT, "src", "cat-tool-chat");
-const LEGACY_SOURCE = path.join(REPO_ROOT, "src", "cat-tool-chat.user.js");
-const DEFAULT_TARGET = path.join(REPO_ROOT, "cat-tool-chat.user.js");
 const WATCH_DEBOUNCE_MS = 120;
+
+const USERSCRIPT_TARGETS = [
+  { name: "cat-tool-chat", sourceDir: path.join("src", "cat-tool-chat"), target: "cat-tool-chat.user.js" },
+  { name: "cat-tool-lookup", sourceDir: path.join("src", "cat-tool-lookup"), target: "cat-tool-lookup.user.js" },
+  { name: "cat-tool-shortcuts", sourceDir: path.join("src", "cat-tool-shortcuts"), target: "cat-tool-shortcuts.user.js" },
+  { name: "cat-tool-tb", sourceDir: path.join("src", "cat-tool-tb"), target: "cat-tool-tb.user.js" },
+  { name: "nara-speller-auto", sourceDir: path.join("src", "nara-speller-auto"), target: "nara-speller-auto.user.js" },
+];
 
 function normalizeText(text) {
   return String(text).replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
@@ -61,10 +66,12 @@ function readSource(sourcePath) {
   };
 }
 
-function getDefaultSourcePath() {
-  return fs.existsSync(path.join(DEFAULT_SOURCE_ROOT, "manifest.json"))
-    ? DEFAULT_SOURCE_ROOT
-    : LEGACY_SOURCE;
+function getBuildTargets(repoRoot = REPO_ROOT) {
+  return USERSCRIPT_TARGETS.map((target) => ({
+    name: target.name,
+    sourcePath: path.join(repoRoot, target.sourceDir),
+    targetPath: path.join(repoRoot, target.target),
+  }));
 }
 
 function assertUserscriptHeader(text, label) {
@@ -77,14 +84,19 @@ function assertUserscriptHeader(text, label) {
   }
 }
 
+function formatTargetLabel(targetPath) {
+  return path.basename(targetPath);
+}
+
 function checkFreshnessPaths(sourcePath, targetPath) {
   const { text: sourceText } = readSource(sourcePath);
   assertUserscriptHeader(sourceText, sourcePath);
+  const label = formatTargetLabel(targetPath);
 
   if (!fs.existsSync(targetPath)) {
     return {
       ok: false,
-      message: "cat-tool-chat.user.js is missing. Run npm run build.",
+      message: `${label} is missing. Run npm run build.`,
     };
   }
 
@@ -93,23 +105,24 @@ function checkFreshnessPaths(sourcePath, targetPath) {
   return ok
     ? {
         ok: true,
-        message: "cat-tool-chat.user.js is fresh.",
+        message: `${label} is fresh.`,
       }
     : {
         ok: false,
-        message: "cat-tool-chat.user.js is stale. Run npm run build.",
+        message: `${label} is stale. Run npm run build.`,
       };
 }
 
 function buildUserscriptPaths(sourcePath, targetPath) {
   const { text: sourceText } = readSource(sourcePath);
   assertUserscriptHeader(sourceText, sourcePath);
+  const label = formatTargetLabel(targetPath);
 
   const targetText = fs.existsSync(targetPath) ? readUtf8(targetPath) : null;
   if (targetText !== null && normalizeText(sourceText) === normalizeText(targetText)) {
     return {
       changed: false,
-      message: "cat-tool-chat.user.js already fresh.",
+      message: `${label} already fresh.`,
     };
   }
 
@@ -124,24 +137,41 @@ function buildUserscriptPaths(sourcePath, targetPath) {
   };
 }
 
+function buildUserscriptTargets(targets = getBuildTargets()) {
+  return targets.map((target) => ({
+    name: target.name,
+    ...buildUserscriptPaths(target.sourcePath, target.targetPath),
+  }));
+}
+
+function checkFreshnessTargets(targets = getBuildTargets()) {
+  return targets.map((target) => ({
+    name: target.name,
+    ...checkFreshnessPaths(target.sourcePath, target.targetPath),
+  }));
+}
+
 function runBuild() {
-  const result = buildUserscriptPaths(getDefaultSourcePath(), DEFAULT_TARGET);
-  console.log(result.message);
+  for (const result of buildUserscriptTargets()) {
+    console.log(result.message);
+  }
 }
 
 function runCheck() {
-  const result = checkFreshnessPaths(getDefaultSourcePath(), DEFAULT_TARGET);
-  console.log(result.message);
-  if (!result.ok) {
+  const results = checkFreshnessTargets();
+  for (const result of results) {
+    console.log(result.message);
+  }
+  if (results.some((result) => !result.ok)) {
     process.exitCode = 1;
   }
 }
 
 function runWatch() {
   runBuild();
-  const sourcePath = getDefaultSourcePath();
-  const watchedFiles = readSource(sourcePath).files;
-  console.log(`Watching ${path.relative(REPO_ROOT, sourcePath)} for changes...`);
+  const watchedFiles = getBuildTargets()
+    .flatMap((target) => readSource(target.sourcePath).files);
+  console.log("Watching userscript source manifests for changes...");
 
   let timer = null;
   const rebuild = () => {
@@ -177,8 +207,11 @@ if (require.main === module) {
 }
 
 module.exports = {
+  buildUserscriptTargets,
   buildUserscriptPaths,
+  checkFreshnessTargets,
   checkFreshnessPaths,
+  getBuildTargets,
   normalizeText,
   readManifestSource,
   readSource,

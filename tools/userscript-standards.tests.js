@@ -7,6 +7,10 @@ const repoRoot = path.resolve(__dirname, "..");
 const inventoryPath = path.join(repoRoot, "docs", "scripts-inventory.md");
 const packagePath = path.join(repoRoot, "package.json");
 const syntaxCheckerPath = path.join(repoRoot, "tools", "check-userscript-syntax.js");
+const {
+  getBuildTargets,
+  checkFreshnessTargets,
+} = require("./build-userscript.js");
 
 const USERSCRIPTS = [
   { file: "cat-tool-chat.user.js", match: "https://tms.skyunion.net/*", runAt: "document-end" },
@@ -97,4 +101,24 @@ test("syntax check command covers every root userscript", () => {
   for (const script of USERSCRIPTS) {
     assert.match(checkerSource, new RegExp(`["']${script.file}["']`), `${script.file} syntax check entry`);
   }
+});
+
+test("build targets cover every root userscript source folder", () => {
+  const targets = getBuildTargets();
+  assert.deepEqual(
+    targets.map((target) => path.basename(target.targetPath)),
+    USERSCRIPTS.map((script) => script.file),
+  );
+
+  for (const target of targets) {
+    assert.equal(fs.existsSync(path.join(target.sourcePath, "manifest.json")), true, `${target.name} manifest`);
+  }
+});
+
+test("root userscript outputs are fresh from their source folders", () => {
+  const results = checkFreshnessTargets();
+  assert.deepEqual(
+    results.map((result) => [result.name, result.ok]),
+    USERSCRIPTS.map((script) => [script.file.replace(/\.user\.js$/, ""), true]),
+  );
 });

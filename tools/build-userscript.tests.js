@@ -5,7 +5,9 @@ const path = require("node:path");
 const test = require("node:test");
 
 const {
+  buildUserscriptTargets,
   buildUserscriptPaths,
+  checkFreshnessTargets,
   checkFreshnessPaths,
   normalizeText,
 } = require("./build-userscript.js");
@@ -41,7 +43,7 @@ test("checkFreshnessPaths accepts equivalent line endings", () => {
 
     assert.deepEqual(checkFreshnessPaths(source, target), {
       ok: true,
-      message: "cat-tool-chat.user.js is fresh.",
+      message: "target.user.js is fresh.",
     });
   });
 });
@@ -133,7 +135,60 @@ test("checkFreshnessPaths supports manifest source roots", () => {
 
     assert.deepEqual(checkFreshnessPaths(sourceRoot, target), {
       ok: true,
-      message: "cat-tool-chat.user.js is fresh.",
+      message: "target.user.js is fresh.",
     });
+  });
+});
+
+test("checkFreshnessTargets reports every generated userscript", () => {
+  withTempDir((dir) => {
+    const sourceA = path.join(dir, "source-a");
+    const sourceB = path.join(dir, "source-b");
+    const targetA = path.join(dir, "a.user.js");
+    const targetB = path.join(dir, "b.user.js");
+    fs.mkdirSync(sourceA, { recursive: true });
+    fs.mkdirSync(sourceB, { recursive: true });
+
+    fs.writeFileSync(path.join(sourceA, "manifest.json"), JSON.stringify({ files: ["00-main.js"] }), "utf8");
+    fs.writeFileSync(path.join(sourceB, "manifest.json"), JSON.stringify({ files: ["00-main.js"] }), "utf8");
+    fs.writeFileSync(path.join(sourceA, "00-main.js"), USER_SCRIPT.replace("Test", "A"), "utf8");
+    fs.writeFileSync(path.join(sourceB, "00-main.js"), USER_SCRIPT.replace("Test", "B"), "utf8");
+    fs.writeFileSync(targetA, USER_SCRIPT.replace("Test", "A"), "utf8");
+    fs.writeFileSync(targetB, USER_SCRIPT.replace("Test", "Old"), "utf8");
+
+    const results = checkFreshnessTargets([
+      { name: "a", sourcePath: sourceA, targetPath: targetA },
+      { name: "b", sourcePath: sourceB, targetPath: targetB },
+    ]);
+
+    assert.equal(results.length, 2);
+    assert.deepEqual(results.map((r) => [r.name, r.ok]), [["a", true], ["b", false]]);
+    assert.match(results[0].message, /a\.user\.js is fresh/);
+    assert.match(results[1].message, /b\.user\.js is stale/);
+  });
+});
+
+test("buildUserscriptTargets writes each target from its own source root", () => {
+  withTempDir((dir) => {
+    const sourceA = path.join(dir, "source-a");
+    const sourceB = path.join(dir, "source-b");
+    const targetA = path.join(dir, "a.user.js");
+    const targetB = path.join(dir, "b.user.js");
+    fs.mkdirSync(sourceA, { recursive: true });
+    fs.mkdirSync(sourceB, { recursive: true });
+
+    fs.writeFileSync(path.join(sourceA, "manifest.json"), JSON.stringify({ files: ["00-main.js"] }), "utf8");
+    fs.writeFileSync(path.join(sourceB, "manifest.json"), JSON.stringify({ files: ["00-main.js"] }), "utf8");
+    fs.writeFileSync(path.join(sourceA, "00-main.js"), USER_SCRIPT.replace("Test", "A"), "utf8");
+    fs.writeFileSync(path.join(sourceB, "00-main.js"), USER_SCRIPT.replace("Test", "B"), "utf8");
+
+    const results = buildUserscriptTargets([
+      { name: "a", sourcePath: sourceA, targetPath: targetA },
+      { name: "b", sourcePath: sourceB, targetPath: targetB },
+    ]);
+
+    assert.deepEqual(results.map((r) => [r.name, r.changed]), [["a", true], ["b", true]]);
+    assert.equal(fs.readFileSync(targetA, "utf8"), USER_SCRIPT.replace("Test", "A"));
+    assert.equal(fs.readFileSync(targetB, "utf8"), USER_SCRIPT.replace("Test", "B"));
   });
 });

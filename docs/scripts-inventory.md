@@ -7,10 +7,19 @@
 | 파일 | 역할 | 현재 관리 방식 | 분리 기준 |
 |---|---|---|---|
 | `cat-tool-chat.user.js` | AI 번역 워크플로우 모달 | `src/cat-tool-chat/`에서 조립 후 빌드 | 이미 분리 완료 |
-| `cat-tool-tb.user.js` | TB 목록/검수/QA 팝업 | 단일 파일 | 2,000줄 이상, API/QA/UI 수정이 계속 분리될 때 |
-| `cat-tool-shortcuts.user.js` | TMS CAT 단축키 모음 | 단일 파일 | 단축키 충돌 정책이나 공통 DOM 주입 헬퍼가 커질 때 |
-| `cat-tool-lookup.user.js` | 마크다운 표 기반 번역 조회/삽입 | 단일 파일 | 파서/저장소/UI가 각각 독립 패치 대상으로 커질 때 |
-| `nara-speller-auto.user.js` | 나라 맞춤법 검사기 자동 붙여넣기 | 단일 파일 | 현재 분리 대상 아님 |
+| `cat-tool-tb.user.js` | TB 목록/검수/QA 팝업 | `src/cat-tool-tb/00-userscript.js` 단일 원본에서 조립 | 2,000줄 이상, API/QA/UI 수정이 계속 분리될 때 |
+| `cat-tool-shortcuts.user.js` | TMS CAT 단축키 모음 | `src/cat-tool-shortcuts/00-userscript.js` 단일 원본에서 조립 | 단축키 충돌 정책이나 공통 DOM 주입 헬퍼가 커질 때 |
+| `cat-tool-lookup.user.js` | 마크다운 표 기반 번역 조회/삽입 | `src/cat-tool-lookup/00-userscript.js` 단일 원본에서 조립 | 파서/저장소/UI가 각각 독립 패치 대상으로 커질 때 |
+| `nara-speller-auto.user.js` | 나라 맞춤법 검사기 자동 붙여넣기 | `src/nara-speller-auto/00-userscript.js` 단일 원본에서 조립 | 현재 분리 대상 아님 |
+
+## 조립 준비 상태
+
+`cat-tool-chat.user.js`를 제외한 스크립트는 아직 내부 섹션을 나누지 않았다. 대신 각 스크립트마다 `src/<스크립트명>/manifest.json`과 `00-userscript.js`를 먼저 만들어 두었다.
+
+- 루트 `.user.js`는 Tampermonkey 설치/배포용 결과물이다.
+- 실제 수정 원본은 각 `src/<스크립트명>/00-userscript.js`다.
+- 다음 단계에서 공통 함수나 섹션을 분리할 때는 manifest의 `files` 배열에 새 파일을 추가한다.
+- 공통 스크립트 분리는 아직 적용하지 않는다.
 
 ## 헤더 기준
 
@@ -65,7 +74,7 @@ npm run verify
 
 `npm run verify`에는 다음 검증이 포함된다.
 
-- `npm run build:check`: `cat-tool-chat.user.js`가 `src/cat-tool-chat/` 기준 최신인지 확인
+- `npm run build:check`: 모든 루트 `.user.js`가 각 `src/<스크립트명>/` 기준 최신인지 확인
 - `npm run check:syntax`: 루트의 모든 `.user.js`에 `node --check` 실행
 - `npm test`: `tools/*.tests.js` 실행
 
