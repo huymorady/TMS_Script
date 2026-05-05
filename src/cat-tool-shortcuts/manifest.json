@@ -1,5 +1,10 @@
 {
   "files": [
-    "00-userscript.js"
+    "00-userscript-header.js",
+    "01-iife-open.js",
+    "../shared/dom-value.js",
+    "../shared/panel.js",
+    "10-main.js",
+    "99-iife-close.js"
   ]
 }

@@ -1,23 +1,8 @@
-// ==UserScript==
-// @name         CAT Tool - 단축키 모음
-// @namespace    https://github.com/huymorady/TMS_Script
-// @version      6.5
-// @description  Alt+` → TB 추가 / Alt+1~6 → TM 검색/사전/CAT 체크 / Alt+S → 맞춤법 / Alt+T → 태그 / Alt+H → 도움말
-// @match        https://tms.skyunion.net/*
-// @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-shortcuts.user.js
-// @downloadURL  https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-shortcuts.user.js
-// @run-at       document-start
-// @grant        none
-// ==/UserScript==
-
-(function () {
-  'use strict';
-
   // ═══════════════════════════════════════
   //  상수 정의
   // ═══════════════════════════════════════
 
-  const SCRIPT_VERSION = '6.5';
+  const SCRIPT_VERSION = '6.6';
   const LOG_PREFIX = '[CAT 단축키]';
 
   // DOM 셀렉터
@@ -180,29 +165,6 @@
   }
 
   /**
-   * input 요소에 값 설정 (Vue/React 반응성 대응)
-   */
-  function setInputValue(input, value) {
-    const nativeSetter = Object.getOwnPropertyDescriptor(
-      window.HTMLInputElement.prototype, 'value'
-    ).set;
-    nativeSetter.call(input, value);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  }
-
-  /**
-   * textarea 요소에 값 설정 (Vue/React 반응성 대응)
-   */
-  function setTextareaValue(textarea, value) {
-    const nativeSetter = Object.getOwnPropertyDescriptor(
-      window.HTMLTextAreaElement.prototype, 'value'
-    ).set;
-    nativeSetter.call(textarea, value);
-    textarea.dispatchEvent(new Event('input', { bubbles: true }));
-    textarea.dispatchEvent(new Event('change', { bubbles: true }));
-  }
-
-  /**
    * 문자열 내 부분 문자열 등장 횟수
    */
   function countOccurrences(str, substr) {
@@ -247,34 +209,6 @@
       }
     }
     return null;
-  }
-
-  /**
-   * 드래그 가능 패널 설정
-   */
-  function makeDraggable(headerEl, panelEl) {
-    let dragging = false, startX, startY, panelX, panelY;
-
-    headerEl.addEventListener('mousedown', (e) => {
-      if (e.target.closest('button')) return;
-      dragging = true;
-      startX = e.clientX; startY = e.clientY;
-      const rect = panelEl.getBoundingClientRect();
-      panelX = rect.left; panelY = rect.top;
-      panelEl.style.transform = 'none';
-      panelEl.style.left = panelX + 'px';
-      panelEl.style.top = panelY + 'px';
-      e.preventDefault();
-    });
-
-    document.addEventListener('mousemove', (e) => {
-      if (!dragging) return;
-      panelEl.style.left = (panelX + e.clientX - startX) + 'px';
-      panelEl.style.top = (panelY + e.clientY - startY) + 'px';
-      panelEl.style.right = 'auto';
-    });
-
-    document.addEventListener('mouseup', () => { dragging = false; });
   }
 
   // ═══════════════════════════════════════
@@ -878,4 +812,3 @@
   console.log('  Alt+Shift+S → 전체 세그먼트 맞춤법 검사');
   console.log('  Ctrl+Enter  → IME 확정 + 줄 끝 공백 제거 후 저장');
   console.log('  Alt+H       → 단축키 도움말');
-})();
