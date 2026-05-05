@@ -2,7 +2,7 @@
   //  상수 정의
   // ═══════════════════════════════════════
 
-  const SCRIPT_VERSION = '6.9';
+  const SCRIPT_VERSION = '7.0';
   const LOG_PREFIX = '[CAT 단축키]';
 
   // DOM 셀렉터

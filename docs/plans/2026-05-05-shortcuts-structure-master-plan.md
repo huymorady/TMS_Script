@@ -41,7 +41,7 @@
 | 1 | 단축키 라우터 분리 + `shared/hotkeys.js` 적용 | `manifest.json`, `10-main.js`, shared docs, standards test | `6.7` |
 | 2 | 기능별 source chunk 분리 | `20-shortcuts.js`, `30-tb.js`, `40-search.js`, `50-cat-list.js`, `60-tags.js`, `manifest.json` | `6.8` |
 | 3 | 맞춤법 검사 클립보드 경로에 `shared/clipboard.js` 적용 | `60-speller.js` 또는 현재 speller chunk, shared docs, standards test | `6.9` |
-| 4 | 토스트/도움말 UI chunk 분리 | `80-ui.js`, `manifest.json`, docs | `7.0` |
+| 4 | 토스트/도움말 UI chunk 분리 | `80-toast.js`, `81-help-panel.js`, `90-load-log.js`, `manifest.json`, docs | `7.0` |
 
 ## Stage 1: Hotkey Router Split
 
@@ -125,10 +125,12 @@ git diff --check
 
 ## Stage 4: UI Chunk Split
 
-Status: next.
+Status: completed in `docs/plans/completed/2026-05-05-shortcuts-stage4-ui-chunk-plan.md`.
 
 Acceptance:
-- toast and help panel code live in `80-ui.js`.
+- toast code lives in `80-toast.js`.
+- help panel code lives in `81-help-panel.js`.
+- load completion logs live in `90-load-log.js`.
 - `window.catToast = showToast` remains available for other scripts.
 - help panel still initializes on `document.body` or `DOMContentLoaded`.
 - `makeDraggable()` remains the shared panel helper.

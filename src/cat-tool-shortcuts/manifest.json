@@ -13,7 +13,9 @@
     "60-tags.js",
     "../shared/clipboard.js",
     "70-speller.js",
-    "80-ui.js",
+    "80-toast.js",
+    "81-help-panel.js",
+    "90-load-log.js",
     "99-iife-close.js"
   ]
 }

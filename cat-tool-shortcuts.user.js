@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CAT Tool - 단축키 모음
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      6.9
+// @version      7.0
 // @description  Alt+` → TB 추가 / Alt+1~6 → TM 검색/사전/CAT 체크 / Alt+S → 맞춤법 / Alt+T → 태그 / Alt+H → 도움말
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-shortcuts.user.js
@@ -129,7 +129,7 @@
   //  상수 정의
   // ═══════════════════════════════════════
 
-  const SCRIPT_VERSION = '6.9';
+  const SCRIPT_VERSION = '7.0';
   const LOG_PREFIX = '[CAT 단축키]';
 
   // DOM 셀렉터
@@ -777,10 +777,9 @@
     );
   }
   // ═══════════════════════════════════════
-  //  2단계: UI 생성 (DOMContentLoaded)
+  //  UI: 토스트 알림
   // ═══════════════════════════════════════
 
-  // ─── 토스트 알림 시스템 ───
   let toastContainer = null;
   let toastTimer = null;
 
@@ -830,7 +829,6 @@
   function showToast(message, duration = 2000) {
     initToast();
 
-    // 기존 토스트 제거
     if (toastTimer) clearTimeout(toastTimer);
     toastContainer.innerHTML = '';
 
@@ -839,12 +837,10 @@
     toast.textContent = message;
     toastContainer.appendChild(toast);
 
-    // 등장 애니메이션
     requestAnimationFrame(() => {
       toast.classList.add('show');
     });
 
-    // 사라짐
     toastTimer = setTimeout(() => {
       toast.classList.remove('show');
       toast.classList.add('hide');
@@ -852,8 +848,10 @@
     }, duration);
   }
 
-  // window 객체에 등록 (다른 스크립트에서 접근 가능)
   window.catToast = showToast;
+  // ═══════════════════════════════════════
+  //  UI: 단축키 도움말 패널
+  // ═══════════════════════════════════════
 
   function initHelpPanel() {
     if (helpPanel) return;
@@ -927,29 +925,24 @@
     document.head.appendChild(helpStyle);
     document.body.appendChild(helpPanel);
 
-    // 닫기
     document.getElementById('cat-help-close').addEventListener('click', () => {
       helpPanel.classList.remove('visible');
     });
 
-    // 접기/펼치기
     document.getElementById('cat-help-title').addEventListener('click', () => {
       helpPanel.classList.toggle('collapsed');
     });
 
-    // 드래그
     makeDraggable(document.getElementById('cat-help-header'), helpPanel);
 
     console.log(`${LOG_PREFIX} 도움말 패널 초기화 완료`);
   }
 
-  // DOM 준비 시 도움말 패널 생성
   if (document.body) {
     initHelpPanel();
   } else {
     document.addEventListener('DOMContentLoaded', initHelpPanel);
   }
-
   // ═══════════════════════════════════════
   //  로드 완료 로그
   // ═══════════════════════════════════════

@@ -177,7 +177,9 @@ test("cat-tool-shortcuts uses shared DOM value and panel helpers", () => {
     "60-tags.js",
     "../shared/clipboard.js",
     "70-speller.js",
-    "80-ui.js",
+    "80-toast.js",
+    "81-help-panel.js",
+    "90-load-log.js",
     "99-iife-close.js",
   ]);
 
@@ -205,7 +207,9 @@ test("cat-tool-shortcuts hotkey router uses shared helper", () => {
     "60-tags.js",
     "../shared/clipboard.js",
     "70-speller.js",
-    "80-ui.js",
+    "80-toast.js",
+    "81-help-panel.js",
+    "90-load-log.js",
     "99-iife-close.js",
   ]);
 
@@ -236,7 +240,9 @@ test("cat-tool-shortcuts splits feature chunks", () => {
     "60-tags.js",
     "../shared/clipboard.js",
     "70-speller.js",
-    "80-ui.js",
+    "80-toast.js",
+    "81-help-panel.js",
+    "90-load-log.js",
     "99-iife-close.js",
   ]);
 
@@ -256,7 +262,9 @@ test("cat-tool-shortcuts splits feature chunks", () => {
     "50-cat-list.js": [/function\s+clickCatCheckButton\s*\(/],
     "60-tags.js": [/function\s+insertNextTag\s*\(/],
     "70-speller.js": [/function\s+spellCheckCurrent\s*\(/, /function\s+spellCheckAll\s*\(/],
-    "80-ui.js": [/function\s+initToast\s*\(/, /function\s+initHelpPanel\s*\(/, /window\.catToast\s*=\s*showToast/],
+    "80-toast.js": [/function\s+initToast\s*\(/, /function\s+showToast\s*\(/, /window\.catToast\s*=\s*showToast/],
+    "81-help-panel.js": [/function\s+initHelpPanel\s*\(/, /makeDraggable\s*\(/],
+    "90-load-log.js": [/SCRIPT_VERSION/, /로드 완료/],
   };
   for (const [file, patterns] of Object.entries(chunks)) {
     const source = fs.readFileSync(path.join(sourceRoot, file), "utf8");
@@ -281,7 +289,9 @@ test("cat-tool-shortcuts uses shared clipboard helper for speller copy", () => {
     "60-tags.js",
     "../shared/clipboard.js",
     "70-speller.js",
-    "80-ui.js",
+    "80-toast.js",
+    "81-help-panel.js",
+    "90-load-log.js",
     "99-iife-close.js",
   ]);
 
@@ -290,6 +300,50 @@ test("cat-tool-shortcuts uses shared clipboard helper for speller copy", () => {
   assert.match(spellerSource, /await\s+copyTextToClipboard\s*\(/);
   assert.match(spellerSource, /catch\s*\(/);
   assert.doesNotMatch(spellerSource, /navigator\.clipboard\.writeText/);
+});
+
+test("cat-tool-shortcuts splits UI helpers", () => {
+  const sourceRoot = path.join(repoRoot, "src", "cat-tool-shortcuts");
+  const manifest = JSON.parse(fs.readFileSync(path.join(sourceRoot, "manifest.json"), "utf8"));
+  assert.deepEqual(manifest.files, [
+    "00-userscript-header.js",
+    "01-iife-open.js",
+    "../shared/dom-value.js",
+    "../shared/panel.js",
+    "../shared/hotkeys.js",
+    "10-main.js",
+    "20-shortcuts.js",
+    "30-tb.js",
+    "40-search.js",
+    "50-cat-list.js",
+    "60-tags.js",
+    "../shared/clipboard.js",
+    "70-speller.js",
+    "80-toast.js",
+    "81-help-panel.js",
+    "90-load-log.js",
+    "99-iife-close.js",
+  ]);
+  assert.equal(manifest.files.includes("80-ui.js"), false, "legacy UI chunk should not be assembled");
+  assert.equal(fs.existsSync(path.join(sourceRoot, "80-ui.js")), false, "legacy UI chunk should be removed");
+
+  const toastSource = fs.readFileSync(path.join(sourceRoot, "80-toast.js"), "utf8");
+  assert.match(toastSource, /function\s+initToast\s*\(/);
+  assert.match(toastSource, /function\s+showToast\s*\(/);
+  assert.match(toastSource, /window\.catToast\s*=\s*showToast/);
+  assert.doesNotMatch(toastSource, /function\s+initHelpPanel\s*\(/);
+
+  const helpSource = fs.readFileSync(path.join(sourceRoot, "81-help-panel.js"), "utf8");
+  assert.match(helpSource, /function\s+initHelpPanel\s*\(/);
+  assert.match(helpSource, /makeDraggable\s*\(/);
+  assert.match(helpSource, /DOMContentLoaded/);
+  assert.doesNotMatch(helpSource, /window\.catToast\s*=\s*showToast/);
+
+  const logSource = fs.readFileSync(path.join(sourceRoot, "90-load-log.js"), "utf8");
+  assert.match(logSource, /SCRIPT_VERSION/);
+  assert.match(logSource, /로드 완료/);
+  assert.doesNotMatch(logSource, /function\s+showToast\s*\(/);
+  assert.doesNotMatch(logSource, /function\s+initHelpPanel\s*\(/);
 });
 
 test("root userscript outputs are fresh from their source folders", () => {

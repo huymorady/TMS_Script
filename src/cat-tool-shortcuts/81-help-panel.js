@@ -1,81 +1,6 @@
   // ═══════════════════════════════════════
-  //  2단계: UI 생성 (DOMContentLoaded)
+  //  UI: 단축키 도움말 패널
   // ═══════════════════════════════════════
-
-  // ─── 토스트 알림 시스템 ───
-  let toastContainer = null;
-  let toastTimer = null;
-
-  function initToast() {
-    if (toastContainer) return;
-
-    toastContainer = document.createElement('div');
-    toastContainer.id = 'cat-toast-container';
-    document.body.appendChild(toastContainer);
-
-    const toastStyle = document.createElement('style');
-    toastStyle.textContent = `
-      #cat-toast-container {
-        position: fixed;
-        bottom: 24px;
-        left: 50%;
-        transform: translateX(-50%);
-        z-index: 100001;
-        pointer-events: none;
-      }
-      .cat-toast {
-        background: #333;
-        color: #e0e0e0;
-        padding: 8px 18px;
-        border-radius: 6px;
-        font-family: -apple-system, sans-serif;
-        font-size: 13px;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.4);
-        border-left: 3px solid #5ac8a0;
-        opacity: 0;
-        transform: translateY(10px);
-        transition: opacity 0.3s, transform 0.3s;
-        white-space: nowrap;
-      }
-      .cat-toast.show {
-        opacity: 1;
-        transform: translateY(0);
-      }
-      .cat-toast.hide {
-        opacity: 0;
-        transform: translateY(-10px);
-      }
-    `;
-    document.head.appendChild(toastStyle);
-  }
-
-  function showToast(message, duration = 2000) {
-    initToast();
-
-    // 기존 토스트 제거
-    if (toastTimer) clearTimeout(toastTimer);
-    toastContainer.innerHTML = '';
-
-    const toast = document.createElement('div');
-    toast.className = 'cat-toast';
-    toast.textContent = message;
-    toastContainer.appendChild(toast);
-
-    // 등장 애니메이션
-    requestAnimationFrame(() => {
-      toast.classList.add('show');
-    });
-
-    // 사라짐
-    toastTimer = setTimeout(() => {
-      toast.classList.remove('show');
-      toast.classList.add('hide');
-      setTimeout(() => { toastContainer.innerHTML = ''; }, 300);
-    }, duration);
-  }
-
-  // window 객체에 등록 (다른 스크립트에서 접근 가능)
-  window.catToast = showToast;
 
   function initHelpPanel() {
     if (helpPanel) return;
@@ -149,42 +74,21 @@
     document.head.appendChild(helpStyle);
     document.body.appendChild(helpPanel);
 
-    // 닫기
     document.getElementById('cat-help-close').addEventListener('click', () => {
       helpPanel.classList.remove('visible');
     });
 
-    // 접기/펼치기
     document.getElementById('cat-help-title').addEventListener('click', () => {
       helpPanel.classList.toggle('collapsed');
     });
 
-    // 드래그
     makeDraggable(document.getElementById('cat-help-header'), helpPanel);
 
     console.log(`${LOG_PREFIX} 도움말 패널 초기화 완료`);
   }
 
-  // DOM 준비 시 도움말 패널 생성
   if (document.body) {
     initHelpPanel();
   } else {
     document.addEventListener('DOMContentLoaded', initHelpPanel);
   }
-
-  // ═══════════════════════════════════════
-  //  로드 완료 로그
-  // ═══════════════════════════════════════
-
-  console.log(`${LOG_PREFIX} v${SCRIPT_VERSION} 로드 완료`);
-  console.log('  Alt+`       → TB 추가 (드래그 필수)');
-  console.log('  Alt+1       → 드래그 O: TM 검색 / 드래그 X: CAT 1번 체크');
-  console.log('  Alt+2       → 드래그 O: 중국어 사전 / 드래그 X: CAT 2번 체크');
-  console.log('  Alt+3       → 드래그 O: 영어 사전 / 드래그 X: CAT 3번 체크');
-  console.log('  Alt+4       → 드래그 O: 한국어 사전 / 드래그 X: CAT 4번 체크');
-  console.log('  Alt+5~6     → 드래그 X: CAT 5~6번 체크');
-  console.log('  Alt+T       → 원문 태그 순서대로 삽입');
-  console.log('  Alt+S       → 현재 세그먼트 맞춤법 검사');
-  console.log('  Alt+Shift+S → 전체 세그먼트 맞춤법 검사');
-  console.log('  Ctrl+Enter  → IME 확정 + 줄 끝 공백 제거 후 저장');
-  console.log('  Alt+H       → 단축키 도움말');
