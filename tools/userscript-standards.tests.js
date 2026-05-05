@@ -389,6 +389,65 @@ test("cat-tool-shortcuts splits UI helpers", () => {
   assert.doesNotMatch(logSource, /function\s+initHelpPanel\s*\(/);
 });
 
+test("cat-tool-tb uses shared helpers and splits source chunks", () => {
+  const sourceRoot = path.join(repoRoot, "src", "cat-tool-tb");
+  const manifest = JSON.parse(fs.readFileSync(path.join(sourceRoot, "manifest.json"), "utf8"));
+  assert.deepEqual(manifest.files, [
+    "00-userscript-header.js",
+    "01-iife-open.js",
+    "../shared/html.js",
+    "../shared/panel.js",
+    "../shared/hotkeys.js",
+    "../shared/clipboard.js",
+    "../shared/log.js",
+    "10-main.js",
+    "20-dom-text-utils.js",
+    "30-api.js",
+    "40-ai-prompt.js",
+    "50-panel.js",
+    "60-tb-list-validation.js",
+    "70-regex-qa.js",
+    "80-ai-check.js",
+    "90-clipboard.js",
+    "98-load-log.js",
+    "99-iife-close.js",
+  ]);
+
+  assert.equal(fs.existsSync(path.join(sourceRoot, "00-userscript.js")), false, "legacy single source should be removed");
+
+  const mainSource = fs.readFileSync(path.join(sourceRoot, "10-main.js"), "utf8");
+  assert.doesNotMatch(mainSource, /function\s+getCsrfToken\s*\(/);
+  assert.doesNotMatch(mainSource, /function\s+buildQAPrompt\s*\(/);
+  assert.doesNotMatch(mainSource, /panel\.innerHTML\s*=/);
+  assert.doesNotMatch(mainSource, /document\.addEventListener\('keydown'/);
+  assert.doesNotMatch(mainSource, /function\s+runQAChecks\s*\(/);
+  assert.doesNotMatch(mainSource, /function\s+copyToClipboard\s*\(/);
+
+  const chunks = {
+    "20-dom-text-utils.js": [/function\s+navigateToSegment\s*\(/, /function\s+getSegmentPairs\s*\(/],
+    "30-api.js": [/function\s+getCsrfToken\s*\(/, /async\s+function\s+pollTask\s*\(/],
+    "40-ai-prompt.js": [/function\s+buildQAPrompt\s*\(/, /function\s+validateQAReport\s*\(/],
+    "50-panel.js": [/panel\.innerHTML\s*=/, /isPlainAltKey\s*\(\s*e\s*,\s*['"]b['"]\s*\)/i, /consumeShortcut\s*\(\s*e\s*\)/],
+    "60-tb-list-validation.js": [/function\s+displayList\s*\(/, /function\s+displayValidation\s*\(/],
+    "70-regex-qa.js": [/function\s+runQAChecks\s*\(/, /const\s+aiQAState\s*=/, /function\s+displayQA\s*\(/],
+    "80-ai-check.js": [/async\s+function\s+runAICheck\s*\(/, /function\s+showRecoveryUI\s*\(/],
+    "90-clipboard.js": [/function\s+copyToClipboard\s*\(/, /copyTextToClipboard\s*\(/],
+    "98-load-log.js": [/logLoaded\s*\(/, /SCRIPT_VERSION/],
+  };
+  for (const [file, patterns] of Object.entries(chunks)) {
+    const source = fs.readFileSync(path.join(sourceRoot, file), "utf8");
+    for (const pattern of patterns) assert.match(source, pattern, `${file} includes ${pattern}`);
+  }
+
+  const localSources = manifest.files
+    .filter((file) => !file.startsWith("../shared/"))
+    .map((file) => fs.readFileSync(path.join(sourceRoot, file), "utf8"))
+    .join("\n");
+  assert.doesNotMatch(localSources, /function\s+escapeHtml\s*\(/);
+  assert.doesNotMatch(localSources, /function\s+makeDraggable\s*\(/);
+  assert.doesNotMatch(localSources, /navigator\.clipboard\.writeText/);
+});
+
 test("root userscript outputs are fresh from their source folders", () => {
   const results = checkFreshnessTargets();
   assert.deepEqual(

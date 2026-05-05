@@ -6,6 +6,8 @@
 
 두 번째 적용 예시는 `src/cat-tool-shortcuts/manifest.json`이다. `dom-value.js`, `panel.js`, `hotkeys.js`, `clipboard.js`를 공유하고, 선택 상태에 따라 갈리는 단축키 업무 분기는 shortcut chunk에 남긴다.
 
+세 번째 적용 예시는 `src/cat-tool-tb/manifest.json`이다. `html.js`, `panel.js`, `hotkeys.js`, `clipboard.js`, `log.js`를 공유하고, TMS API 호출과 AI QA 정책은 TB 로컬 chunk에 남긴다.
+
 ## 포함 규칙
 
 - `src/<script>/manifest.json`에서만 포함한다.

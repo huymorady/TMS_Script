@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CAT Tool - TB 도구
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      5.2
+// @version      5.3
 // @description  Alt+B → TB 목록/검수/QA 팝업 (14개 정규식 QA + 🤖 AI 맞춤법 검수, 서버 컨텍스트 가드)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-tb.user.js
@@ -9,15 +9,139 @@
 // @run-at       document-idle
 // @grant        none
 // ==/UserScript==
-
 (function () {
   'use strict';
+  function escapeHtml(value) {
+    if (value == null) return "";
+    return String(value)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+  function makeDraggable(handleEl, panelEl, options = {}) {
+    if (!handleEl || !panelEl) return () => {};
+    const ignoreSelector = options.ignoreSelector || "button, input, textarea, select, a, [data-no-drag]";
+    let dragging = false;
+    let startX = 0;
+    let startY = 0;
+    let panelX = 0;
+    let panelY = 0;
 
+    function onMouseMove(event) {
+      if (!dragging) return;
+      panelEl.style.left = `${panelX + event.clientX - startX}px`;
+      panelEl.style.top = `${panelY + event.clientY - startY}px`;
+      panelEl.style.right = "auto";
+    }
+
+    function onMouseUp() {
+      if (!dragging) return;
+      dragging = false;
+      document.removeEventListener("mousemove", onMouseMove);
+      if (typeof options.onDragEnd === "function") options.onDragEnd(panelEl);
+    }
+
+    function onMouseDown(event) {
+      if (event.target && event.target.closest && event.target.closest(ignoreSelector)) return;
+      const rect = panelEl.getBoundingClientRect();
+      dragging = true;
+      startX = event.clientX;
+      startY = event.clientY;
+      panelX = rect.left;
+      panelY = rect.top;
+      if (options.resetTransform !== false) panelEl.style.transform = "none";
+      panelEl.style.left = `${panelX}px`;
+      panelEl.style.top = `${panelY}px`;
+      document.addEventListener("mousemove", onMouseMove);
+      document.addEventListener("mouseup", onMouseUp, { once: true });
+      event.preventDefault();
+    }
+
+    handleEl.addEventListener("mousedown", onMouseDown);
+    return () => {
+      dragging = false;
+      handleEl.removeEventListener("mousedown", onMouseDown);
+      document.removeEventListener("mousemove", onMouseMove);
+      document.removeEventListener("mouseup", onMouseUp);
+    };
+  }
+  function normalizeShortcutKey(key) {
+    return String(key || "").toLowerCase();
+  }
+
+  function isPlainAltKey(event, key) {
+    return !!event
+      && event.altKey
+      && !event.ctrlKey
+      && !event.shiftKey
+      && !event.metaKey
+      && normalizeShortcutKey(event.key) === normalizeShortcutKey(key);
+  }
+
+  function isAltShiftKey(event, key) {
+    return !!event
+      && event.altKey
+      && event.shiftKey
+      && !event.ctrlKey
+      && !event.metaKey
+      && normalizeShortcutKey(event.key) === normalizeShortcutKey(key);
+  }
+
+  function consumeShortcut(event) {
+    if (!event) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (typeof event.stopImmediatePropagation === "function") event.stopImmediatePropagation();
+  }
+  function copyTextWithTextareaFallback(text) {
+    const textarea = document.createElement("textarea");
+    textarea.value = String(text == null ? "" : text);
+    textarea.setAttribute("readonly", "readonly");
+    textarea.style.cssText = "position:fixed;left:-9999px;top:-9999px;opacity:0;";
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    let ok = false;
+    try {
+      ok = document.execCommand("copy");
+    } catch (_) {
+      ok = false;
+    } finally {
+      textarea.remove();
+    }
+    return ok;
+  }
+
+  async function copyTextToClipboard(text) {
+    const value = String(text == null ? "" : text);
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(value);
+      return true;
+    }
+    return copyTextWithTextareaFallback(value);
+  }
+
+  async function readClipboardText() {
+    if (!navigator.clipboard || !navigator.clipboard.readText) {
+      throw new Error("Clipboard read is not available.");
+    }
+    return navigator.clipboard.readText();
+  }
+  function logLoaded(logPrefix, scriptVersion, message = "") {
+    const suffix = message ? ` ${message}` : "";
+    console.log(`${logPrefix} v${scriptVersion} 로드 완료${suffix}`);
+  }
+
+  function logInfo(logPrefix, ...args) {
+    console.log(logPrefix, ...args);
+  }
   // ═══════════════════════════════════════
   //  상수 정의
   // ═══════════════════════════════════════
 
-  const SCRIPT_VERSION = '5.2';
+  const SCRIPT_VERSION = '5.3';
   const LOG_PREFIX = '[TB 도구]';
 
   // DOM 셀렉터
@@ -93,16 +217,10 @@
   };
   // 검사 대상 상한 (안전장치)
   const MAX_PAIRS_WARNING = 100;
-
   // ═══════════════════════════════════════
   //  공통 유틸리티 함수
   // ═══════════════════════════════════════
 
-  function escapeHtml(str) {
-    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  }
-
-  /** 세그먼트로 스크롤 이동 + 포커스 + 선택적 텍스트 하이라이트 */
   function navigateToSegment(originEl, textarea, selectStart, selectEnd) {
     originEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
     setTimeout(() => {
@@ -117,28 +235,6 @@
       }
     }, 300);
   }
-
-  /** 드래그 가능 패널 설정 */
-  function makeDraggable(headerEl, panelEl) {
-    let dragging = false, startX, startY, panelX, panelY;
-    headerEl.addEventListener('mousedown', (e) => {
-      if (e.target.closest('button')) return;
-      dragging = true;
-      startX = e.clientX; startY = e.clientY;
-      const rect = panelEl.getBoundingClientRect();
-      panelX = rect.left; panelY = rect.top;
-      e.preventDefault();
-    });
-    document.addEventListener('mousemove', (e) => {
-      if (!dragging) return;
-      panelEl.style.left = (panelX + e.clientX - startX) + 'px';
-      panelEl.style.top = (panelY + e.clientY - startY) + 'px';
-      panelEl.style.right = 'auto';
-    });
-    document.addEventListener('mouseup', () => { dragging = false; });
-  }
-
-  /** 원문/번역문 쌍 배열 가져오기 (같은 행에서 짝을 맞춤) */
   function getSegmentPairs() {
     const origins = document.querySelectorAll(SEL.ORIGIN);
     const textareas = document.querySelectorAll(SEL.TEXTAREA);
@@ -180,7 +276,6 @@
   function countNewlines(text) {
     return (text.match(/\n/g) || []).length;
   }
-
   // ═══════════════════════════════════════
   //  AI 맞춤법 검수 — 유틸 (v5.0)
   // ═══════════════════════════════════════
@@ -191,7 +286,6 @@
     if (!m) throw new Error('csrftoken 쿠키 없음 (로그인 필요)');
     return m[1];
   }
-
   /** URL hash 의 query 파라미터 추출 */
   function getUrlParams() {
     const hash = location.hash || '';
@@ -316,12 +410,10 @@
     }
     return parseInt(m[1], 10);
   }
-
   /** TB 객체를 배열로 변환 (buildQAPrompt 입력 형식) */
   function tbObjectToList(tbObject) {
     return Object.entries(tbObject).map(([src, tgt]) => ({ src, tgt }));
   }
-
   /** 검수 프롬프트 조립 (qa_core.buildQAPrompt 인라인) */
   function buildQAPrompt({ pairs, tbList = [] }) {
     // TB를 단일/슬래시 두 그룹으로 분리 (v5.0.1)
@@ -492,7 +584,6 @@ ${segBlock}
     }
     return result;
   }
-
   // ═══════════════════════════════════════
   //  팝업 UI
   // ═══════════════════════════════════════
@@ -683,20 +774,18 @@ ${segBlock}
 
   // 단축키: Alt+B
   document.addEventListener('keydown', function (e) {
-    if (!e.altKey || e.ctrlKey || e.shiftKey) return;
-    if (e.key === 'b' || e.key === 'B') {
-      e.preventDefault(); e.stopImmediatePropagation();
-      if (panel.classList.contains('visible')) {
-        panel.classList.remove('visible');
-      } else {
-        runAll();
-        panel.classList.add('visible');
-        // AI 모델 드롭다운 첫 1회 로딩 (백그라운드)
-        setupModelDropdown();
-        // 미완 백업 감지 시 복원 UI 표시
-        if (aiQAState.backupForRestore && !aiQAState.inProgress) {
-          showRecoveryUI(aiQAState.backupForRestore);
-        }
+    if (!isPlainAltKey(e, 'b')) return;
+    consumeShortcut(e);
+    if (panel.classList.contains('visible')) {
+      panel.classList.remove('visible');
+    } else {
+      runAll();
+      panel.classList.add('visible');
+      // AI 모델 드롭다운 첫 1회 로딩 (백그라운드)
+      setupModelDropdown();
+      // 미완 백업 감지 시 복원 UI 표시
+      if (aiQAState.backupForRestore && !aiQAState.inProgress) {
+        showRecoveryUI(aiQAState.backupForRestore);
       }
     }
   }, true);
@@ -706,7 +795,6 @@ ${segBlock}
     displayValidation();
     displayQA();
   }
-
   // ═══════════════════════════════════════
   //  목록 탭
   // ═══════════════════════════════════════
@@ -804,7 +892,7 @@ ${segBlock}
       row.addEventListener('click', () => {
         const issue = issues[parseInt(row.dataset.issueIdx)];
         navigateToSegment(issue.originEl, issue.textarea);
-        navigator.clipboard.writeText(issue.expectedTarget).then(() => {
+        copyTextToClipboard(issue.expectedTarget).then(() => {
           document.getElementById('cat-tb-status').textContent =
             `✅ "${issue.expectedTarget}" 클립보드에 복사됨 → Ctrl+V로 붙여넣기`;
           if (window.catToast) window.catToast(`📋 "${issue.expectedTarget}" 복사됨 → Ctrl+V`);
@@ -816,7 +904,6 @@ ${segBlock}
 
     console.log(`${LOG_PREFIX} TB 검수: ${issueCount}건 미반영`);
   }
-
   // ═══════════════════════════════════════
   //  QA 탭
   // ═══════════════════════════════════════
@@ -1072,7 +1159,7 @@ ${segBlock}
           // AI 항목: 세그먼트로 이동 + 제안 텍스트 클립보드 복사
           navigateToSegment(issue.originEl, issue.textarea);
           if (issue.suggestion) {
-            navigator.clipboard.writeText(issue.suggestion).then(() => {
+            copyTextToClipboard(issue.suggestion).then(() => {
               document.getElementById('cat-tb-status').textContent =
                 `✅ "${issue.suggestion}" 클립보드에 복사됨 → Ctrl+V로 붙여넣기`;
               if (window.catToast) window.catToast(`📋 "${issue.suggestion}" 복사됨`);
@@ -1089,7 +1176,6 @@ ${segBlock}
     console.log(`${LOG_PREFIX} QA 체크: 정규식 ${regexIssues.length}건 + AI ${aiIssues.length}건 = 총 ${total}건`);
     if (window.catToast && total > 0) window.catToast(`⚠ QA: ${total}건 발견`);
   }
-
   // ═══════════════════════════════════════
   //  AI 맞춤법 검수 — 메인 흐름 (v5.0)
   // ═══════════════════════════════════════
@@ -1370,7 +1456,6 @@ ${segBlock}
     }
   }
   checkPendingBackup();
-
   // ═══════════════════════════════════════
   //  클립보드 복사
   // ═══════════════════════════════════════
@@ -1392,7 +1477,7 @@ ${segBlock}
     entries.sort((a, b) => a[0].localeCompare(b[0], 'zh'));
     let text = '원문\tTB 번역어\n';
     for (const [src, tgt] of entries) text += `${src}\t${tgt}\n`;
-    navigator.clipboard.writeText(text).then(() => {
+    copyTextToClipboard(text).then(() => {
       document.getElementById('cat-tb-status').textContent =
         `✅ ${entries.length}건 클립보드에 복사되었습니다. (탭 구분 형식)`;
     });
@@ -1409,7 +1494,7 @@ ${segBlock}
       const cells = row.querySelectorAll('td');
       text += `${cells[0].textContent}\t${cells[1].textContent}\t${cells[2].textContent}\t${cells[3].textContent}\n`;
     });
-    navigator.clipboard.writeText(text).then(() => {
+    copyTextToClipboard(text).then(() => {
       document.getElementById('cat-tb-status').textContent =
         `✅ ${rows.length}건 검수 결과가 클립보드에 복사되었습니다.`;
     });
@@ -1426,17 +1511,16 @@ ${segBlock}
       const cells = row.querySelectorAll('td');
       text += `${cells[0].textContent}\t${cells[1].textContent}\t${cells[2].textContent}\n`;
     });
-    navigator.clipboard.writeText(text).then(() => {
+    copyTextToClipboard(text).then(() => {
       document.getElementById('cat-tb-status').textContent =
         `✅ ${rows.length}건 QA 결과가 클립보드에 복사되었습니다.`;
     });
   }
-
   // ═══════════════════════════════════════
   //  로드 완료
   // ═══════════════════════════════════════
 
-  console.log(`${LOG_PREFIX} v${SCRIPT_VERSION} 로드 완료 (서버 컨텍스트 가드 + dummy 제외)`);
+  logLoaded(LOG_PREFIX, SCRIPT_VERSION, '(서버 컨텍스트 가드 + dummy 제외)');
   console.log('  Alt+B → TB/QA 도구 팝업 열기/닫기');
   console.log('  QA 탭의 [🤖 AI 검수 — 검사 실행] 버튼으로 LLM 기반 오타/조사/TB 검수 실행');
 })();
