@@ -1,0 +1,12 @@
+{
+  "files": [
+    "00-userscript-header.js",
+    "01-iife-open.js",
+    "10-main.js",
+    "20-fetch.js",
+    "30-xhr.js",
+    "40-websocket.js",
+    "90-startup.js",
+    "99-iife-close.js"
+  ]
+}

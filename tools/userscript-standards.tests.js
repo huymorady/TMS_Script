@@ -22,6 +22,7 @@ const USERSCRIPTS = [
   { file: "cat-tool-shortcuts.user.js", match: "https://tms.skyunion.net/*", runAt: "document-start" },
   { file: "cat-tool-tb.user.js", match: "https://tms.skyunion.net/*", runAt: "document-idle" },
   { file: "nara-speller-auto.user.js", match: "https://nara-speller.co.kr/speller/*", runAt: "document-idle" },
+  { file: "tms-api-logger-debug.user.js", match: "https://tms.skyunion.net/*", runAt: "document-start" },
 ];
 
 const HEADER_ORDER = [
@@ -559,6 +560,41 @@ test("nara-speller-auto uses shared clipboard and DOM value helpers", () => {
     .join("\n");
   assert.doesNotMatch(localSources, /navigator\.clipboard\.readText/);
   assert.doesNotMatch(localSources, /Object\.getOwnPropertyDescriptor\(\s*window\.HTMLTextAreaElement\.prototype/);
+});
+
+test("tms-api-logger-debug is managed through source chunks", () => {
+  const sourceRoot = path.join(repoRoot, "src", "tms-api-logger-debug");
+  const manifest = JSON.parse(fs.readFileSync(path.join(sourceRoot, "manifest.json"), "utf8"));
+  assert.deepEqual(manifest.files, [
+    "00-userscript-header.js",
+    "01-iife-open.js",
+    "10-main.js",
+    "20-fetch.js",
+    "30-xhr.js",
+    "40-websocket.js",
+    "90-startup.js",
+    "99-iife-close.js",
+  ]);
+
+  assert.equal(fs.existsSync(path.join(repoRoot, "TMS API Logger (Debug)")), false, "legacy root debug file should be normalized");
+
+  const mainSource = fs.readFileSync(path.join(sourceRoot, "10-main.js"), "utf8");
+  const fetchSource = fs.readFileSync(path.join(sourceRoot, "20-fetch.js"), "utf8");
+  const xhrSource = fs.readFileSync(path.join(sourceRoot, "30-xhr.js"), "utf8");
+  const wsSource = fs.readFileSync(path.join(sourceRoot, "40-websocket.js"), "utf8");
+  const startupSource = fs.readFileSync(path.join(sourceRoot, "90-startup.js"), "utf8");
+
+  assert.match(mainSource, /const\s+SCRIPT_VERSION\s*=\s*['"]1\.0\.0['"]/);
+  assert.match(mainSource, /window\.tmsLogs/);
+  assert.match(fetchSource, /function\s+installFetchLogger\s*\(/);
+  assert.match(fetchSource, /FETCH-REQ/);
+  assert.match(xhrSource, /function\s+installXhrLogger\s*\(/);
+  assert.match(xhrSource, /XHR-RES/);
+  assert.match(wsSource, /function\s+installWebSocketLogger\s*\(/);
+  assert.match(wsSource, /WS-RECV/);
+  assert.match(startupSource, /installFetchLogger\s*\(\)/);
+  assert.match(startupSource, /installXhrLogger\s*\(\)/);
+  assert.match(startupSource, /installWebSocketLogger\s*\(\)/);
 });
 
 test("root userscript outputs are fresh from their source folders", () => {

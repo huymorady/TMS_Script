@@ -15,6 +15,7 @@ tms.skyunion.net 웹 CAT 툴용 Tampermonkey 단축키 스크립트 모음입니
 | `cat-tool-lookup.user.js` | 번역 조회 팝업 (마크다운 테이블 매칭) |
 | `cat-tool-tb.user.js` | TB 도구 (용어 목록 추출 + 검수) |
 | `nara-speller-auto.user.js` | 나라 맞춤법 검사기 자동 붙여넣기 보조 스크립트 |
+| `tms-api-logger-debug.user.js` | TMS API 호출 확인용 디버그 로거 |
 
 ---
 
@@ -34,6 +35,7 @@ tms.skyunion.net 웹 CAT 툴용 Tampermonkey 단축키 스크립트 모음입니
 - **번역 조회 팝업**: [cat-tool-lookup.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-lookup.user.js)
 - **TB 도구**: [cat-tool-tb.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-tb.user.js)
 - **맞춤법 검사기 보조**: [nara-speller-auto.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/nara-speller-auto.user.js)
+- **API 디버그 로거**: [tms-api-logger-debug.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/tms-api-logger-debug.user.js)
 
 ### 업데이트
 
@@ -186,6 +188,7 @@ tms.skyunion.net 웹 CAT 툴용 Tampermonkey 단축키 스크립트 모음입니
 - **자동 업데이트**: `@updateURL` / `@downloadURL`이 GitHub Raw URL로 설정되어 있어, `@version`을 올려 push하면 Tampermonkey가 자동으로 업데이트를 감지합니다.
 - **전체 스크립트 관리 기준**: 헤더, 버전 로그, 검증 명령, 분리 기준은 `docs/scripts-inventory.md`에서 관리합니다.
 - **AI 번역 워크플로우 개발 문서**: `cat-tool-chat.user.js` 관련 문서와 참고 자료는 `chat/` 허브에 모아둡니다.
+- **API 디버그 로거**: `tms-api-logger-debug.user.js`는 API 조사 때만 설치합니다. 콘솔에서 `window.tmsLogs.last()`, `window.tmsLogs.find("keyword")`, `window.tmsLogs.clear()`를 사용할 수 있습니다.
 
 ---
 
@@ -194,7 +197,7 @@ tms.skyunion.net 웹 CAT 툴용 Tampermonkey 단축키 스크립트 모음입니
 **스크립트가 동작하지 않는 경우**
 
 1. Tampermonkey 아이콘에 숫자가 표시되는지 확인합니다. 표시되지 않으면 Chrome 확장 프로그램 권한 설정에서 Tampermonkey의 사이트 접근을 허용해 주세요.
-2. F12 → 콘솔 탭에서 `[CAT 단축키]`, `[번역 조회]`, `[TB 도구]`로 시작하는 로그 메시지가 있는지 확인합니다.
+2. F12 → 콘솔 탭에서 `[CAT 단축키]`, `[번역 조회]`, `[TB 도구]`, `[TMS-LOG]`로 시작하는 로그 메시지가 있는지 확인합니다.
 
 **맞춤법 검사기에서 자동 붙여넣기가 안 되는 경우**
 

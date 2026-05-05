@@ -6,7 +6,7 @@
 
 ## 작업 원칙
 - 루트의 `.user.js` 파일은 Tampermonkey 배포 결과물이다.
-- 비-chat 스크립트의 현재 원본은 각 `src/<스크립트명>/00-userscript.js`다.
+- 비-chat 스크립트의 현재 원본은 각 `src/<스크립트명>/manifest.json`에 등록된 chunk 파일이다.
 - 원본을 수정한 뒤 `npm run build`로 루트 배포 파일을 갱신한다.
 - 원본 파일을 쪼개면 같은 폴더의 `manifest.json`에 조립 순서를 추가한다.
 - 공통 helper는 `src/shared/`에 둔다.

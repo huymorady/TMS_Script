@@ -10,6 +10,7 @@ const USERSCRIPTS = [
   "cat-tool-shortcuts.user.js",
   "cat-tool-tb.user.js",
   "nara-speller-auto.user.js",
+  "tms-api-logger-debug.user.js",
 ];
 
 function collectJsFiles(dir) {
