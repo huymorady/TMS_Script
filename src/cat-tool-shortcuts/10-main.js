@@ -2,7 +2,7 @@
   //  상수 정의
   // ═══════════════════════════════════════
 
-  const SCRIPT_VERSION = '6.6';
+  const SCRIPT_VERSION = '6.7';
   const LOG_PREFIX = '[CAT 단축키]';
 
   // DOM 셀렉터
@@ -215,117 +215,104 @@
   //  1단계: 키 이벤트 리스너 (document-start)
   // ═══════════════════════════════════════
 
-  // ─── Ctrl+Enter: IME 확정 + 줄 끝 공백 제거 후 저장 ───
-  document.addEventListener(
-    'keydown',
-    function (e) {
-      if (e.ctrlKey && e.key === 'Enter' && !imeFixInProgress) {
-        const active = document.activeElement;
-        if (active && active.tagName === 'TEXTAREA') {
-          e.preventDefault();
-          e.stopImmediatePropagation();
+  document.addEventListener('keydown', handleCtrlEnterSaveShortcut, true);
+  document.addEventListener('keydown', handleAltShortcut, true);
 
-          active.blur();
-          active.focus();
+  function handleCtrlEnterSaveShortcut(event) {
+    if (!event.ctrlKey || event.key !== 'Enter' || imeFixInProgress) return;
 
-          const original = active.value;
-          const cleaned = original.replace(/ +$/gm, '');
-          if (original !== cleaned) {
-            setTextareaValue(active, cleaned);
-            console.log(`${LOG_PREFIX} 줄 끝 공백 제거 완료`);
-          }
+    const active = document.activeElement;
+    if (!active || active.tagName !== 'TEXTAREA') return;
 
-          console.log(`${LOG_PREFIX} IME 조합 확정 후 저장 실행`);
-          showToast('💾 저장 중...');
+    consumeShortcut(event);
 
-          imeFixInProgress = true;
-          setTimeout(() => {
-            active.dispatchEvent(new KeyboardEvent('keydown', {
-              key: 'Enter', code: 'Enter', ctrlKey: true, bubbles: true, cancelable: true,
-            }));
-            imeFixInProgress = false;
-          }, 50);
-        }
+    active.blur();
+    active.focus();
+
+    const original = active.value;
+    const cleaned = original.replace(/ +$/gm, '');
+    if (original !== cleaned) {
+      setTextareaValue(active, cleaned);
+      console.log(`${LOG_PREFIX} 줄 끝 공백 제거 완료`);
+    }
+
+    console.log(`${LOG_PREFIX} IME 조합 확정 후 저장 실행`);
+    showToast('💾 저장 중...');
+
+    imeFixInProgress = true;
+    setTimeout(() => {
+      active.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Enter', code: 'Enter', ctrlKey: true, bubbles: true, cancelable: true,
+      }));
+      imeFixInProgress = false;
+    }, 50);
+  }
+
+  function handleAltShortcut(event) {
+    if (!event.altKey || event.ctrlKey || event.metaKey) return;
+
+    const active = document.activeElement;
+    const hasSelection = hasTextSelection();
+
+    // Alt+Shift+W는 번역 조회 스크립트가 처리한다.
+    if (isAltShiftKey(event, 's')) {
+      consumeShortcut(event);
+      spellCheckAll();
+      return;
+    }
+
+    if (event.shiftKey) return;
+
+    if (isPlainAltKey(event, 'h')) {
+      consumeShortcut(event);
+      initHelpPanel();
+      helpPanel.classList.toggle('visible');
+      return;
+    }
+
+    if (isPlainAltKey(event, 's')) {
+      consumeShortcut(event);
+      spellCheckCurrent();
+      return;
+    }
+
+    if (isPlainAltKey(event, 't')) {
+      consumeShortcut(event);
+      insertNextTag();
+      return;
+    }
+
+    if (isPlainAltKey(event, '`') || isPlainAltKey(event, '~')) {
+      if (!hasSelection) return;
+      consumeShortcut(event);
+      handleTbAdd();
+      return;
+    }
+
+    const num = parseInt(event.key, 10);
+    if (num >= 1 && num <= 6) {
+      runNumberShortcut(event, num, active, hasSelection);
+    }
+  }
+
+  function runNumberShortcut(event, num, active, hasSelection) {
+    consumeShortcut(event);
+
+    if (hasSelection) {
+      const selectedText = getSelectedText();
+      const isFromTextarea = (active && active.tagName === 'TEXTAREA');
+
+      if (num === 1) {
+        triggerGlobalSearch(selectedText, isFromTextarea);
+      } else if (DICT_URLS[num]) {
+        window.open(DICT_URLS[num] + encodeURIComponent(selectedText), '_blank');
+        showToast(`📖 ${DICT_NAMES[num]} 사전: "${selectedText}"`);
+        console.log(`${LOG_PREFIX} ${DICT_NAMES[num]} 사전 검색: "${selectedText}"`);
       }
-    },
-    true
-  );
-
-  // ─── Alt 키 조합 핸들러 ───
-  document.addEventListener(
-    'keydown',
-    function (e) {
-      if (!e.altKey || e.ctrlKey) return;
-
-      const active = document.activeElement;
-      const hasSelection = hasTextSelection();
-
-      // ─── Alt+Shift+S: 전체 맞춤법 검사 ───
-      if (e.shiftKey && (e.key === 'S' || e.key === 's')) {
-        e.preventDefault(); e.stopImmediatePropagation();
-        spellCheckAll();
-        return;
-      }
-
-      // ─── Alt+Shift+W: 전체 세그먼트 일괄 삽입 (번역 조회) ───
-      // (번역 조회 스크립트에서 처리)
-
-      if (e.shiftKey) return;
-
-      // ─── Alt+H: 도움말 ───
-      if (e.key === 'h' || e.key === 'H') {
-        e.preventDefault(); e.stopImmediatePropagation();
-        initHelpPanel();
-        helpPanel.classList.toggle('visible');
-        return;
-      }
-
-      // ─── Alt+S: 현재 세그먼트 맞춤법 검사 ───
-      if (e.key === 's' || e.key === 'S') {
-        e.preventDefault(); e.stopImmediatePropagation();
-        spellCheckCurrent();
-        return;
-      }
-
-      // ─── Alt+T: 태그 삽입 ───
-      if (e.key === 't' || e.key === 'T') {
-        e.preventDefault(); e.stopImmediatePropagation();
-        insertNextTag();
-        return;
-      }
-
-      // ─── Alt+`: TB 추가 (드래그 필수) ───
-      if (e.key === '`' || e.key === '~') {
-        if (!hasSelection) return;
-        e.preventDefault(); e.stopImmediatePropagation();
-        handleTbAdd();
-        return;
-      }
-
-      // ─── Alt+1~6 ───
-      const num = parseInt(e.key);
-      if (num >= 1 && num <= 6) {
-        e.preventDefault(); e.stopImmediatePropagation();
-
-        if (hasSelection) {
-          const selectedText = getSelectedText();
-          const isFromTextarea = (active && active.tagName === 'TEXTAREA');
-
-          if (num === 1) {
-            triggerGlobalSearch(selectedText, isFromTextarea);
-          } else if (DICT_URLS[num]) {
-            window.open(DICT_URLS[num] + encodeURIComponent(selectedText), '_blank');
-            showToast(`📖 ${DICT_NAMES[num]} 사전: "${selectedText}"`);
-            console.log(`${LOG_PREFIX} ${DICT_NAMES[num]} 사전 검색: "${selectedText}"`);
-          }
-        } else {
-          clickCatCheckButton(num);
-        }
-        return;
-      }
-    },
-    true
-  );
+    } else {
+      clickCatCheckButton(num);
+    }
+  }
 
   // ═══════════════════════════════════════
   //  기능 함수: TB 추가

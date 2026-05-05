@@ -4,6 +4,7 @@
     "01-iife-open.js",
     "../shared/dom-value.js",
     "../shared/panel.js",
+    "../shared/hotkeys.js",
     "10-main.js",
     "99-iife-close.js"
   ]

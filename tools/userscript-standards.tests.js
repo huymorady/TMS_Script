@@ -168,6 +168,7 @@ test("cat-tool-shortcuts uses shared DOM value and panel helpers", () => {
     "01-iife-open.js",
     "../shared/dom-value.js",
     "../shared/panel.js",
+    "../shared/hotkeys.js",
     "10-main.js",
     "99-iife-close.js",
   ]);
@@ -177,6 +178,29 @@ test("cat-tool-shortcuts uses shared DOM value and panel helpers", () => {
   assert.doesNotMatch(mainSource, /function\s+setInputValue\s*\(/);
   assert.doesNotMatch(mainSource, /function\s+setTextareaValue\s*\(/);
   assert.doesNotMatch(mainSource, /function\s+makeDraggable\s*\(/);
+});
+
+test("cat-tool-shortcuts hotkey router uses shared helper", () => {
+  const sourceRoot = path.join(repoRoot, "src", "cat-tool-shortcuts");
+  const manifest = JSON.parse(fs.readFileSync(path.join(sourceRoot, "manifest.json"), "utf8"));
+  assert.deepEqual(manifest.files, [
+    "00-userscript-header.js",
+    "01-iife-open.js",
+    "../shared/dom-value.js",
+    "../shared/panel.js",
+    "../shared/hotkeys.js",
+    "10-main.js",
+    "99-iife-close.js",
+  ]);
+
+  const mainSource = fs.readFileSync(path.join(sourceRoot, "10-main.js"), "utf8");
+  assert.match(mainSource, /function\s+handleCtrlEnterSaveShortcut\s*\(\s*event\s*\)/);
+  assert.match(mainSource, /function\s+handleAltShortcut\s*\(\s*event\s*\)/);
+  assert.match(mainSource, /function\s+runNumberShortcut\s*\(\s*event\s*,\s*num\s*,\s*active\s*,\s*hasSelection\s*\)/);
+  assert.match(mainSource, /isAltShiftKey\s*\(\s*event\s*,\s*["']s["']\s*\)/i);
+  assert.match(mainSource, /isPlainAltKey\s*\(\s*event\s*,\s*["']h["']\s*\)/i);
+  assert.match(mainSource, /consumeShortcut\s*\(\s*event\s*\)/);
+  assert.doesNotMatch(mainSource, /e\.preventDefault\(\);\s*e\.stopImmediatePropagation\(\);/);
 });
 
 test("root userscript outputs are fresh from their source folders", () => {
