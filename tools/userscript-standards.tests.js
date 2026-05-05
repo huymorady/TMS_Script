@@ -529,6 +529,38 @@ test("cat-tool-tb keeps large functions split into focused helpers", () => {
   }
 });
 
+test("nara-speller-auto uses shared clipboard and DOM value helpers", () => {
+  const sourceRoot = path.join(repoRoot, "src", "nara-speller-auto");
+  const manifest = JSON.parse(fs.readFileSync(path.join(sourceRoot, "manifest.json"), "utf8"));
+  assert.deepEqual(manifest.files, [
+    "00-userscript-header.js",
+    "01-iife-open.js",
+    "../shared/dom-value.js",
+    "../shared/clipboard.js",
+    "../shared/log.js",
+    "10-main.js",
+    "20-ready.js",
+    "30-auto-run.js",
+    "90-startup.js",
+    "99-iife-close.js",
+  ]);
+
+  assert.equal(fs.existsSync(path.join(sourceRoot, "00-userscript.js")), false, "legacy single source should be removed");
+
+  const autoRunSource = fs.readFileSync(path.join(sourceRoot, "30-auto-run.js"), "utf8");
+  const startupSource = fs.readFileSync(path.join(sourceRoot, "90-startup.js"), "utf8");
+  assert.match(autoRunSource, /await\s+readClipboardText\s*\(/);
+  assert.match(autoRunSource, /setTextareaValue\s*\(\s*textarea\s*,\s*text\s*\)/);
+  assert.match(startupSource, /logLoaded\s*\(/);
+
+  const localSources = manifest.files
+    .filter((file) => !file.startsWith("../shared/"))
+    .map((file) => fs.readFileSync(path.join(sourceRoot, file), "utf8"))
+    .join("\n");
+  assert.doesNotMatch(localSources, /navigator\.clipboard\.readText/);
+  assert.doesNotMatch(localSources, /Object\.getOwnPropertyDescriptor\(\s*window\.HTMLTextAreaElement\.prototype/);
+});
+
 test("root userscript outputs are fresh from their source folders", () => {
   const results = checkFreshnessTargets();
   assert.deepEqual(

@@ -8,6 +8,8 @@
 
 세 번째 적용 예시는 `src/cat-tool-tb/manifest.json`이다. `html.js`, `panel.js`, `hotkeys.js`, `clipboard.js`, `log.js`를 공유하고, TMS API 호출과 AI QA 정책은 TB 로컬 chunk에 남긴다.
 
+네 번째 적용 예시는 `src/nara-speller-auto/manifest.json`이다. `dom-value.js`, `clipboard.js`, `log.js`를 공유하고, 나라 맞춤법 검사기 DOM 대기와 auto mode 실행 정책은 nara 로컬 chunk에 남긴다.
+
 ## 포함 규칙
 
 - `src/<script>/manifest.json`에서만 포함한다.
