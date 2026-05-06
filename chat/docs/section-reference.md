@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.35)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.36)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -550,6 +550,7 @@ run = {
 - v0.8.23: `invalidateReviewTablePendingChunks()`가 `renderReviewTable()` 시작 시 token과 `_pendingFlush`를 먼저 무효화해 early return 뒤 남은 async chunk가 stale row를 붙이지 못하게 한다.
 - v0.8.27: `storePhaseResult()`는 Phase 1 성공 시 `collectPhase12CategoryIds(parsed)`를 사용해 group-only cats 출력도 활성 카테고리에 반영한다.
 - v0.8.35: `renderBatchValidationPanel()`은 실패 validation이 있을 때만 진단 카드와 `문제 ID 보기` / `검증 리포트 복사` / `로그에서 보기` 버튼을 표시한다. `buildBatchValidationDiagnostics()`는 Phase별 parsed output에서 ID 위치를 수집하고, `formatBatchValidationDiagnosticReport()`는 작업자 공유용 텍스트를 만든다.
+- v0.8.36: `검증 절차 시작` 액션은 실패 Phase의 문제 ID를 펼치고, 진단 카드 안에 확인 절차를 표시하며, batch log에 절차 시작 기록을 남긴다. 이 액션은 자동 수정이나 LLM 재호출을 수행하지 않는다.
 - v0.8.31: `computeAppliedStats()`는 review table과 같은 `getAppliedFromBatchTextState()`로 applied v2 signature를 비교한다. summary card와 review row의 drift 기준이 달라지면 안 된다.
 
 ---

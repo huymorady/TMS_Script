@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.35
+// @version      0.8.36
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,7 +14,7 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.35)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.36)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~307
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............  ~529
@@ -33,10 +33,10 @@
     //   §15 Batch workflow state + prompt builders             ............ ~4805
     //   §16 모달 UI (HTML 템플릿 + CSS)                        ............ ~5517
     //   §17 이벤트 핸들러 (배치/리뷰/세션/워크스페이스)        ............ ~7002
-    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ........... ~10230
-    //   §19 채팅 흐름                                          ........... ~10445
-    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ........... ~10890
-    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ........... ~12669
+    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ........... ~10265
+    //   §19 채팅 흐름                                          ........... ~10480
+    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ........... ~10925
+    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ........... ~12704
     // ========================================================================
     // 버전 주석 정책 (v0.7.15~):
     //   - v0.7.x : 변경 맥락이 살아있을 동안 inline 유지
@@ -307,7 +307,7 @@ ${buildTmsUiThemeVars(rootSelector)}
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.35';
+    const SCRIPT_VERSION = '0.8.36';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -5527,7 +5527,7 @@ ${buildTmsUiThemeVars(rootSelector)}
     const reviewView = { filter: 'all', sort: 'id', compareMode: false, compareRunId: null, compareIncludeOverrides: false, lastFailedIds: [], showOnlyFailed: false, needsRender: true, hasRendered: false };
     // 로그 탭 필터/검색 상태
     const logView = { level: 'all', query: '' };
-    const batchValidationView = { expanded: false };
+    const batchValidationView = { expanded: false, procedurePhaseKey: '' };
 
     function createModal() {
         if (modalEl) return modalEl;
@@ -5968,6 +5968,12 @@ ${sharedThemeVars}
 .tw-batch-validation-section-title { color: #fbbf24; font-weight: 600; margin-bottom: 3px; }
 .tw-batch-validation-item { color: #fef3c7; word-break: break-word; }
 .tw-batch-validation-note { color: #d6b45d; font-size: 10px; }
+.tw-batch-validation-procedure {
+    display: grid; gap: 5px; border-top: 1px solid rgba(251,191,36,0.25);
+    margin-top: 8px; padding-top: 8px;
+}
+.tw-batch-validation-procedure-title { color: #fef08a; font-weight: 700; }
+.tw-batch-validation-procedure-step { color: #fef3c7; word-break: break-word; }
 /* 사용 모델/프롬프트 미니 표시 (사이드바) */
 .tw-batch-config-row {
     display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 11px;
@@ -8068,6 +8074,18 @@ ${sharedThemeVars}
         </div>`;
     }
 
+    function renderBatchValidationProcedureHtml(diagnostic) {
+        const label = diagnostic?.label || 'Phase';
+        const summary = diagnostic?.summary || `${label} 검증 실패`;
+        return `<div class="tw-batch-validation-procedure">
+            <div class="tw-batch-validation-procedure-title">${escapeHtml(label)} 검증 절차 진행 중</div>
+            <div class="tw-batch-validation-procedure-step">1. 문제 ID와 위치를 확인합니다. 현재 진단: ${escapeHtml(summary)}</div>
+            <div class="tw-batch-validation-procedure-step">2. JSON/로그 탭에서 같은 Phase의 결과 조회 로그와 저장본 구조를 확인합니다.</div>
+            <div class="tw-batch-validation-procedure-step">3. 외부 ID, 중복 ID, 누락 ID가 모델 출력 문제인지 확인한 뒤 같은 Phase 재실행 또는 별도 검토로 처리합니다.</div>
+            <div class="tw-batch-validation-note">이 버튼은 자동 수정이나 LLM 재호출을 하지 않습니다. 작업자가 확인 절차를 명시적으로 시작했다는 기록만 남깁니다.</div>
+        </div>`;
+    }
+
     function renderBatchValidationPanel(run) {
         if (!modalEl) return;
         const el = $('.tw-batch-validation-panel', modalEl);
@@ -8077,25 +8095,31 @@ ${sharedThemeVars}
             el.classList.add('tw-hidden');
             el.innerHTML = '';
             batchValidationView.expanded = false;
+            batchValidationView.procedurePhaseKey = '';
             return;
         }
 
         el.classList.remove('tw-hidden');
         const expanded = !!batchValidationView.expanded;
-        el.innerHTML = diagnostics.map(diagnostic => `
+        el.innerHTML = diagnostics.map(diagnostic => {
+            const procedureActive = batchValidationView.procedurePhaseKey === diagnostic.phaseKey;
+            return `
             <div class="tw-batch-validation-card" data-phase-key="${escapeHtml(diagnostic.phaseKey)}">
                 <div class="tw-batch-validation-head">
                     <div class="tw-batch-validation-title">${escapeHtml(diagnostic.label)} 확인 필요</div>
                     <div class="tw-batch-validation-summary">${escapeHtml(diagnostic.summary)}</div>
                 </div>
                 <div class="tw-batch-validation-actions">
+                    <button type="button" class="tw-btn tw-btn-primary tw-btn-validation-start" data-validation-action="start" data-phase-key="${escapeHtml(diagnostic.phaseKey)}">${procedureActive ? '검증 절차 진행 중' : '검증 절차 시작'}</button>
                     <button type="button" class="tw-btn tw-btn-ghost tw-btn-validation-toggle" data-validation-action="toggle" data-phase-key="${escapeHtml(diagnostic.phaseKey)}">${expanded ? '문제 ID 접기' : '문제 ID 보기'}</button>
                     <button type="button" class="tw-btn tw-btn-ghost tw-btn-validation-copy" data-validation-action="copy" data-phase-key="${escapeHtml(diagnostic.phaseKey)}">검증 리포트 복사</button>
                     <button type="button" class="tw-btn tw-btn-ghost tw-btn-validation-log" data-validation-action="log" data-phase-key="${escapeHtml(diagnostic.phaseKey)}">로그에서 보기</button>
                 </div>
                 ${expanded ? renderBatchValidationDetailsHtml(diagnostic) : '<div class="tw-batch-validation-note">자동 수정하지 않습니다. 문제 ID를 확인한 뒤 재실행 또는 별도 검토로 처리하세요.</div>'}
+                ${procedureActive ? renderBatchValidationProcedureHtml(diagnostic) : ''}
             </div>
-        `).join('');
+        `;
+        }).join('');
     }
 
     function getCurrentBatchValidationDiagnostic(phaseKey) {
@@ -8124,6 +8148,17 @@ ${sharedThemeVars}
         const diagnostic = getCurrentBatchValidationDiagnostic(phaseKey);
         if (!diagnostic) {
             toast('확인할 검증 실패 정보가 없습니다.', 'info');
+            return;
+        }
+
+        if (action === 'start') {
+            batchValidationView.expanded = true;
+            batchValidationView.procedurePhaseKey = phaseKey;
+            appendBatchLog(`검증 절차 시작: ${diagnostic.summary}`, 'warn');
+            renderBatchValidationPanel(batchRun || restoreActiveBatchRun());
+            renderBatchTimeline(batchRun || restoreActiveBatchRun());
+            renderLogOutput();
+            toast(`${diagnostic.label} 검증 절차를 시작했어요. 문제 ID를 펼쳤습니다.`, 'info', 4000);
             return;
         }
 

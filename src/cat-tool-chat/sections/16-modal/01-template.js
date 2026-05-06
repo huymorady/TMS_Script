@@ -13,7 +13,7 @@
     const reviewView = { filter: 'all', sort: 'id', compareMode: false, compareRunId: null, compareIncludeOverrides: false, lastFailedIds: [], showOnlyFailed: false, needsRender: true, hasRendered: false };
     // 로그 탭 필터/검색 상태
     const logView = { level: 'all', query: '' };
-    const batchValidationView = { expanded: false };
+    const batchValidationView = { expanded: false, procedurePhaseKey: '' };
 
     function createModal() {
         if (modalEl) return modalEl;

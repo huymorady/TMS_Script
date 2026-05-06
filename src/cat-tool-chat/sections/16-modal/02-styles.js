@@ -227,6 +227,12 @@ ${sharedThemeVars}
 .tw-batch-validation-section-title { color: #fbbf24; font-weight: 600; margin-bottom: 3px; }
 .tw-batch-validation-item { color: #fef3c7; word-break: break-word; }
 .tw-batch-validation-note { color: #d6b45d; font-size: 10px; }
+.tw-batch-validation-procedure {
+    display: grid; gap: 5px; border-top: 1px solid rgba(251,191,36,0.25);
+    margin-top: 8px; padding-top: 8px;
+}
+.tw-batch-validation-procedure-title { color: #fef08a; font-weight: 700; }
+.tw-batch-validation-procedure-step { color: #fef3c7; word-break: break-word; }
 /* 사용 모델/프롬프트 미니 표시 (사이드바) */
 .tw-batch-config-row {
     display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 11px;

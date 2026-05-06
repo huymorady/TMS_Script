@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.35 기준)
+# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.36 기준)
 
 대상 파일: `cat-tool-chat.user.js` (배포용 단일 IIFE), `src/cat-tool-chat/` (manifest 기반 원본), `src/shared/ui-theme.js` (chat UI token bridge).
 관련 문서:
@@ -173,6 +173,7 @@ Phase 1 결과의 활성 카테고리는 `collectPhase12CategoryIds()`가 top-le
 | Current-page notes + deterministic extra-only repair | §5/§15/§17 | v0.8.33 |
 | Batch prompt TSV input blocks | §5/§15 | v0.8.34 |
 | Batch validation diagnostics panel | §16/§17 | v0.8.35 |
+| Batch validation procedure start action | §16/§17 | v0.8.36 |
 
 ---
 

@@ -1341,6 +1341,25 @@ test("batch prompt input uses TSV blocks while keeping JSON output contracts", (
   assert.ok(batchState.includes('```json'), "output contract examples should remain JSON");
 });
 
+test("batch validation diagnostics expose an explicit procedure start action", () => {
+  const modalTemplate = readModalTemplateSource();
+  const batchRender = readBatchRenderSource();
+
+  assert.ok(
+    modalTemplate.includes("procedurePhaseKey"),
+    "validation view state should track the active procedure phase",
+  );
+  [
+    "tw-btn-validation-start",
+    'data-validation-action="start"',
+    "function renderBatchValidationProcedureHtml(",
+    "batchValidationView.procedurePhaseKey = phaseKey",
+    "appendBatchLog(`검증 절차 시작:",
+  ].forEach((snippet) => {
+    assert.ok(batchRender.includes(snippet), `batch validation procedure should include ${snippet}`);
+  });
+});
+
 test("token language and final candidate helpers are explicit", () => {
   const compact = readCompactHelpersSource();
   const activeSegment = readActiveSegmentSource();

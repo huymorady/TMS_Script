@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.35)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.36)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -866,9 +866,11 @@ buildPhase*CompactPrompt
 | `buildBatchValidationDiagnostics` | `17-handlers/04-batch-render.js` | Phase별 `parsed + validation`에서 누락/외부/중복/스키마 문제와 위치를 진단 객체로 만든다 |
 | `formatBatchValidationDiagnosticReport` | `17-handlers/04-batch-render.js` | 작업자가 복사해 공유할 수 있는 짧은 검증 리포트를 만든다 |
 | `buildBatchValidationDiagnosticsForRun` | `17-handlers/04-batch-render.js` | active run의 실패 Phase 진단 목록을 만든다 |
+| `renderBatchValidationProcedureHtml` | `17-handlers/04-batch-render.js` | `검증 절차 시작` 이후 카드 안에 표시할 작업자 확인 절차를 만든다 |
 | `renderBatchValidationPanel` | `17-handlers/04-batch-render.js` | 진단 카드, 상세 문제 ID, 복사/로그 이동 버튼을 렌더한다 |
 | `onBatchValidationPanelClick` | `17-handlers/04-batch-render.js` | 상세 토글, 리포트 복사, 로그 탭 필터 이동을 처리한다 |
 | `formatBatchCollectedAt` | `17-handlers/04-batch-render.js` | active run 설정 줄에 수집 시각을 표시해 이전 run 재사용 여부를 알아보기 쉽게 한다 |
+| `.tw-btn-validation-start` | `17-handlers/04-batch-render.js` | 실패 Phase의 검증 절차를 명시적으로 시작한다. 문제 ID를 펼치고 로그를 남기지만 자동 수정은 하지 않는다 |
 
 현재 연결:
 
@@ -883,6 +885,7 @@ renderBatchRun
 
 tw-batch-validation-panel click
 -> onBatchValidationPanelClick
+   -> 검증 절차 시작: batchValidationView.procedurePhaseKey 설정 + 문제 ID 펼침 + batch log 기록
    -> 문제 ID 보기: batchValidationView.expanded toggle
    -> 검증 리포트 복사: formatBatchValidationDiagnosticReport -> clipboard
    -> 로그에서 보기: logView.query 설정 -> logs tab 이동

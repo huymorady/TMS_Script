@@ -423,6 +423,18 @@
         </div>`;
     }
 
+    function renderBatchValidationProcedureHtml(diagnostic) {
+        const label = diagnostic?.label || 'Phase';
+        const summary = diagnostic?.summary || `${label} 검증 실패`;
+        return `<div class="tw-batch-validation-procedure">
+            <div class="tw-batch-validation-procedure-title">${escapeHtml(label)} 검증 절차 진행 중</div>
+            <div class="tw-batch-validation-procedure-step">1. 문제 ID와 위치를 확인합니다. 현재 진단: ${escapeHtml(summary)}</div>
+            <div class="tw-batch-validation-procedure-step">2. JSON/로그 탭에서 같은 Phase의 결과 조회 로그와 저장본 구조를 확인합니다.</div>
+            <div class="tw-batch-validation-procedure-step">3. 외부 ID, 중복 ID, 누락 ID가 모델 출력 문제인지 확인한 뒤 같은 Phase 재실행 또는 별도 검토로 처리합니다.</div>
+            <div class="tw-batch-validation-note">이 버튼은 자동 수정이나 LLM 재호출을 하지 않습니다. 작업자가 확인 절차를 명시적으로 시작했다는 기록만 남깁니다.</div>
+        </div>`;
+    }
+
     function renderBatchValidationPanel(run) {
         if (!modalEl) return;
         const el = $('.tw-batch-validation-panel', modalEl);
@@ -432,25 +444,31 @@
             el.classList.add('tw-hidden');
             el.innerHTML = '';
             batchValidationView.expanded = false;
+            batchValidationView.procedurePhaseKey = '';
             return;
         }
 
         el.classList.remove('tw-hidden');
         const expanded = !!batchValidationView.expanded;
-        el.innerHTML = diagnostics.map(diagnostic => `
+        el.innerHTML = diagnostics.map(diagnostic => {
+            const procedureActive = batchValidationView.procedurePhaseKey === diagnostic.phaseKey;
+            return `
             <div class="tw-batch-validation-card" data-phase-key="${escapeHtml(diagnostic.phaseKey)}">
                 <div class="tw-batch-validation-head">
                     <div class="tw-batch-validation-title">${escapeHtml(diagnostic.label)} 확인 필요</div>
                     <div class="tw-batch-validation-summary">${escapeHtml(diagnostic.summary)}</div>
                 </div>
                 <div class="tw-batch-validation-actions">
+                    <button type="button" class="tw-btn tw-btn-primary tw-btn-validation-start" data-validation-action="start" data-phase-key="${escapeHtml(diagnostic.phaseKey)}">${procedureActive ? '검증 절차 진행 중' : '검증 절차 시작'}</button>
                     <button type="button" class="tw-btn tw-btn-ghost tw-btn-validation-toggle" data-validation-action="toggle" data-phase-key="${escapeHtml(diagnostic.phaseKey)}">${expanded ? '문제 ID 접기' : '문제 ID 보기'}</button>
                     <button type="button" class="tw-btn tw-btn-ghost tw-btn-validation-copy" data-validation-action="copy" data-phase-key="${escapeHtml(diagnostic.phaseKey)}">검증 리포트 복사</button>
                     <button type="button" class="tw-btn tw-btn-ghost tw-btn-validation-log" data-validation-action="log" data-phase-key="${escapeHtml(diagnostic.phaseKey)}">로그에서 보기</button>
                 </div>
                 ${expanded ? renderBatchValidationDetailsHtml(diagnostic) : '<div class="tw-batch-validation-note">자동 수정하지 않습니다. 문제 ID를 확인한 뒤 재실행 또는 별도 검토로 처리하세요.</div>'}
+                ${procedureActive ? renderBatchValidationProcedureHtml(diagnostic) : ''}
             </div>
-        `).join('');
+        `;
+        }).join('');
     }
 
     function getCurrentBatchValidationDiagnostic(phaseKey) {
@@ -479,6 +497,17 @@
         const diagnostic = getCurrentBatchValidationDiagnostic(phaseKey);
         if (!diagnostic) {
             toast('확인할 검증 실패 정보가 없습니다.', 'info');
+            return;
+        }
+
+        if (action === 'start') {
+            batchValidationView.expanded = true;
+            batchValidationView.procedurePhaseKey = phaseKey;
+            appendBatchLog(`검증 절차 시작: ${diagnostic.summary}`, 'warn');
+            renderBatchValidationPanel(batchRun || restoreActiveBatchRun());
+            renderBatchTimeline(batchRun || restoreActiveBatchRun());
+            renderLogOutput();
+            toast(`${diagnostic.label} 검증 절차를 시작했어요. 문제 ID를 펼쳤습니다.`, 'info', 4000);
             return;
         }
 
