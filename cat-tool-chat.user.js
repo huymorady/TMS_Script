@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.32
+// @version      0.8.34
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,29 +14,29 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.32)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.34)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~307
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............  ~529
     //   §3  Activity ring (감사 로그)                          ............  ~836
     //   §4  API 래퍼 (apiJson, maskSensitive)                  ............ ~1034
     //   §5  Batch compact workflow helpers                     ............ ~1226
-    //   §6  번역 입력창 탐색 & 값 주입                         ............ ~2095
-    //   §7  세션 관리 (TTL 자동 정리)                          ............ ~2237
-    //   §8  IndexedDB ring 백업 (snapshots)                    ............ ~2903
-    //   §9  시스템 프롬프트 관리                               ............ ~3297
-    //   §10 활성 세그먼트 식별 / 통합 상태                     ............ ~3695
-    //   §11 applied-from-batch 추적                            ............ ~3872
-    //   §12 리뷰 override (run+id 키)                          ............ ~4076
-    //   §13 batch → chat 시드 (importBatchResultToChat)        ............ ~4447
-    //   §14 컨텍스트 수집 / 프롬프트 조립 (§14a/§14b)         ............ ~4541
-    //   §15 Batch workflow state + prompt builders             ............ ~4614
-    //   §16 모달 UI (HTML 템플릿 + CSS)                        ............ ~5303
-    //   §17 이벤트 핸들러 (배치/리뷰/세션/워크스페이스)        ............ ~6769
-    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ............ ~9648
-    //   §19 채팅 흐름                                          ............ ~9863
-    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ........... ~10308
-    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ............ ~12087
+    //   §6  번역 입력창 탐색 & 값 주입                         ............ ~2286
+    //   §7  세션 관리 (TTL 자동 정리)                          ............ ~2428
+    //   §8  IndexedDB ring 백업 (snapshots)                    ............ ~3094
+    //   §9  시스템 프롬프트 관리                               ............ ~3488
+    //   §10 활성 세그먼트 식별 / 통합 상태                     ............ ~3886
+    //   §11 applied-from-batch 추적                            ............ ~4063
+    //   §12 리뷰 override (run+id 키)                          ............ ~4267
+    //   §13 batch → chat 시드 (importBatchResultToChat)        ............ ~4638
+    //   §14 컨텍스트 수집 / 프롬프트 조립 (§14a/§14b)         ............ ~4732
+    //   §15 Batch workflow state + prompt builders             ............ ~4805
+    //   §16 모달 UI (HTML 템플릿 + CSS)                        ............ ~5508
+    //   §17 이벤트 핸들러 (배치/리뷰/세션/워크스페이스)        ............ ~6974
+    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ............ ~9890
+    //   §19 채팅 흐름                                          ........... ~10105
+    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ........... ~10550
+    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ........... ~12329
     // ========================================================================
     // 버전 주석 정책 (v0.7.15~):
     //   - v0.7.x : 변경 맥락이 살아있을 동안 inline 유지
@@ -307,7 +307,7 @@ ${buildTmsUiThemeVars(rootSelector)}
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.32';
+    const SCRIPT_VERSION = '0.8.34';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -1295,6 +1295,142 @@ ${buildTmsUiThemeVars(rootSelector)}
         };
     }
 
+    function getExtraOnlyRepairThreshold(expectedCount) {
+        const n = Number(expectedCount);
+        const base = Number.isFinite(n) && n > 0 ? n : 0;
+        return Math.max(3, Math.ceil(base * 0.02));
+    }
+
+    function hasItems(value) {
+        return Array.isArray(value) && value.length > 0;
+    }
+
+    function hasBlockingRepairIssues(phaseTag, validation) {
+        if (phaseTag === '1+2') {
+            return hasItems(validation?.invalidGroups) ||
+                (Number.isFinite(Number(validation?.groupsCount)) && Number(validation.groupsCount) <= 0) ||
+                (Number.isFinite(Number(validation?.knownCategoryIdsCount)) && Number(validation.knownCategoryIdsCount) <= 0);
+        }
+        if (phaseTag === '3') {
+            return hasItems(validation?.wrongGroups) ||
+                hasItems(validation?.invalidTranslationType) ||
+                hasItems(validation?.emptyTranslations) ||
+                hasItems(validation?.missingPlaceholders) ||
+                hasItems(validation?.extraPlaceholders) ||
+                hasItems(validation?.hanjaLike);
+        }
+        if (phaseTag === '4+5') {
+            return hasItems(validation?.wrongGroups) ||
+                hasItems(validation?.missingTField) ||
+                hasItems(validation?.invalidTType) ||
+                hasItems(validation?.invalidReasons) ||
+                hasItems(validation?.emptyFinals) ||
+                hasItems(validation?.missingPlaceholders) ||
+                hasItems(validation?.extraPlaceholders) ||
+                hasItems(validation?.hanjaLike);
+        }
+        return true;
+    }
+
+    function classifyCoverageRepair(phaseTag, parsed, validation, expectedIds) {
+        const coverage = validation?.coverage;
+        const extra = Array.isArray(coverage?.extra) ? coverage.extra.map(normalizeId) : [];
+        const missing = Array.isArray(coverage?.missing) ? coverage.missing : [];
+        const duplicates = Array.isArray(coverage?.duplicates) ? coverage.duplicates : [];
+        const expectedCount = Number.isFinite(Number(coverage?.expectedCount))
+            ? Number(coverage.expectedCount)
+            : (Array.isArray(expectedIds) ? expectedIds.length : 0);
+        const threshold = getExtraOnlyRepairThreshold(expectedCount);
+        const phaseMatches = parsed?.phase === phaseTag;
+        const actualCount = Number(coverage?.actualCount);
+        const actualDeltaOk = !Number.isFinite(actualCount) || actualCount === expectedCount + extra.length;
+
+        if (validation?.ok) return { repairable: false, reason: 'already_ok', extra, threshold };
+        if (!phaseMatches) return { repairable: false, reason: 'phase_mismatch', extra, threshold };
+        if (!extra.length) return { repairable: false, reason: 'no_extra_ids', extra, threshold };
+        if (missing.length || duplicates.length) return { repairable: false, reason: 'not_extra_only', extra, threshold };
+        if (extra.length > threshold) return { repairable: false, reason: 'too_many_extra_ids', extra, threshold };
+        if (!actualDeltaOk) return { repairable: false, reason: 'coverage_count_mismatch', extra, threshold };
+        if (hasBlockingRepairIssues(phaseTag, validation)) return { repairable: false, reason: 'other_validation_failures', extra, threshold };
+        return { repairable: true, reason: 'coverage_extra_only', extra, threshold };
+    }
+
+    function clonePlainJson(value) {
+        return JSON.parse(JSON.stringify(value));
+    }
+
+    function repairPhase12ExtraIds(parsed, allowedIds) {
+        const allowed = new Set((allowedIds || []).map(id => String(normalizeId(id))));
+        const next = clonePlainJson(parsed);
+        const removedIds = [];
+        const removedGroups = [];
+        next.groups = (Array.isArray(next.groups) ? next.groups : []).map(group => {
+            const before = Array.isArray(group.ids) ? group.ids : [];
+            const kept = before.filter(id => {
+                const keep = allowed.has(String(normalizeId(id)));
+                if (!keep) removedIds.push(normalizeId(id));
+                return keep;
+            });
+            return { ...group, ids: kept };
+        }).filter(group => {
+            if (group.ids.length) return true;
+            removedGroups.push(group.gid || null);
+            return false;
+        });
+        return { parsed: next, removedIds, removedGroups };
+    }
+
+    function repairPhase3ExtraIds(parsed, allowedIds) {
+        const allowed = new Set((allowedIds || []).map(id => String(normalizeId(id))));
+        const next = clonePlainJson(parsed);
+        const removedIds = [];
+        next.translations = (Array.isArray(next.translations) ? next.translations : []).filter(item => {
+            const keep = allowed.has(String(normalizeId(item?.id)));
+            if (!keep) removedIds.push(normalizeId(item?.id));
+            return keep;
+        });
+        return { parsed: next, removedIds, removedGroups: [] };
+    }
+
+    function repairPhase45ExtraIds(parsed, allowedIds) {
+        const allowed = new Set((allowedIds || []).map(id => String(normalizeId(id))));
+        const next = clonePlainJson(parsed);
+        const removedIds = [];
+        next.revisions = (Array.isArray(next.revisions) ? next.revisions : []).filter(item => {
+            const keep = allowed.has(String(normalizeId(item?.id)));
+            if (!keep) removedIds.push(normalizeId(item?.id));
+            return keep;
+        });
+        return { parsed: next, removedIds, removedGroups: [] };
+    }
+
+    function repairParsedPhaseExtraIds(phaseTag, parsed, validation, allowedIds) {
+        const classification = classifyCoverageRepair(phaseTag, parsed, validation, allowedIds);
+        if (!classification.repairable) {
+            return { applied: false, reason: classification.reason, threshold: classification.threshold };
+        }
+
+        const result = phaseTag === '1+2'
+            ? repairPhase12ExtraIds(parsed, allowedIds)
+            : phaseTag === '3'
+                ? repairPhase3ExtraIds(parsed, allowedIds)
+                : repairPhase45ExtraIds(parsed, allowedIds);
+        const removedIds = Array.from(new Set(result.removedIds.map(normalizeId)));
+        return {
+            applied: removedIds.length > 0,
+            parsed: result.parsed,
+            metadata: {
+                applied: true,
+                kind: 'coverage_extra_only',
+                removedIds,
+                removedGroups: result.removedGroups.filter(gid => gid != null),
+                revalidated: false,
+                threshold: classification.threshold,
+                repairedAt: new Date().toISOString(),
+            },
+        };
+    }
+
     // === SHARED TOKEN PATTERN ===
     // 동일한 union을 cat-tool-shortcuts.user.js / cat-tool-tb.user.js와 공유한다.
     // 세 스크립트 중 하나라도 수정하면 나머지 두 곳도 함께 갱신한다.
@@ -2083,11 +2219,66 @@ ${buildTmsUiThemeVars(rootSelector)}
 
     function formatBatchTbSummary(tbSummary) {
         if (!tbSummary?.length) return '';
-        const lines = tbSummary.map(term => `- ${term.source} → ${term.target}`);
+        const rows = ['src\tko'];
+        for (const term of tbSummary) {
+            rows.push([
+                normalizePromptTableCell(term?.source),
+                normalizePromptTableCell(term?.target),
+            ].join('\t'));
+        }
         return [
-            '# 파일 전체 TB 용어',
-            '아래 TB 용어는 현재 배치 전체에서 반드시 동일하게 적용하세요.',
-            ...lines,
+            '# BATCH_TB_TSV',
+            'Columns: src, ko',
+            '아래 용어는 현재 배치에서 동일하게 적용하세요.',
+            rows.join('\n'),
+        ].join('\n');
+    }
+
+    function normalizePromptTableCell(value) {
+        const text = String(value ?? '').trim();
+        if (!text) return '-';
+        return text
+            .replace(/\t/g, ' ')
+            .replace(/\r?\n/g, '\\n')
+            .replace(/[ ]{2,}/g, ' ');
+    }
+
+    function formatPhase12ResultTsv(parsed) {
+        const rows = [
+            `cats\t${normalizePromptTableCell((parsed?.cats || []).join(','))}`,
+            `global_rules\t${normalizePromptTableCell((parsed?.global_rules || []).join(','))}`,
+            '',
+            'gid\tids\tcats\ttone\trules',
+        ];
+        for (const group of (parsed?.groups || [])) {
+            rows.push([
+                normalizePromptTableCell(group?.gid),
+                normalizePromptTableCell((group?.ids || []).join(',')),
+                normalizePromptTableCell((group?.cats || []).join(',')),
+                normalizePromptTableCell(group?.tone),
+                normalizePromptTableCell((group?.rules || []).join(',')),
+            ].join('\t'));
+        }
+        return [
+            '# PHASE1_GROUPS_TSV',
+            'Columns: gid, ids, cats, tone, rules',
+            rows.join('\n'),
+        ].join('\n');
+    }
+
+    function formatPhase3ResultTsv(parsed) {
+        const rows = ['id\tgid\tt'];
+        for (const item of (parsed?.translations || [])) {
+            rows.push([
+                normalizePromptTableCell(item?.id),
+                normalizePromptTableCell(item?.gid),
+                normalizePromptTableCell(item?.t),
+            ].join('\t'));
+        }
+        return [
+            '# PHASE2_TRANSLATIONS_TSV',
+            'Columns: id, gid, t',
+            rows.join('\n'),
         ].join('\n');
     }
 
@@ -4911,17 +5102,31 @@ ${buildTmsUiThemeVars(rootSelector)}
         return apiJson(`/api/translate/string_notes/?${query}`);
     }
 
-    function mergeBatchNotes(notesByStringId, noteData) {
+    function mergeBatchNotes(notesByStringId, noteData, allowedIdSet = null) {
+        const stats = { keptStringIds: 0, ignoredStringIds: 0 };
+        const ignoredIds = new Set();
         for (const note of (noteData?.data || [])) {
             for (const sid of (note.strings || [])) {
                 const id = normalizeId(sid);
+                if (allowedIdSet && !allowedIdSet.has(String(id))) {
+                    ignoredIds.add(String(id));
+                    continue;
+                }
                 const bucket = (notesByStringId[id] ||= []);
                 // 청크가 나뉘어도 동일 note.id가 여러 청크에 속한 세그먼트를 공유할 수 있으므로
                 // (note.strings 배열이 청크 경계를 걸칠 때) note.id 기준 dedupe.
                 if (note.id != null && bucket.some(n => n._id === note.id)) continue;
                 bucket.push({ col: note.col, content: note.content, _id: note.id });
+                stats.keptStringIds += 1;
             }
         }
+        stats.ignoredStringIds = ignoredIds.size;
+        Object.defineProperty(stats, 'ignoredIds', {
+            value: Array.from(ignoredIds),
+            enumerable: false,
+            configurable: true,
+        });
+        return stats;
     }
 
     async function fetchBatchNotes(expectedIds, opts = {}) {
@@ -4929,13 +5134,19 @@ ${buildTmsUiThemeVars(rootSelector)}
         // 레퍼런스 주의: string_notes 는 반복 파라미터 형식만 지원하며, URL 길이가 길면 서버가 502/무응답이 될 수 있다.
         // 기본 100개 청크로 시작하되 retryable 서버/URL 실패는 청크를 절반으로 줄여 같은 offset을 재시도한다.
         const uniqueIds = Array.from(new Set(expectedIds.map(id => String(id))));
+        const allowedIdSet = new Set(uniqueIds);
         const notesByStringId = {};
+        const stats = { keptStringIds: 0, ignoredStringIds: 0 };
+        const ignoredIds = new Set();
         let chunkSize = normalizeBatchNotesChunkSize(opts.chunkSize);
         for (let i = 0; i < uniqueIds.length;) {
             const chunk = uniqueIds.slice(i, i + chunkSize);
             try {
                 const noteData = await fetchBatchNotesChunk(chunk);
-                mergeBatchNotes(notesByStringId, noteData);
+                const chunkStats = mergeBatchNotes(notesByStringId, noteData, allowedIdSet);
+                stats.keptStringIds += chunkStats.keptStringIds;
+                for (const ignoredId of (chunkStats.ignoredIds || [])) ignoredIds.add(ignoredId);
+                stats.ignoredStringIds = ignoredIds.size;
                 i += chunk.length;
             } catch (error) {
                 if (isRetryableBatchNotesError(error) && chunkSize > BATCH_NOTES_CHUNK_MIN) {
@@ -4951,6 +5162,11 @@ ${buildTmsUiThemeVars(rootSelector)}
         for (const id of Object.keys(notesByStringId)) {
             notesByStringId[id] = notesByStringId[id].map(({ col, content }) => ({ col, content }));
         }
+        Object.defineProperty(notesByStringId, '__stats', {
+            value: stats,
+            enumerable: false,
+            configurable: true,
+        });
         return notesByStringId;
     }
 
@@ -4984,32 +5200,37 @@ ${buildTmsUiThemeVars(rootSelector)}
     }
 
     function formatBatchSegmentList(run) {
-        return (run.segments || []).map((seg, index) => {
+        const rows = ['no\tid\tlimit\tsrc\ttb\tnotes'];
+        (run.segments || []).forEach((seg, index) => {
             const id = normalizeId(seg.id);
             const notes = (run.notesByStringId?.[id] || [])
                 .sort((a, b) => a.col - b.col)
-                .map(note => `  - [col${note.col}] ${note.content}`)
-                .join('\n');
+                .map(note => `c${note.col}=${note.content}`)
+                .join('; ');
 
             const terms = (seg.match_terms || [])
                 .map(term => {
                     const src = term.trans?.['zh-Hans'] || term.trans?.zh || '';
                     const dst = term.trans?.ko || '';
-                    return src && dst ? `  - ${src} → ${dst}` : null;
+                    return src && dst ? `${src}=>${dst}` : null;
                 })
                 .filter(Boolean)
-                .join('\n');
+                .join('; ');
 
-            const lines = [
-                `## #${index + 1} (id: ${id})`,
-                `- 원문: "${seg.origin_string || ''}"`,
-            ];
-            if (seg.char_limit > 0) lines.push(`- 글자수 제한: ${seg.char_limit}자`);
-            if (seg.context) lines.push(`- Context: ${seg.context}`);
-            if (terms) lines.push(`- TB 용어:\n${terms}`);
-            if (notes) lines.push(`- 备注:\n${notes}`);
-            return lines.join('\n');
-        }).join('\n\n');
+            rows.push([
+                index + 1,
+                id,
+                Number(seg.char_limit) > 0 ? seg.char_limit : '-',
+                normalizePromptTableCell(seg.origin_string || ''),
+                normalizePromptTableCell(terms),
+                normalizePromptTableCell(notes),
+            ].join('\t'));
+        });
+        return [
+            '# SEGMENTS_TSV',
+            'Columns: no, id, limit, src, tb, notes',
+            rows.join('\n'),
+        ].join('\n');
     }
 
     function buildBatchPhasePrompt(phaseTag, run, extraBlocks, finalInstruction, attemptId) {
@@ -5041,7 +5262,6 @@ ${buildTmsUiThemeVars(rootSelector)}
             `- 처리 대상: 현재 페이지 ${run.segments.length}개 세그먼트`,
             '',
             ...(tbSummaryBlock ? [tbSummaryBlock, ''] : []),
-            '# 번역 대상 세그먼트 목록',
             formatBatchSegmentList(run),
             '',
             ...(extraBlocks.length ? [...extraBlocks, ''] : []),
@@ -5108,10 +5328,8 @@ ${buildTmsUiThemeVars(rootSelector)}
             [
                 '---',
                 '# 확정된 Phase 1 compact 결과',
-                '아래 JSON은 직전 단계의 확정 결과입니다. gid, ids, cats, tone, rules를 그대로 사용하세요.',
-                '```json',
-                JSON.stringify(run.phase12.parsed, null, 2),
-                '```',
+                '아래 TSV는 직전 단계의 확정 결과입니다. gid, ids, cats, tone, rules를 그대로 사용하세요.',
+                formatPhase12ResultTsv(run.phase12.parsed),
                 '',
                 '# Phase 2 compact output contract',
                 '아래 스키마만 사용하세요. 설명, markdown, summary, warnings, notes 필드는 만들지 마세요.',
@@ -5152,16 +5370,12 @@ ${buildTmsUiThemeVars(rootSelector)}
             [
                 '---',
                 '# 확정된 Phase 1 compact 결과',
-                '아래 JSON은 확정된 그룹 전략입니다. 새 분석을 만들지 말고 그대로 따르세요.',
-                '```json',
-                JSON.stringify(run.phase12.parsed, null, 2),
-                '```',
+                '아래 TSV는 확정된 그룹 전략입니다. 새 분석을 만들지 말고 그대로 따르세요.',
+                formatPhase12ResultTsv(run.phase12.parsed),
                 '',
                 '# 확정된 Phase 2 compact 결과',
-                '아래 JSON의 translations[].t를 기준으로 검수하세요.',
-                '```json',
-                JSON.stringify(run.phase3.parsed, null, 2),
-                '```',
+                '아래 TSV의 t 열을 기준으로 검수하세요.',
+                formatPhase3ResultTsv(run.phase3.parsed),
                 '',
                 '# Phase 3 compact output contract',
                 '아래 스키마만 사용하세요. summary, notes, markdown, 긴 설명 필드는 만들지 마세요.',
@@ -9253,7 +9467,11 @@ ${sharedThemeVars}
 
             appendBatchLog(`세그먼트 ${segments.length}개 수집 (${meta.shape}, count=${meta.count ?? segments.length})`);
             const notesByStringId = await fetchBatchNotes(expectedIds);
-            appendBatchLog(`备注 있는 세그먼트 ${Object.keys(notesByStringId).length}개 수집`);
+            const noteStats = notesByStringId.__stats || { ignoredStringIds: 0 };
+            const ignoredNoteSuffix = noteStats.ignoredStringIds
+                ? ` (외부 연결 ID ${noteStats.ignoredStringIds}개 무시)`
+                : '';
+            appendBatchLog(`备注 있는 현재 페이지 세그먼트 ${Object.keys(notesByStringId).length}개 수집${ignoredNoteSuffix}`);
 
             const storageSnapshot = await fetchSavedResultSnapshot(storageStringId);
             // 수집 단계에서도 fail-closed로 baseline 오염을 차단한다.
@@ -9279,7 +9497,7 @@ ${sharedThemeVars}
                 activeCategoryIds: [],
                 activeCategoryMeta: createCategorySnapshotMeta([]),
             });
-            appendBatchLog(`파일 전체 TB 용어 ${tbSummary.length}개 준비`);
+            appendBatchLog(`배치 TB 용어 ${tbSummary.length}개 준비`);
             if (storageSnapshot.raw) {
                 appendBatchLog(`storageStringId 기존 결과 길이: ${storageSnapshot.raw.length}`, 'warn');
             }
@@ -9346,8 +9564,32 @@ ${sharedThemeVars}
         throw new Error(`알 수 없는 Phase: ${phaseTag}`);
     }
 
-    function storePhaseResult(run, phaseTag, raw, parsed, validation) {
-        const phaseResult = { raw, parsed, validation, updatedAt: new Date().toISOString() };
+    function getExpectedIdsForRepair(run, phaseTag) {
+        if (phaseTag === '4+5') {
+            return (run.phase3?.parsed?.translations || []).map(item => normalizeId(item.id));
+        }
+        return (run.segments || []).map(seg => normalizeId(seg.id));
+    }
+
+    function tryRepairParsedPhase(run, phaseTag, parsed, validation) {
+        const expectedIds = getExpectedIdsForRepair(run, phaseTag);
+        const repair = repairParsedPhaseExtraIds(phaseTag, parsed, validation, expectedIds);
+        if (!repair.applied) return null;
+
+        const repairedValidation = validateParsedPhase(run, phaseTag, repair.parsed);
+        if (!repairedValidation.ok) {
+            appendBatchLog(`${phaseDisplayLabel(phaseTag)} 검증 보정 실패: extra ID 제거 후에도 coverage 불일치 유지`, 'warn');
+            return null;
+        }
+
+        repair.metadata.revalidated = true;
+        const removedText = repair.metadata.removedIds.join(', ');
+        appendBatchLog(`${phaseDisplayLabel(phaseTag)} 검증 보정: extra ID ${repair.metadata.removedIds.length}개 제거 후 통과 (${removedText})`, 'warn');
+        return { parsed: repair.parsed, validation: repairedValidation, metadata: repair.metadata };
+    }
+
+    function storePhaseResult(run, phaseTag, raw, parsed, validation, repair = null) {
+        const phaseResult = { raw, parsed, validation, repair: repair?.metadata || null, updatedAt: new Date().toISOString() };
         // upstream phase 재실행 시 downstream phase 결과를 무효화한다.
         //   Phase 1+2 재실행 → phase3/phase45 stale, Phase 3 재실행 → phase45 stale.
         //   이전 코드는 상위 phase만 갈아끼우고 하위는 남겨둔 채로 renderReviewTable이
@@ -9540,13 +9782,22 @@ ${sharedThemeVars}
         });
 
         const { raw, parsed } = await waitForExpectedBatchResultWithStaleConfirm(run, phaseTag, previousRaw, attemptId);
-        const validation = validateParsedPhase(run, phaseTag, parsed);
-        return { raw, parsed, validation };
+        let validation = validateParsedPhase(run, phaseTag, parsed);
+        let acceptedParsed = parsed;
+        let repair = null;
+        if (!validation.ok) {
+            repair = tryRepairParsedPhase(run, phaseTag, parsed, validation);
+            if (repair) {
+                acceptedParsed = repair.parsed;
+                validation = repair.validation;
+            }
+        }
+        return { raw, parsed: acceptedParsed, validation, repair };
     }
 
     function handleBatchPhaseSuccess(run, phaseTag, phaseLabel, execution) {
-        const { raw, parsed, validation } = execution;
-        storePhaseResult(run, phaseTag, raw, parsed, validation);
+        const { raw, parsed, validation, repair } = execution;
+        storePhaseResult(run, phaseTag, raw, parsed, validation, repair);
         appendBatchLog(
             `${phaseLabel} 검증: ${formatPhaseValidation(validation)}`,
             validation.ok ? 'success' : 'warn'
@@ -12171,12 +12422,15 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             // validators
             validatePhase12Compact, validatePhase3Compact, validatePhase45Compact, computeTranslationWarnings,
             extractPlaceholders, analyzeIdCoverage, normalizeId,
+            classifyCoverageRepair, repairParsedPhaseExtraIds,
             summarizeSavedResultShape, formatSavedResultShapeSummary,
             extractStringIdFromItem,
             collectPhase12CategoryIds,
             TOKEN_PATTERN_PARTS, buildTokenPattern, containsCjkIdeograph,
             listEscapedMarkupTags, listUrls, listNumberSequences,
             normalizeTbTermRow, extractVisibleTbTerms, extractBatchApiTerms, buildBatchTbSummary,
+            normalizePromptTableCell, formatBatchTbSummary, formatBatchSegmentList,
+            formatPhase12ResultTsv, formatPhase3ResultTsv,
             resolveFinalCandidate,
             // diff
             diffWords, tokenizeForDiff, renderDiffHtml,
@@ -12195,7 +12449,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             buildFilteredLogLines,
             // API helpers
             fetchActiveResultSnapshot, formatTaskFailureTraceback,
-            normalizeBatchNotesChunkSize, isRetryableBatchNotesError,
+            normalizeBatchNotesChunkSize, isRetryableBatchNotesError, mergeBatchNotes,
             // 배치 패널 카드 통계
             buildBatchSummaryStats, computeAppliedStats,
             // IDB backup helpers

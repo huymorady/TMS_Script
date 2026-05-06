@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.32 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.34 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)와 Oracle 보조 리뷰(2026-05-06)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -62,7 +62,7 @@
 ### §13 / §14 / §15 (조립 · 워크플로우)
 | 라인 | 분류 | 내용 | 권장 |
 |---|---|---|---|
-| - | - | 현재 활성 이슈 없음 | - |
+| 후속 | 프롬프트 크기 | `SEGMENTS_TSV.id`와 별도 `Allowed IDs` 목록이 현재 중복된다. 다만 최근 로그에서 out-of-scope ID가 실제로 나왔기 때문에 이번 TSV 전환에서는 안전 가드로 유지한다 | 실화면에서 Phase 1/2/3 TSV 입력이 안정적으로 검증된 뒤, 별도 패치로 `Allowed IDs` 제거 또는 축약 여부를 판단 |
 
 ### §16 / §17 (UI · 핸들러)
 | 라인 | 분류 | 내용 | 권장 |
@@ -134,6 +134,8 @@
 | §5 0.8.30 | TB 요약 | `extractVisibleTbTerms()`와 `extractBatchApiTerms()`가 raw `{source,target}` row 배열을 반환하도록 바꿔 같은 source의 다중 target을 extractor 단계에서 덮어쓰지 않게 수정. merge/de-dup/sort는 `buildBatchTbSummary()`가 계속 담당 |
 | §16/§17 0.8.31 | 상태 표시 | `computeAppliedStats()`가 review table과 같은 `getAppliedFromBatchTextState()` helper로 v2 applied signature를 비교하도록 수정해 summary card drift 오판을 방지 |
 | §5/§15 0.8.32 | 저장본 진단 | Phase 결과 readback 로그에 raw-free JSON shape summary를 추가하고, Phase 2 prompt schema 예시에 실제 `attempt_id`와 JSON `phase:"3"` 계약을 명시 |
+| §5/§15/§17 0.8.33 | 배치 검증 보정 | `string_notes` 결과는 현재 페이지 expected ID만 저장하고 외부 연결 ID 수를 로그로 분리한다. 모델이 작은 extra ID만 추가한 경우 Phase 1 `groups[].ids`, Phase 2 `translations[]`, Phase 3 `revisions[]`에서 해당 ID를 로컬 제거하고 재검증 통과 시만 `repair` 메타데이터와 함께 저장 |
+| §5/§15/§17 0.8.34 | 프롬프트 압축 | 배치 입력을 `SEGMENTS_TSV`, `BATCH_TB_TSV`, `PHASE1_GROUPS_TSV`, `PHASE2_TRANSLATIONS_TSV`로 압축하고 batch prompt의 opaque `Context` 숫자는 생략한다. 모델 출력 계약은 기존 compact JSON 그대로 유지 |
 
 ---
 

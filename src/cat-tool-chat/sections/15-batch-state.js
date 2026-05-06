@@ -300,17 +300,31 @@
         return apiJson(`/api/translate/string_notes/?${query}`);
     }
 
-    function mergeBatchNotes(notesByStringId, noteData) {
+    function mergeBatchNotes(notesByStringId, noteData, allowedIdSet = null) {
+        const stats = { keptStringIds: 0, ignoredStringIds: 0 };
+        const ignoredIds = new Set();
         for (const note of (noteData?.data || [])) {
             for (const sid of (note.strings || [])) {
                 const id = normalizeId(sid);
+                if (allowedIdSet && !allowedIdSet.has(String(id))) {
+                    ignoredIds.add(String(id));
+                    continue;
+                }
                 const bucket = (notesByStringId[id] ||= []);
                 // 청크가 나뉘어도 동일 note.id가 여러 청크에 속한 세그먼트를 공유할 수 있으므로
                 // (note.strings 배열이 청크 경계를 걸칠 때) note.id 기준 dedupe.
                 if (note.id != null && bucket.some(n => n._id === note.id)) continue;
                 bucket.push({ col: note.col, content: note.content, _id: note.id });
+                stats.keptStringIds += 1;
             }
         }
+        stats.ignoredStringIds = ignoredIds.size;
+        Object.defineProperty(stats, 'ignoredIds', {
+            value: Array.from(ignoredIds),
+            enumerable: false,
+            configurable: true,
+        });
+        return stats;
     }
 
     async function fetchBatchNotes(expectedIds, opts = {}) {
@@ -318,13 +332,19 @@
         // 레퍼런스 주의: string_notes 는 반복 파라미터 형식만 지원하며, URL 길이가 길면 서버가 502/무응답이 될 수 있다.
         // 기본 100개 청크로 시작하되 retryable 서버/URL 실패는 청크를 절반으로 줄여 같은 offset을 재시도한다.
         const uniqueIds = Array.from(new Set(expectedIds.map(id => String(id))));
+        const allowedIdSet = new Set(uniqueIds);
         const notesByStringId = {};
+        const stats = { keptStringIds: 0, ignoredStringIds: 0 };
+        const ignoredIds = new Set();
         let chunkSize = normalizeBatchNotesChunkSize(opts.chunkSize);
         for (let i = 0; i < uniqueIds.length;) {
             const chunk = uniqueIds.slice(i, i + chunkSize);
             try {
                 const noteData = await fetchBatchNotesChunk(chunk);
-                mergeBatchNotes(notesByStringId, noteData);
+                const chunkStats = mergeBatchNotes(notesByStringId, noteData, allowedIdSet);
+                stats.keptStringIds += chunkStats.keptStringIds;
+                for (const ignoredId of (chunkStats.ignoredIds || [])) ignoredIds.add(ignoredId);
+                stats.ignoredStringIds = ignoredIds.size;
                 i += chunk.length;
             } catch (error) {
                 if (isRetryableBatchNotesError(error) && chunkSize > BATCH_NOTES_CHUNK_MIN) {
@@ -340,6 +360,11 @@
         for (const id of Object.keys(notesByStringId)) {
             notesByStringId[id] = notesByStringId[id].map(({ col, content }) => ({ col, content }));
         }
+        Object.defineProperty(notesByStringId, '__stats', {
+            value: stats,
+            enumerable: false,
+            configurable: true,
+        });
         return notesByStringId;
     }
 
@@ -373,32 +398,37 @@
     }
 
     function formatBatchSegmentList(run) {
-        return (run.segments || []).map((seg, index) => {
+        const rows = ['no\tid\tlimit\tsrc\ttb\tnotes'];
+        (run.segments || []).forEach((seg, index) => {
             const id = normalizeId(seg.id);
             const notes = (run.notesByStringId?.[id] || [])
                 .sort((a, b) => a.col - b.col)
-                .map(note => `  - [col${note.col}] ${note.content}`)
-                .join('\n');
+                .map(note => `c${note.col}=${note.content}`)
+                .join('; ');
 
             const terms = (seg.match_terms || [])
                 .map(term => {
                     const src = term.trans?.['zh-Hans'] || term.trans?.zh || '';
                     const dst = term.trans?.ko || '';
-                    return src && dst ? `  - ${src} → ${dst}` : null;
+                    return src && dst ? `${src}=>${dst}` : null;
                 })
                 .filter(Boolean)
-                .join('\n');
+                .join('; ');
 
-            const lines = [
-                `## #${index + 1} (id: ${id})`,
-                `- 원문: "${seg.origin_string || ''}"`,
-            ];
-            if (seg.char_limit > 0) lines.push(`- 글자수 제한: ${seg.char_limit}자`);
-            if (seg.context) lines.push(`- Context: ${seg.context}`);
-            if (terms) lines.push(`- TB 용어:\n${terms}`);
-            if (notes) lines.push(`- 备注:\n${notes}`);
-            return lines.join('\n');
-        }).join('\n\n');
+            rows.push([
+                index + 1,
+                id,
+                Number(seg.char_limit) > 0 ? seg.char_limit : '-',
+                normalizePromptTableCell(seg.origin_string || ''),
+                normalizePromptTableCell(terms),
+                normalizePromptTableCell(notes),
+            ].join('\t'));
+        });
+        return [
+            '# SEGMENTS_TSV',
+            'Columns: no, id, limit, src, tb, notes',
+            rows.join('\n'),
+        ].join('\n');
     }
 
     function buildBatchPhasePrompt(phaseTag, run, extraBlocks, finalInstruction, attemptId) {
@@ -430,7 +460,6 @@
             `- 처리 대상: 현재 페이지 ${run.segments.length}개 세그먼트`,
             '',
             ...(tbSummaryBlock ? [tbSummaryBlock, ''] : []),
-            '# 번역 대상 세그먼트 목록',
             formatBatchSegmentList(run),
             '',
             ...(extraBlocks.length ? [...extraBlocks, ''] : []),
@@ -497,10 +526,8 @@
             [
                 '---',
                 '# 확정된 Phase 1 compact 결과',
-                '아래 JSON은 직전 단계의 확정 결과입니다. gid, ids, cats, tone, rules를 그대로 사용하세요.',
-                '```json',
-                JSON.stringify(run.phase12.parsed, null, 2),
-                '```',
+                '아래 TSV는 직전 단계의 확정 결과입니다. gid, ids, cats, tone, rules를 그대로 사용하세요.',
+                formatPhase12ResultTsv(run.phase12.parsed),
                 '',
                 '# Phase 2 compact output contract',
                 '아래 스키마만 사용하세요. 설명, markdown, summary, warnings, notes 필드는 만들지 마세요.',
@@ -541,16 +568,12 @@
             [
                 '---',
                 '# 확정된 Phase 1 compact 결과',
-                '아래 JSON은 확정된 그룹 전략입니다. 새 분석을 만들지 말고 그대로 따르세요.',
-                '```json',
-                JSON.stringify(run.phase12.parsed, null, 2),
-                '```',
+                '아래 TSV는 확정된 그룹 전략입니다. 새 분석을 만들지 말고 그대로 따르세요.',
+                formatPhase12ResultTsv(run.phase12.parsed),
                 '',
                 '# 확정된 Phase 2 compact 결과',
-                '아래 JSON의 translations[].t를 기준으로 검수하세요.',
-                '```json',
-                JSON.stringify(run.phase3.parsed, null, 2),
-                '```',
+                '아래 TSV의 t 열을 기준으로 검수하세요.',
+                formatPhase3ResultTsv(run.phase3.parsed),
                 '',
                 '# Phase 3 compact output contract',
                 '아래 스키마만 사용하세요. summary, notes, markdown, 긴 설명 필드는 만들지 마세요.',

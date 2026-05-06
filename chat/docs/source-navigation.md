@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.32)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.34)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -77,7 +77,7 @@
 | §2 | `sections/02-utils.js` | DOM helper, localStorage helper, 손상 LS 격리/정리, logging, masking, confirm modal |
 | §3 | `sections/03-activity.js` | activity ring, activity meta copy, debug activity surface |
 | §4 | `sections/04-api.js` | TMS API wrapper, task poll, task failure masking, saved result readback |
-| §5 | `sections/05-batch-compact-helpers.js` | batch JSON parsing, placeholder/TB/hanja validation, token pattern builder |
+| §5 | `sections/05-batch-compact-helpers.js` | batch JSON parsing, prompt TSV formatting, placeholder/TB/hanja validation, token pattern builder |
 | §6 | `sections/06-textarea-dom.js` | TMS textarea selector/depth 탐색, strict 탐색, 값 주입 |
 | §7 | `sections/07-sessions.js` | chat session CRUD, TTL prune, workspace stats |
 | §8 | `sections/08-idb-backup.js` | IndexedDB ring backup, restore, rollback |
@@ -742,7 +742,7 @@ startSegmentWatcher
 | `normalizeBatchNotesChunkSize` | `15-batch-state.js` | note 조회 청크 값을 10~100 사이 정수로 정규화 |
 | `isRetryableBatchNotesError` | `15-batch-state.js` | 414/431/502/503/504 및 URL/게이트웨이 계열 메시지를 재시도 대상으로 분류 |
 | `fetchBatchNotesChunk` | `15-batch-state.js` | 반복 `strings=` query로 `string_notes` 한 청크를 조회 |
-| `mergeBatchNotes` | `15-batch-state.js` | note 결과를 stringId bucket으로 합치고 `note.id` 중복을 제거 |
+| `mergeBatchNotes` | `15-batch-state.js` | note 결과를 현재 페이지 stringId bucket으로 합치고 `note.id` 중복 제거 및 외부 연결 ID 무시 통계를 반환 |
 | `waitForExpectedBatchResult` | `15-batch-state.js` | phase 결과를 polling하면서 매 snapshot의 `fetchOk`를 확인 |
 | `waitForExpectedBatchResultWithStaleConfirm` | `15-batch-state.js` | stale 판정 시 짧은 확인 루프를 한 번 더 실행 |
 
@@ -763,6 +763,10 @@ executeBatchPhaseTask
       -> summarizeSavedResultShape
       -> formatSavedResultShapeSummary
    -> STALE_RESULT만 짧은 확인 루프 재시도
+-> validateParsedPhase
+-> tryRepairParsedPhase
+   -> repairParsedPhaseExtraIds
+   -> validateParsedPhase 재검증 통과 시만 수락
 ```
 
 ---
@@ -790,6 +794,59 @@ waitForExpectedBatchResult
 -> formatSavedResultShapeSummary
 -> appendBatchLog(... json=..., keys=..., phase=..., attempt=...)
 ```
+
+---
+
+## v0.8.33 / v0.8.34 validation repair + prompt TSV 지도
+
+위치:
+- `src/cat-tool-chat/sections/05-batch-compact-helpers.js`
+- `src/cat-tool-chat/sections/15-batch-state.js`
+- `src/cat-tool-chat/sections/17-handlers/07-batch-actions.js`
+- `src/cat-tool-chat/sections/21-hotkeys-debug.js`
+- `tools/source-layout.tests.js`
+
+| 함수/상태 | 현재 위치 | 역할 |
+|---|---:|---|
+| `mergeBatchNotes` | `15-batch-state.js` | `string_notes` 응답 중 현재 페이지 expected ID만 저장하고, 외부 연결 ID 수는 stats로만 남긴다 |
+| `classifyCoverageRepair` | `05-batch-compact-helpers.js` | Phase 결과가 small extra-only coverage 실패인지 판정한다 |
+| `repairParsedPhaseExtraIds` | `05-batch-compact-helpers.js` | Phase 1 `groups[].ids`, Phase 2 `translations[]`, Phase 3 `revisions[]`에서 out-of-scope ID만 제거한 후보를 만든다 |
+| `tryRepairParsedPhase` | `17-handlers/07-batch-actions.js` | repair 후보를 같은 validator로 재검증하고 통과한 경우에만 `repair` metadata를 저장한다 |
+| `normalizePromptTableCell` | `05-batch-compact-helpers.js` | TSV 셀의 탭, 줄바꿈, 빈 값, 반복 공백을 안정적으로 정규화한다 |
+| `formatBatchSegmentList` | `15-batch-state.js` | batch 대상 세그먼트를 `SEGMENTS_TSV`로 렌더링하고 opaque `Context` 숫자는 생략한다 |
+| `formatBatchTbSummary` | `05-batch-compact-helpers.js` | batch TB 요약을 `BATCH_TB_TSV`로 렌더링한다 |
+| `formatPhase12ResultTsv` | `05-batch-compact-helpers.js` | Phase 1 확정 group 결과를 다음 prompt용 `PHASE1_GROUPS_TSV`로 축약한다 |
+| `formatPhase3ResultTsv` | `05-batch-compact-helpers.js` | Phase 2 확정 translation 결과를 review prompt용 `PHASE2_TRANSLATIONS_TSV`로 축약한다 |
+| `__TMS_TEST_EXPORTS__` | `21-hotkeys-debug.js` | repair/TSV helper를 로컬 순수 테스트에서 직접 호출할 수 있게 노출한다 |
+
+현재 연결:
+
+```text
+onBatchCollect
+-> fetchBatchNotes
+   -> mergeBatchNotes(..., allowedIdSet)
+   -> notesByStringId.__stats.ignoredStringIds
+-> appendBatchLog("备注 있는 현재 페이지 세그먼트 ...")
+-> appendBatchLog("배치 TB 용어 ...")
+
+executeBatchPhaseTask
+-> validateParsedPhase
+-> tryRepairParsedPhase
+   -> repairParsedPhaseExtraIds
+   -> validateParsedPhase 재검증
+-> storePhaseResult(..., repair)
+
+buildPhase*CompactPrompt
+-> formatBatchTbSummary
+-> formatBatchSegmentList
+-> formatPhase12ResultTsv / formatPhase3ResultTsv
+-> 출력 contract 예시는 compact JSON 유지
+```
+
+주의:
+- repair는 missing/duplicate/wrong phase/parse/freshness 실패에는 적용하지 않는다.
+- `Allowed IDs`는 `SEGMENTS_TSV.id`와 중복되지만, 실화면 TSV 안정화 전까지 out-of-scope ID 방지용으로 유지한다.
+- TSV는 입력 압축만 담당한다. 저장된 phase 결과와 validator 계약은 JSON 구조 그대로 유지한다.
 
 ---
 
@@ -1051,7 +1108,7 @@ review apply selected/all/edited
 | `confirmBatchStorageOverwrite` | L496 | storage cell 덮어쓰기 위험 확인 | `fetchSavedResultSnapshot`, `parseWorkflowJson`, `twConfirm` | 조회 실패/거부 시 `false` 반환 |
 | `confirmBatchOverridePreservation` | L539 | 직접 수정 override가 있는 phase 재실행 확인 | `countReviewOverridesForRun`, `twConfirm` | 거부 시 `false` 반환 |
 | `prepareBatchPhaseRun` | L560 | 실행 직전 상태를 running으로 전환 | `getSelectedModel`, `persistBatchRun`, `renderBatchRun` | 별도 catch 없음 |
-| `executeBatchPhaseTask` | L570 | prompt 생성부터 결과 검증까지 실행 | `makeAttemptId`, `buildPromptForPhase`, `callPrefixPromptTran`, `pollTask`, `waitForExpectedBatchResultWithStaleConfirm`, `validateParsedPhase` | workflow error를 throw |
+| `executeBatchPhaseTask` | L570 | prompt 생성부터 결과 검증/extra-only 보정까지 실행 | `makeAttemptId`, `buildPromptForPhase`, `callPrefixPromptTran`, `pollTask`, `waitForExpectedBatchResultWithStaleConfirm`, `validateParsedPhase`, `tryRepairParsedPhase` | workflow error를 throw |
 | `handleBatchPhaseSuccess` | L619 | 성공 결과 저장과 화면 갱신 | `storePhaseResult`, `persistBatchRun`, `renderBatchRun` | validation warn은 로그로 표시 |
 | `handleBatchPhaseFailure` | L631 | 실패 상태 매핑과 사용자 알림 | `workflowCode`, `persistBatchRun`, `renderBatchRun`, `toast` | 상태를 `stale`/`bedrock_timeout`/`failed` 등으로 저장 |
 | `onRunBatchPhase` | L645 | 위 helper들을 순서대로 호출하는 orchestration | `withBatchLock`, `ensureBatchRun` | catch에서 `handleBatchPhaseFailure` 호출 |

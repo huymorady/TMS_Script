@@ -359,7 +359,11 @@
 
             appendBatchLog(`세그먼트 ${segments.length}개 수집 (${meta.shape}, count=${meta.count ?? segments.length})`);
             const notesByStringId = await fetchBatchNotes(expectedIds);
-            appendBatchLog(`备注 있는 세그먼트 ${Object.keys(notesByStringId).length}개 수집`);
+            const noteStats = notesByStringId.__stats || { ignoredStringIds: 0 };
+            const ignoredNoteSuffix = noteStats.ignoredStringIds
+                ? ` (외부 연결 ID ${noteStats.ignoredStringIds}개 무시)`
+                : '';
+            appendBatchLog(`备注 있는 현재 페이지 세그먼트 ${Object.keys(notesByStringId).length}개 수집${ignoredNoteSuffix}`);
 
             const storageSnapshot = await fetchSavedResultSnapshot(storageStringId);
             // 수집 단계에서도 fail-closed로 baseline 오염을 차단한다.
@@ -385,7 +389,7 @@
                 activeCategoryIds: [],
                 activeCategoryMeta: createCategorySnapshotMeta([]),
             });
-            appendBatchLog(`파일 전체 TB 용어 ${tbSummary.length}개 준비`);
+            appendBatchLog(`배치 TB 용어 ${tbSummary.length}개 준비`);
             if (storageSnapshot.raw) {
                 appendBatchLog(`storageStringId 기존 결과 길이: ${storageSnapshot.raw.length}`, 'warn');
             }
@@ -452,8 +456,32 @@
         throw new Error(`알 수 없는 Phase: ${phaseTag}`);
     }
 
-    function storePhaseResult(run, phaseTag, raw, parsed, validation) {
-        const phaseResult = { raw, parsed, validation, updatedAt: new Date().toISOString() };
+    function getExpectedIdsForRepair(run, phaseTag) {
+        if (phaseTag === '4+5') {
+            return (run.phase3?.parsed?.translations || []).map(item => normalizeId(item.id));
+        }
+        return (run.segments || []).map(seg => normalizeId(seg.id));
+    }
+
+    function tryRepairParsedPhase(run, phaseTag, parsed, validation) {
+        const expectedIds = getExpectedIdsForRepair(run, phaseTag);
+        const repair = repairParsedPhaseExtraIds(phaseTag, parsed, validation, expectedIds);
+        if (!repair.applied) return null;
+
+        const repairedValidation = validateParsedPhase(run, phaseTag, repair.parsed);
+        if (!repairedValidation.ok) {
+            appendBatchLog(`${phaseDisplayLabel(phaseTag)} 검증 보정 실패: extra ID 제거 후에도 coverage 불일치 유지`, 'warn');
+            return null;
+        }
+
+        repair.metadata.revalidated = true;
+        const removedText = repair.metadata.removedIds.join(', ');
+        appendBatchLog(`${phaseDisplayLabel(phaseTag)} 검증 보정: extra ID ${repair.metadata.removedIds.length}개 제거 후 통과 (${removedText})`, 'warn');
+        return { parsed: repair.parsed, validation: repairedValidation, metadata: repair.metadata };
+    }
+
+    function storePhaseResult(run, phaseTag, raw, parsed, validation, repair = null) {
+        const phaseResult = { raw, parsed, validation, repair: repair?.metadata || null, updatedAt: new Date().toISOString() };
         // upstream phase 재실행 시 downstream phase 결과를 무효화한다.
         //   Phase 1+2 재실행 → phase3/phase45 stale, Phase 3 재실행 → phase45 stale.
         //   이전 코드는 상위 phase만 갈아끼우고 하위는 남겨둔 채로 renderReviewTable이
@@ -646,13 +674,22 @@
         });
 
         const { raw, parsed } = await waitForExpectedBatchResultWithStaleConfirm(run, phaseTag, previousRaw, attemptId);
-        const validation = validateParsedPhase(run, phaseTag, parsed);
-        return { raw, parsed, validation };
+        let validation = validateParsedPhase(run, phaseTag, parsed);
+        let acceptedParsed = parsed;
+        let repair = null;
+        if (!validation.ok) {
+            repair = tryRepairParsedPhase(run, phaseTag, parsed, validation);
+            if (repair) {
+                acceptedParsed = repair.parsed;
+                validation = repair.validation;
+            }
+        }
+        return { raw, parsed: acceptedParsed, validation, repair };
     }
 
     function handleBatchPhaseSuccess(run, phaseTag, phaseLabel, execution) {
-        const { raw, parsed, validation } = execution;
-        storePhaseResult(run, phaseTag, raw, parsed, validation);
+        const { raw, parsed, validation, repair } = execution;
+        storePhaseResult(run, phaseTag, raw, parsed, validation, repair);
         appendBatchLog(
             `${phaseLabel} 검증: ${formatPhaseValidation(validation)}`,
             validation.ok ? 'success' : 'warn'

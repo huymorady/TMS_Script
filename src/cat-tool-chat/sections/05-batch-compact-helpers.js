@@ -72,6 +72,142 @@
         };
     }
 
+    function getExtraOnlyRepairThreshold(expectedCount) {
+        const n = Number(expectedCount);
+        const base = Number.isFinite(n) && n > 0 ? n : 0;
+        return Math.max(3, Math.ceil(base * 0.02));
+    }
+
+    function hasItems(value) {
+        return Array.isArray(value) && value.length > 0;
+    }
+
+    function hasBlockingRepairIssues(phaseTag, validation) {
+        if (phaseTag === '1+2') {
+            return hasItems(validation?.invalidGroups) ||
+                (Number.isFinite(Number(validation?.groupsCount)) && Number(validation.groupsCount) <= 0) ||
+                (Number.isFinite(Number(validation?.knownCategoryIdsCount)) && Number(validation.knownCategoryIdsCount) <= 0);
+        }
+        if (phaseTag === '3') {
+            return hasItems(validation?.wrongGroups) ||
+                hasItems(validation?.invalidTranslationType) ||
+                hasItems(validation?.emptyTranslations) ||
+                hasItems(validation?.missingPlaceholders) ||
+                hasItems(validation?.extraPlaceholders) ||
+                hasItems(validation?.hanjaLike);
+        }
+        if (phaseTag === '4+5') {
+            return hasItems(validation?.wrongGroups) ||
+                hasItems(validation?.missingTField) ||
+                hasItems(validation?.invalidTType) ||
+                hasItems(validation?.invalidReasons) ||
+                hasItems(validation?.emptyFinals) ||
+                hasItems(validation?.missingPlaceholders) ||
+                hasItems(validation?.extraPlaceholders) ||
+                hasItems(validation?.hanjaLike);
+        }
+        return true;
+    }
+
+    function classifyCoverageRepair(phaseTag, parsed, validation, expectedIds) {
+        const coverage = validation?.coverage;
+        const extra = Array.isArray(coverage?.extra) ? coverage.extra.map(normalizeId) : [];
+        const missing = Array.isArray(coverage?.missing) ? coverage.missing : [];
+        const duplicates = Array.isArray(coverage?.duplicates) ? coverage.duplicates : [];
+        const expectedCount = Number.isFinite(Number(coverage?.expectedCount))
+            ? Number(coverage.expectedCount)
+            : (Array.isArray(expectedIds) ? expectedIds.length : 0);
+        const threshold = getExtraOnlyRepairThreshold(expectedCount);
+        const phaseMatches = parsed?.phase === phaseTag;
+        const actualCount = Number(coverage?.actualCount);
+        const actualDeltaOk = !Number.isFinite(actualCount) || actualCount === expectedCount + extra.length;
+
+        if (validation?.ok) return { repairable: false, reason: 'already_ok', extra, threshold };
+        if (!phaseMatches) return { repairable: false, reason: 'phase_mismatch', extra, threshold };
+        if (!extra.length) return { repairable: false, reason: 'no_extra_ids', extra, threshold };
+        if (missing.length || duplicates.length) return { repairable: false, reason: 'not_extra_only', extra, threshold };
+        if (extra.length > threshold) return { repairable: false, reason: 'too_many_extra_ids', extra, threshold };
+        if (!actualDeltaOk) return { repairable: false, reason: 'coverage_count_mismatch', extra, threshold };
+        if (hasBlockingRepairIssues(phaseTag, validation)) return { repairable: false, reason: 'other_validation_failures', extra, threshold };
+        return { repairable: true, reason: 'coverage_extra_only', extra, threshold };
+    }
+
+    function clonePlainJson(value) {
+        return JSON.parse(JSON.stringify(value));
+    }
+
+    function repairPhase12ExtraIds(parsed, allowedIds) {
+        const allowed = new Set((allowedIds || []).map(id => String(normalizeId(id))));
+        const next = clonePlainJson(parsed);
+        const removedIds = [];
+        const removedGroups = [];
+        next.groups = (Array.isArray(next.groups) ? next.groups : []).map(group => {
+            const before = Array.isArray(group.ids) ? group.ids : [];
+            const kept = before.filter(id => {
+                const keep = allowed.has(String(normalizeId(id)));
+                if (!keep) removedIds.push(normalizeId(id));
+                return keep;
+            });
+            return { ...group, ids: kept };
+        }).filter(group => {
+            if (group.ids.length) return true;
+            removedGroups.push(group.gid || null);
+            return false;
+        });
+        return { parsed: next, removedIds, removedGroups };
+    }
+
+    function repairPhase3ExtraIds(parsed, allowedIds) {
+        const allowed = new Set((allowedIds || []).map(id => String(normalizeId(id))));
+        const next = clonePlainJson(parsed);
+        const removedIds = [];
+        next.translations = (Array.isArray(next.translations) ? next.translations : []).filter(item => {
+            const keep = allowed.has(String(normalizeId(item?.id)));
+            if (!keep) removedIds.push(normalizeId(item?.id));
+            return keep;
+        });
+        return { parsed: next, removedIds, removedGroups: [] };
+    }
+
+    function repairPhase45ExtraIds(parsed, allowedIds) {
+        const allowed = new Set((allowedIds || []).map(id => String(normalizeId(id))));
+        const next = clonePlainJson(parsed);
+        const removedIds = [];
+        next.revisions = (Array.isArray(next.revisions) ? next.revisions : []).filter(item => {
+            const keep = allowed.has(String(normalizeId(item?.id)));
+            if (!keep) removedIds.push(normalizeId(item?.id));
+            return keep;
+        });
+        return { parsed: next, removedIds, removedGroups: [] };
+    }
+
+    function repairParsedPhaseExtraIds(phaseTag, parsed, validation, allowedIds) {
+        const classification = classifyCoverageRepair(phaseTag, parsed, validation, allowedIds);
+        if (!classification.repairable) {
+            return { applied: false, reason: classification.reason, threshold: classification.threshold };
+        }
+
+        const result = phaseTag === '1+2'
+            ? repairPhase12ExtraIds(parsed, allowedIds)
+            : phaseTag === '3'
+                ? repairPhase3ExtraIds(parsed, allowedIds)
+                : repairPhase45ExtraIds(parsed, allowedIds);
+        const removedIds = Array.from(new Set(result.removedIds.map(normalizeId)));
+        return {
+            applied: removedIds.length > 0,
+            parsed: result.parsed,
+            metadata: {
+                applied: true,
+                kind: 'coverage_extra_only',
+                removedIds,
+                removedGroups: result.removedGroups.filter(gid => gid != null),
+                revalidated: false,
+                threshold: classification.threshold,
+                repairedAt: new Date().toISOString(),
+            },
+        };
+    }
+
     // === SHARED TOKEN PATTERN ===
     // 동일한 union을 cat-tool-shortcuts.user.js / cat-tool-tb.user.js와 공유한다.
     // 세 스크립트 중 하나라도 수정하면 나머지 두 곳도 함께 갱신한다.
@@ -860,10 +996,65 @@
 
     function formatBatchTbSummary(tbSummary) {
         if (!tbSummary?.length) return '';
-        const lines = tbSummary.map(term => `- ${term.source} → ${term.target}`);
+        const rows = ['src\tko'];
+        for (const term of tbSummary) {
+            rows.push([
+                normalizePromptTableCell(term?.source),
+                normalizePromptTableCell(term?.target),
+            ].join('\t'));
+        }
         return [
-            '# 파일 전체 TB 용어',
-            '아래 TB 용어는 현재 배치 전체에서 반드시 동일하게 적용하세요.',
-            ...lines,
+            '# BATCH_TB_TSV',
+            'Columns: src, ko',
+            '아래 용어는 현재 배치에서 동일하게 적용하세요.',
+            rows.join('\n'),
+        ].join('\n');
+    }
+
+    function normalizePromptTableCell(value) {
+        const text = String(value ?? '').trim();
+        if (!text) return '-';
+        return text
+            .replace(/\t/g, ' ')
+            .replace(/\r?\n/g, '\\n')
+            .replace(/[ ]{2,}/g, ' ');
+    }
+
+    function formatPhase12ResultTsv(parsed) {
+        const rows = [
+            `cats\t${normalizePromptTableCell((parsed?.cats || []).join(','))}`,
+            `global_rules\t${normalizePromptTableCell((parsed?.global_rules || []).join(','))}`,
+            '',
+            'gid\tids\tcats\ttone\trules',
+        ];
+        for (const group of (parsed?.groups || [])) {
+            rows.push([
+                normalizePromptTableCell(group?.gid),
+                normalizePromptTableCell((group?.ids || []).join(',')),
+                normalizePromptTableCell((group?.cats || []).join(',')),
+                normalizePromptTableCell(group?.tone),
+                normalizePromptTableCell((group?.rules || []).join(',')),
+            ].join('\t'));
+        }
+        return [
+            '# PHASE1_GROUPS_TSV',
+            'Columns: gid, ids, cats, tone, rules',
+            rows.join('\n'),
+        ].join('\n');
+    }
+
+    function formatPhase3ResultTsv(parsed) {
+        const rows = ['id\tgid\tt'];
+        for (const item of (parsed?.translations || [])) {
+            rows.push([
+                normalizePromptTableCell(item?.id),
+                normalizePromptTableCell(item?.gid),
+                normalizePromptTableCell(item?.t),
+            ].join('\t'));
+        }
+        return [
+            '# PHASE2_TRANSLATIONS_TSV',
+            'Columns: id, gid, t',
+            rows.join('\n'),
         ].join('\n');
     }

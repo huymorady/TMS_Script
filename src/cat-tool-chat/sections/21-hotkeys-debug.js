@@ -87,12 +87,15 @@
             // validators
             validatePhase12Compact, validatePhase3Compact, validatePhase45Compact, computeTranslationWarnings,
             extractPlaceholders, analyzeIdCoverage, normalizeId,
+            classifyCoverageRepair, repairParsedPhaseExtraIds,
             summarizeSavedResultShape, formatSavedResultShapeSummary,
             extractStringIdFromItem,
             collectPhase12CategoryIds,
             TOKEN_PATTERN_PARTS, buildTokenPattern, containsCjkIdeograph,
             listEscapedMarkupTags, listUrls, listNumberSequences,
             normalizeTbTermRow, extractVisibleTbTerms, extractBatchApiTerms, buildBatchTbSummary,
+            normalizePromptTableCell, formatBatchTbSummary, formatBatchSegmentList,
+            formatPhase12ResultTsv, formatPhase3ResultTsv,
             resolveFinalCandidate,
             // diff
             diffWords, tokenizeForDiff, renderDiffHtml,
@@ -111,7 +114,7 @@
             buildFilteredLogLines,
             // API helpers
             fetchActiveResultSnapshot, formatTaskFailureTraceback,
-            normalizeBatchNotesChunkSize, isRetryableBatchNotesError,
+            normalizeBatchNotesChunkSize, isRetryableBatchNotesError, mergeBatchNotes,
             // 배치 패널 카드 통계
             buildBatchSummaryStats, computeAppliedStats,
             // IDB backup helpers

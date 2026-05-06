@@ -1239,6 +1239,8 @@ test("batch API retry contracts are explicit", () => {
     "function isRetryableBatchNotesError(",
     "async function fetchBatchNotesChunk(",
     "function mergeBatchNotes(",
+    "const allowedIdSet = new Set(uniqueIds)",
+    "ignoredStringIds",
   ].forEach((signature) => {
     assert.ok(batchState.includes(signature), `${signature} should be defined`);
   });
@@ -1264,6 +1266,18 @@ test("batch API retry contracts are explicit", () => {
     batchActions.includes("waitForExpectedBatchResultWithStaleConfirm(run, phaseTag, previousRaw, attemptId)"),
     "phase execution should use the stale confirmation helper",
   );
+  assert.ok(
+    compact.includes("function repairParsedPhaseExtraIds("),
+    "compact helpers should define deterministic extra-only repair",
+  );
+  assert.ok(
+    batchActions.includes("tryRepairParsedPhase(run, phaseTag, parsed, validation)"),
+    "phase execution should try deterministic repair after validation failure",
+  );
+  assert.ok(
+    batchActions.includes("repair: repair?.metadata || null"),
+    "phase results should persist repair metadata when repair succeeds",
+  );
   [
     "function summarizeSavedResultShape(",
     "function formatSavedResultShapeSummary(",
@@ -1282,6 +1296,49 @@ test("batch API retry contracts are explicit", () => {
     batchState.includes('UI 이름은 Phase 2이지만, JSON phase 필드는 반드시 "3"'),
     "Phase 2 compact prompt should explicitly disambiguate UI label and JSON phase",
   );
+});
+
+test("batch TB wording is current-batch scoped", () => {
+  const compact = readCompactHelpersSource();
+  const batchActions = readBatchActionsSource();
+
+  assert.ok(compact.includes("# BATCH_TB_TSV"));
+  assert.ok(compact.includes("Columns: src, ko"));
+  assert.ok(compact.includes("아래 용어는 현재 배치에서 동일하게 적용하세요."));
+  assert.ok(batchActions.includes("배치 TB 용어 ${tbSummary.length}개 준비"));
+  assert.ok(!compact.includes("# 파일 전체 TB 용어"));
+  assert.ok(!batchActions.includes("파일 전체 TB 용어"));
+});
+
+test("batch prompt input uses TSV blocks while keeping JSON output contracts", () => {
+  const compact = readCompactHelpersSource();
+  const batchState = readBatchStateSource();
+  const hotkeys = readHotkeysSource();
+
+  [
+    "function normalizePromptTableCell(",
+    "function formatBatchTbSummary(",
+    "function formatPhase12ResultTsv(",
+    "function formatPhase3ResultTsv(",
+  ].forEach((snippet) => {
+    assert.ok(compact.includes(snippet), `compact helpers should include ${snippet}`);
+    assert.ok(hotkeys.includes(snippet.replace("function ", "").replace("(", "")), `${snippet} should be exposed for local tests`);
+  });
+
+  [
+    "# SEGMENTS_TSV",
+    "Columns: no, id, limit, src, tb, notes",
+    "normalizePromptTableCell(seg.origin_string || '')",
+    "formatPhase12ResultTsv(run.phase12.parsed)",
+    "formatPhase3ResultTsv(run.phase3.parsed)",
+  ].forEach((snippet) => {
+    assert.ok(batchState.includes(snippet), `batch prompt builder should include ${snippet}`);
+  });
+
+  assert.ok(!batchState.includes("`- Context: ${seg.context}`"), "batch segment prompt should omit opaque Context values");
+  assert.ok(!batchState.includes("JSON.stringify(run.phase12.parsed, null, 2)"), "Phase 1 prior result should not use pretty JSON input");
+  assert.ok(!batchState.includes("JSON.stringify(run.phase3.parsed, null, 2)"), "Phase 2 prior result should not use pretty JSON input");
+  assert.ok(batchState.includes('```json'), "output contract examples should remain JSON");
 });
 
 test("token language and final candidate helpers are explicit", () => {

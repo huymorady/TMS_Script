@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.32 기준)
+# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.34 기준)
 
 대상 파일: `cat-tool-chat.user.js` (배포용 단일 IIFE), `src/cat-tool-chat/` (manifest 기반 원본), `src/shared/ui-theme.js` (chat UI token bridge).
 관련 문서:
@@ -26,27 +26,27 @@
 
 | § | 영역 | 라인 | 핵심 책임 |
 |---|---|---|---|
-| §1 | 상수 & 설정 | L48 | `LS_KEYS`, `SCRIPT_VERSION`, `CURRENT_SCHEMA_VERSION=3`, IDB 백업 설정, `CATEGORY_CATALOG`/version(0–21) |
-| §2 | 유틸리티 | L198 | DOM 헬퍼, `lsGet/Set` (손상 시 격리/정리), 로깅, URL params, `twConfirm`, debug surface setting helper |
-| §3 | Activity ring | L361 | 200건 ring buffer 감사 로그 + LS 동기화 + meta copy + 디버그 surface 게이트 |
-| §4 | API 래퍼 | L567 | `apiJson`, `callPrefixPromptTran`, `pollTask`, stale 응답 가드, task failure traceback 마스킹 |
-| §5 | Batch helpers | L736 | 응답 정규화, ID coverage, token pattern builder, placeholder/한자 검증, warn-only 보존 검증, Phase 1 category union, saved-result shape diagnostics |
-| §6 | textarea 탐색·주입 | L1495 | selector/depth 기반 `findTranslationTextarea(Strict)`, native setter + Vue 이벤트 |
-| §7 | 세션 관리 | L1585 | 세션 CRUD, 30일 TTL 자동 정리, workspace stats 집계, 오래된 run 수동 정리 |
-| §8 | IndexedDB ring 백업 | L2187 | 5-슬롯 round-robin, threshold/phase45 trigger, 복원 |
-| §9 | 시스템 프롬프트 | L2533 | chat 프롬프트, Phase 슬롯 3종, config-backed Frame/default seed, 카테고리 가이드라인 |
-| §10/10b/10c | 활성 세그먼트 | L2854 | DOM 기반 ID 추출, visible item fallback, 채팅·배치 통합 상태 |
-| §11 | applied-from-batch | L2999 | 배치 자동 적용 추적(djb2 해시), drift 감지 |
-| §12 | 리뷰 override | L3074 | (runId, stringId) 키 override + 백업 카운터 |
-| §13 | batch → chat 시드 | L3325 | 배치 결과 + 형제 세그먼트 + TB 용어로 채팅 시드 |
-| §14a/14b | 컨텍스트·프롬프트 조립 | L3410/L3443 | 세그먼트 메타 → 텍스트, 최종 prefix_prompt 생성 |
-| §15 | Batch workflow state | L3483 | run 객체 lifecycle, Phase 1 / 2 / 3 실행기 (internal `1+2 / 3 / 4+5`), readback shape diagnostics |
-| §16 | 모달 UI | L4095 | HTML 템플릿 + CSS, 4개 메인 탭, shared UI token bridge |
-| §17 | 이벤트 핸들러 | L5483 | `attachHandlers` — 버튼/탭/입력 전부 |
-| §18 | Show/Hide + 자동 감지 | L8187 | `showModal`, `loadSegmentInfo`(BigInt token+epoch), segment context renderer, 0.5s polling watcher |
-| §19 | 채팅 흐름 | L8380 | `onSend` (snapshot + detached DOM + session save-failure 가드), DOM 기반 batch seed tag, 인라인 액션/adopt stringId snapshot |
-| §20 | 설정 패널 | L8767 | 3-tab overlay: 시스템 프롬프트 / 카테고리 / 워크스페이스. stats cache, verified reset backup, handler helper 경유 |
-| §21 | 단축키 + 디버그 surface | L10259 | Alt+Z, focus policy A/B/C, `window.tmsWorkflow`, 디버그 게이트 |
+| §1 | 상수 & 설정 | L307 | `LS_KEYS`, `SCRIPT_VERSION`, `CURRENT_SCHEMA_VERSION=3`, IDB 백업 설정, `CATEGORY_CATALOG`/version(0–21) |
+| §2 | 유틸리티 | L529 | DOM 헬퍼, `lsGet/Set` (손상 시 격리/정리), 로깅, URL params, `twConfirm`, debug surface setting helper |
+| §3 | Activity ring | L836 | 200건 ring buffer 감사 로그 + LS 동기화 + meta copy + 디버그 surface 게이트 |
+| §4 | API 래퍼 | L1034 | `apiJson`, `callPrefixPromptTran`, `pollTask`, stale 응답 가드, task failure traceback 마스킹 |
+| §5 | Batch helpers | L1226 | 응답 정규화, ID coverage, token pattern builder, prompt TSV formatter, placeholder/한자 검증, warn-only 보존 검증, Phase 1 category union, saved-result shape diagnostics, extra-only repair |
+| §6 | textarea 탐색·주입 | L2286 | selector/depth 기반 `findTranslationTextarea(Strict)`, native setter + Vue 이벤트 |
+| §7 | 세션 관리 | L2428 | 세션 CRUD, 30일 TTL 자동 정리, workspace stats 집계, 오래된 run 수동 정리 |
+| §8 | IndexedDB ring 백업 | L3094 | 5-슬롯 round-robin, threshold/phase45 trigger, 복원 |
+| §9 | 시스템 프롬프트 | L3488 | chat 프롬프트, Phase 슬롯 3종, config-backed Frame/default seed, 카테고리 가이드라인 |
+| §10/10b/10c | 활성 세그먼트 | L3886 | DOM 기반 ID 추출, visible item fallback, 채팅·배치 통합 상태 |
+| §11 | applied-from-batch | L4063 | 배치 자동 적용 추적(djb2 해시), drift 감지 |
+| §12 | 리뷰 override | L4267 | (runId, stringId) 키 override + 백업 카운터 |
+| §13 | batch → chat 시드 | L4638 | 배치 결과 + 형제 세그먼트 + TB 용어로 채팅 시드 |
+| §14a/14b | 컨텍스트·프롬프트 조립 | L4732 | 세그먼트 메타 → 텍스트, 최종 prefix_prompt 생성 |
+| §15 | Batch workflow state | L4805 | run 객체 lifecycle, Phase 1 / 2 / 3 실행기 (internal `1+2 / 3 / 4+5`), TSV prompt blocks, readback shape diagnostics |
+| §16 | 모달 UI | L5508 | HTML 템플릿 + CSS, 4개 메인 탭, shared UI token bridge |
+| §17 | 이벤트 핸들러 | L6974 | `attachHandlers` — 버튼/탭/입력 전부 |
+| §18 | Show/Hide + 자동 감지 | L9890 | `showModal`, `loadSegmentInfo`(BigInt token+epoch), segment context renderer, 0.5s polling watcher |
+| §19 | 채팅 흐름 | L10105 | `onSend` (snapshot + detached DOM + session save-failure 가드), DOM 기반 batch seed tag, 인라인 액션/adopt stringId snapshot |
+| §20 | 설정 패널 | L10550 | 3-tab overlay: 시스템 프롬프트 / 카테고리 / 워크스페이스. stats cache, verified reset backup, handler helper 경유 |
+| §21 | 단축키 + 디버그 surface | L12329 | Alt+Z, focus policy A/B/C, `window.tmsWorkflow`, 디버그 게이트 |
 
 ---
 
@@ -66,7 +66,7 @@ happy path 한 번을 함수 체인으로 따라가면:
 2. `confirmBatchStorageOverwrite()` — storage cell overwrite 보호
 3. `confirmBatchOverridePreservation()` — 직접 수정 override 보존 확인
 4. `prepareBatchPhaseRun()` — status/model/lastError 갱신 후 persist
-5. `executeBatchPhaseTask()` — prompt 생성, attempt_id 주입, API 호출, poll, `fetchOk` 기반 결과 readback, raw-free shape 진단, stale 확인, 검증
+5. `executeBatchPhaseTask()` — TSV 기반 prompt 생성, attempt_id 주입, API 호출, poll, `fetchOk` 기반 결과 readback, raw-free shape 진단, stale 확인, 검증, small extra-only local repair
 6. `handleBatchPhaseSuccess()` — `run.phaseXX = {raw, parsed, validation}` 저장
 7. `handleBatchPhaseFailure()` — workflowCode별 상태 매핑과 사용자 알림
 
@@ -170,6 +170,8 @@ Phase 1 결과의 활성 카테고리는 `collectPhase12CategoryIds()`가 top-le
 | TB extractor row-array contract | §5/§17 | v0.8.30 |
 | Applied summary signature drift check | §11/§17 | v0.8.31 |
 | Saved result shape diagnostics | §5/§15 | v0.8.32 |
+| Current-page notes + deterministic extra-only repair | §5/§15/§17 | v0.8.33 |
+| Batch prompt TSV input blocks | §5/§15 | v0.8.34 |
 
 ---
 

@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.32)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.34)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -154,6 +154,9 @@
 - `collectPhase12CategoryIds(phase12Compact)` — Phase 1 top-level `cats`와 `groups[].cats`를 같은 저장/검증 입력으로 수집
 - `collectKnownPhase12CategoryIds(categoryIds)` — 수집된 cats 중 `CATEGORY_CATALOG`에 있는 유효 ID만 Phase 1 검증용으로 계산
 - `normalizeTbTermRow()`, `extractVisibleTbTerms()`, `extractBatchApiTerms()`, `buildBatchTbSummary()` — TB 원자료는 row 배열로 수집하고, merge/de-dup/sort는 summary 단계에서 수행
+- `formatBatchTbSummary(tbSummary)` — 배치 TB 요약을 `BATCH_TB_TSV` 입력 블록으로 렌더링
+- `normalizePromptTableCell(value)` — TSV 셀의 탭/줄바꿈/공백/빈 값을 안정적으로 정규화
+- `formatPhase12ResultTsv(parsed)`, `formatPhase3ResultTsv(parsed)` — 직전 Phase 확정 결과를 다음 Phase prompt용 TSV 입력 블록으로 축약
 - `summarizeSavedResultShape(rawText, expectedPhase)` — 저장본 raw를 노출하지 않고 JSON type/keys/phase/attempt/compact 개수/parse error만 요약
 - `formatSavedResultShapeSummary(summary)` — readback 로그에 붙일 짧은 `json=...` 진단 문자열 생성
 - 검증: `checkPlaceholderOrder`, `checkHanjaCount`, `checkTbMatch`(caseSensitive/minLen)
@@ -170,6 +173,8 @@
 - v0.8.29: escaped HTML/XML tag, URL, 숫자 sequence는 `TOKEN_PATTERN_PARTS` hard gate에 넣지 않는다. `computeTranslationWarnings()`의 `escapedTagMismatch`/`urlMismatch`/`numberSequenceMismatch`로만 노출해 `ok` 판정은 막지 않는다. 실패한 Phase 4+5가 있으면 review warning source는 실제 렌더 기준인 Phase 3로 폴백한다
 - v0.8.30: TB extractor는 `Map<src,target>`가 아니라 raw `{source,target}` row 배열을 반환한다. 같은 source의 다중 target은 extractor에서 접지 않고, `buildBatchTbSummary()`가 최종 중복 제거와 정렬을 담당한다
 - v0.8.32: saved-result 진단 helper는 `cleaned`, context preview, 번역문 값 같은 raw 내용을 로그에 넣지 않는다. keys/개수/phase/attempt_id와 parse error 요약만 허용한다
+- v0.8.33: extra-only coverage 보정은 parse/freshness가 이미 통과한 결과에만 적용한다. missing, duplicate, wrong phase, 다른 validation 실패가 있으면 자동 보정하지 않는다
+- v0.8.34: batch prompt 입력은 TSV 블록으로 압축하지만 모델 출력 계약은 계속 compact JSON이다. `Allowed IDs`는 TSV 안정화 확인 전까지 별도 안전 가드로 유지한다
 
 ---
 
@@ -414,8 +419,9 @@
 - `createBatchRunBase()`, `ensureBatchRun()`
 - `setBatchStatus(status)`, `appendBatchLog(message, type)`
 - `fetchCurrentPageSegments(run)`
-- `fetchBatchNotes(expectedIds)` — `string_notes/` adaptive chunk + `note.id` dedupe
-- `normalizeBatchNotesChunkSize`, `isRetryableBatchNotesError`, `fetchBatchNotesChunk`, `mergeBatchNotes` — note 조회 청크/재시도 helper
+- `fetchBatchNotes(expectedIds)` — `string_notes/` adaptive chunk + 현재 페이지 ID 필터 + `note.id` dedupe
+- `normalizeBatchNotesChunkSize`, `isRetryableBatchNotesError`, `fetchBatchNotesChunk`, `mergeBatchNotes` — note 조회 청크/재시도/외부 연결 ID 무시 통계 helper
+- `formatBatchSegmentList(run)` — batch 대상 세그먼트를 `SEGMENTS_TSV` 입력 블록으로 렌더링. opaque `seg.context` 숫자는 생략
 - `fetchSavedResultSnapshot(storageStringId)` — `fetchOk` 플래그로 빈 칸과 조회 실패 구분
 - `waitForExpectedBatchResult`, `waitForExpectedBatchResultWithStaleConfirm` — phase 결과 readback, `fetchOk` fail-closed, stale 확인 루프, raw-free shape diagnostics
 - `onBatchCollect()`, `onRunBatchPhase(phase)`, `onBatchRefetchResult()`, `onBatchReset()`
@@ -431,9 +437,9 @@ run = {
   runId, projectId, fileId, languageId, page, pageSize, model, scope: 'current_page',
   status: 'idle'|'segment_fetching'|'phase{12|3|45}_{running|ready}'|'stale',
   segments, notesByStringId, storageStringId, initialStorageRaw, tbSummary,
-  phase12: {raw, parsed, validation} | null,
-  phase3:  {raw, parsed: {translations: [{id, t, gid}]}, validation} | null,
-  phase45: {raw, parsed: {revisions:    [{id, t|null, r, gid}]}, validation} | null,
+  phase12: {raw, parsed, validation, repair?} | null,
+  phase3:  {raw, parsed: {translations: [{id, t, gid}]}, validation, repair?} | null,
+  phase45: {raw, parsed: {revisions:    [{id, t|null, r, gid}]}, validation, repair?} | null,
   validations, logs: [{at, type, message}], lastExpectedPhase, lastError,
   activeCategoryIds, activeCategoryMeta, createdAt, updatedAt,
   promptLog?: [...]  // verbose toggle ON 시 phase당 최근 3건
@@ -456,6 +462,8 @@ run = {
 - v0.7.46: Phase 4+5는 체크리스트만 주입 (`checklistOnly:true`)
 - v0.8.15: `fetchBatchNotes`는 414/431/502/503/504 계열 실패에서 청크를 절반으로 줄여 같은 offset을 재시도한다. phase 결과 polling은 매 snapshot의 `fetchOk`를 검사하고, stale 판정은 짧은 확인 루프를 한 번 더 실행한다
 - v0.8.32: 결과 polling 로그는 `phase=미확인`만 남기지 않고 `json=object`, `keys=...`, `translations=...`, `parse=...` 같은 구조 요약을 함께 남긴다. Phase 2 prompt 예시는 현재 `attempt_id`와 내부 JSON `phase:"3"` 계약을 같이 보여준다
+- v0.8.33: `fetchBatchNotes`는 현재 페이지 expected ID만 저장하고 외부 연결 note ID 수를 로그에 남긴다. Phase 결과가 parse/freshness는 통과했지만 coverage extra-only로만 실패하면 작은 extra ID만 로컬 제거 후 같은 validator로 재검증한다
+- v0.8.34: `buildPhase*CompactPrompt()`의 입력 섹션은 `SEGMENTS_TSV`, `BATCH_TB_TSV`, `PHASE1_GROUPS_TSV`, `PHASE2_TRANSLATIONS_TSV`를 사용한다. 출력 schema 예시와 validator 입력은 기존 JSON 구조를 유지한다
 
 ---
 
