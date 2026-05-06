@@ -507,6 +507,7 @@
                 '번역문 t는 JSON 문자열이어야 하며 줄바꿈은 반드시 \\n으로 이스케이프하세요.',
                 '```json',
                 '{',
+                `  "attempt_id": "${attemptId || 'att_xxx'}",`,
                 '  "phase": "3",',
                 '  "translations": [',
                 '    {"id": 5840062, "gid": "G1", "t": "번역문"}',
@@ -524,6 +525,7 @@
                 '모든 Allowed IDs가 정확히 하나의 translations[] 항목에 포함되어야 합니다.',
                 'translations[].gid는 Phase 1 groups[].gid와 반드시 일치해야 합니다.',
                 'Allowed IDs 밖의 id는 하나도 출력하지 마세요.',
+                'UI 이름은 Phase 2이지만, JSON phase 필드는 반드시 "3"입니다.',
                 '번역문에는 한국어 번역만 넣고 설명을 섞지 마세요.',
                 'placeholder와 value token은 원문 그대로 보존하세요.',
             ].join('\n'),
@@ -619,7 +621,8 @@
 
             const changed = raw !== previousRaw;
             const savedIssue = parsed ? null : classifySavedResult(raw);
-            appendBatchLog(`${logLabel} ${attempt}차: changed=${changed}, phase=${parsed?.phase ? phaseDisplayLabel(parsed.phase) : '미확인'}, length=${raw.length}, issue=${savedIssue?.type || '-'}`);
+            const shapeSummary = formatSavedResultShapeSummary(summarizeSavedResultShape(raw, expectedPhase));
+            appendBatchLog(`${logLabel} ${attempt}차: changed=${changed}, phase=${parsed?.phase ? phaseDisplayLabel(parsed.phase) : '미확인'}, length=${raw.length}, issue=${savedIssue?.type || '-'}, ${shapeSummary}`);
 
             if (savedIssue) {
                 throw makeWorkflowError(`${expectedPhase} 저장 결과가 ${savedIssue.type}입니다. ${savedIssue.message}`, savedIssue.type);

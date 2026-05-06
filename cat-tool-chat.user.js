@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.31
+// @version      0.8.32
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,29 +14,29 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.31)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.32)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~307
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............  ~529
     //   §3  Activity ring (감사 로그)                          ............  ~836
     //   §4  API 래퍼 (apiJson, maskSensitive)                  ............ ~1034
     //   §5  Batch compact workflow helpers                     ............ ~1226
-    //   §6  번역 입력창 탐색 & 값 주입                         ............ ~2023
-    //   §7  세션 관리 (TTL 자동 정리)                          ............ ~2165
-    //   §8  IndexedDB ring 백업 (snapshots)                    ............ ~2831
-    //   §9  시스템 프롬프트 관리                               ............ ~3225
-    //   §10 활성 세그먼트 식별 / 통합 상태                     ............ ~3623
-    //   §11 applied-from-batch 추적                            ............ ~3800
-    //   §12 리뷰 override (run+id 키)                          ............ ~4004
-    //   §13 batch → chat 시드 (importBatchResultToChat)        ............ ~4375
-    //   §14 컨텍스트 수집 / 프롬프트 조립 (§14a/§14b)         ............ ~4469
-    //   §15 Batch workflow state + prompt builders             ............ ~4542
-    //   §16 모달 UI (HTML 템플릿 + CSS)                        ............ ~5228
-    //   §17 이벤트 핸들러 (배치/리뷰/세션/워크스페이스)        ............ ~6694
-    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ............ ~9573
-    //   §19 채팅 흐름                                          ............ ~9788
-    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ........... ~10233
-    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ............ ~12012
+    //   §6  번역 입력창 탐색 & 값 주입                         ............ ~2095
+    //   §7  세션 관리 (TTL 자동 정리)                          ............ ~2237
+    //   §8  IndexedDB ring 백업 (snapshots)                    ............ ~2903
+    //   §9  시스템 프롬프트 관리                               ............ ~3297
+    //   §10 활성 세그먼트 식별 / 통합 상태                     ............ ~3695
+    //   §11 applied-from-batch 추적                            ............ ~3872
+    //   §12 리뷰 override (run+id 키)                          ............ ~4076
+    //   §13 batch → chat 시드 (importBatchResultToChat)        ............ ~4447
+    //   §14 컨텍스트 수집 / 프롬프트 조립 (§14a/§14b)         ............ ~4541
+    //   §15 Batch workflow state + prompt builders             ............ ~4614
+    //   §16 모달 UI (HTML 템플릿 + CSS)                        ............ ~5303
+    //   §17 이벤트 핸들러 (배치/리뷰/세션/워크스페이스)        ............ ~6769
+    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ............ ~9648
+    //   §19 채팅 흐름                                          ............ ~9863
+    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ........... ~10308
+    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ............ ~12087
     // ========================================================================
     // 버전 주석 정책 (v0.7.15~):
     //   - v0.7.x : 변경 맥락이 살아있을 동안 inline 유지
@@ -307,7 +307,7 @@ ${buildTmsUiThemeVars(rootSelector)}
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.31';
+    const SCRIPT_VERSION = '0.8.32';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -1556,6 +1556,78 @@ ${buildTmsUiThemeVars(rootSelector)}
                 context: getJsonErrorContext(cleaned, error),
             };
         }
+    }
+
+    function getSavedResultTopLevelType(parsed, parseError) {
+        if (Array.isArray(parsed)) return 'array';
+        if (parsed && typeof parsed === 'object') return 'object';
+        if (parsed === null && parseError) return 'text';
+        if (parsed === null) return 'null';
+        return typeof parsed;
+    }
+
+    function parseFirstJsonCandidate(candidates) {
+        for (const candidate of candidates) {
+            try {
+                return JSON.parse(candidate);
+            } catch (_) {}
+        }
+        return null;
+    }
+
+    function limitDiagnosticText(value, max = 80) {
+        const text = String(value ?? '');
+        return text.length > max ? `${text.slice(0, max)}...` : text;
+    }
+
+    function summarizeSavedResultShape(rawText, expectedPhase) {
+        const text = String(rawText || '');
+        const cleaned = stripCodeFence(text);
+        const candidates = extractAllJsonCandidates(cleaned);
+        let parsed = null;
+        let parseError = null;
+
+        try {
+            parsed = parseWorkflowJson(text, expectedPhase);
+        } catch (error) {
+            parseError = error;
+            parsed = parseFirstJsonCandidate(candidates);
+        }
+
+        const topLevelType = getSavedResultTopLevelType(parsed, parseError);
+        const keys = topLevelType === 'object'
+            ? Object.keys(parsed).slice(0, 12).map(key => limitDiagnosticText(key, 40))
+            : [];
+
+        return {
+            expectedPhase: expectedPhase || null,
+            topLevelType,
+            candidateCount: candidates.length,
+            keys,
+            phase: topLevelType === 'object' && parsed.phase != null ? limitDiagnosticText(parsed.phase, 20) : null,
+            attemptId: topLevelType === 'object' ? limitDiagnosticText(parsed.attempt_id || parsed.attemptId || '', 80) || null : null,
+            groupsCount: Array.isArray(parsed?.groups) ? parsed.groups.length : null,
+            translationsCount: Array.isArray(parsed?.translations) ? parsed.translations.length : null,
+            revisionsCount: Array.isArray(parsed?.revisions) ? parsed.revisions.length : null,
+            matchesExpectedPhase: !!(expectedPhase && parsed?.phase === expectedPhase),
+            parseError: parseError ? limitDiagnosticText(parseError.message || parseError, 120) : null,
+        };
+    }
+
+    function formatSavedResultShapeSummary(summary) {
+        if (!summary) return 'json=unknown';
+        const parts = [
+            `json=${summary.topLevelType || 'unknown'}`,
+            `keys=${summary.keys?.length ? summary.keys.join('|') : '-'}`,
+            `phase=${summary.phase || '없음'}`,
+            `attempt=${summary.attemptId || '없음'}`,
+        ];
+        if (summary.groupsCount != null) parts.push(`groups=${summary.groupsCount}`);
+        if (summary.translationsCount != null) parts.push(`translations=${summary.translationsCount}`);
+        if (summary.revisionsCount != null) parts.push(`revisions=${summary.revisionsCount}`);
+        parts.push(`candidates=${summary.candidateCount || 0}`);
+        if (summary.parseError) parts.push(`parse=${summary.parseError}`);
+        return parts.join(', ');
     }
 
     function classifySavedResult(rawText) {
@@ -5046,6 +5118,7 @@ ${buildTmsUiThemeVars(rootSelector)}
                 '번역문 t는 JSON 문자열이어야 하며 줄바꿈은 반드시 \\n으로 이스케이프하세요.',
                 '```json',
                 '{',
+                `  "attempt_id": "${attemptId || 'att_xxx'}",`,
                 '  "phase": "3",',
                 '  "translations": [',
                 '    {"id": 5840062, "gid": "G1", "t": "번역문"}',
@@ -5063,6 +5136,7 @@ ${buildTmsUiThemeVars(rootSelector)}
                 '모든 Allowed IDs가 정확히 하나의 translations[] 항목에 포함되어야 합니다.',
                 'translations[].gid는 Phase 1 groups[].gid와 반드시 일치해야 합니다.',
                 'Allowed IDs 밖의 id는 하나도 출력하지 마세요.',
+                'UI 이름은 Phase 2이지만, JSON phase 필드는 반드시 "3"입니다.',
                 '번역문에는 한국어 번역만 넣고 설명을 섞지 마세요.',
                 'placeholder와 value token은 원문 그대로 보존하세요.',
             ].join('\n'),
@@ -5158,7 +5232,8 @@ ${buildTmsUiThemeVars(rootSelector)}
 
             const changed = raw !== previousRaw;
             const savedIssue = parsed ? null : classifySavedResult(raw);
-            appendBatchLog(`${logLabel} ${attempt}차: changed=${changed}, phase=${parsed?.phase ? phaseDisplayLabel(parsed.phase) : '미확인'}, length=${raw.length}, issue=${savedIssue?.type || '-'}`);
+            const shapeSummary = formatSavedResultShapeSummary(summarizeSavedResultShape(raw, expectedPhase));
+            appendBatchLog(`${logLabel} ${attempt}차: changed=${changed}, phase=${parsed?.phase ? phaseDisplayLabel(parsed.phase) : '미확인'}, length=${raw.length}, issue=${savedIssue?.type || '-'}, ${shapeSummary}`);
 
             if (savedIssue) {
                 throw makeWorkflowError(`${expectedPhase} 저장 결과가 ${savedIssue.type}입니다. ${savedIssue.message}`, savedIssue.type);
@@ -12096,6 +12171,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             // validators
             validatePhase12Compact, validatePhase3Compact, validatePhase45Compact, computeTranslationWarnings,
             extractPlaceholders, analyzeIdCoverage, normalizeId,
+            summarizeSavedResultShape, formatSavedResultShapeSummary,
             extractStringIdFromItem,
             collectPhase12CategoryIds,
             TOKEN_PATTERN_PARTS, buildTokenPattern, containsCjkIdeograph,

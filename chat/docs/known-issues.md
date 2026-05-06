@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.31 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.32 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)와 Oracle 보조 리뷰(2026-05-06)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -133,6 +133,7 @@
 | §17 0.8.29 | 경고 필터 | 실패한 Phase 4+5 결과가 있을 때 warning source를 Phase 4+5가 아닌 실제 렌더 기준(Phase 3)으로 맞춰 review table warn chip/filter와 summary 기준을 통일 |
 | §5 0.8.30 | TB 요약 | `extractVisibleTbTerms()`와 `extractBatchApiTerms()`가 raw `{source,target}` row 배열을 반환하도록 바꿔 같은 source의 다중 target을 extractor 단계에서 덮어쓰지 않게 수정. merge/de-dup/sort는 `buildBatchTbSummary()`가 계속 담당 |
 | §16/§17 0.8.31 | 상태 표시 | `computeAppliedStats()`가 review table과 같은 `getAppliedFromBatchTextState()` helper로 v2 applied signature를 비교하도록 수정해 summary card drift 오판을 방지 |
+| §5/§15 0.8.32 | 저장본 진단 | Phase 결과 readback 로그에 raw-free JSON shape summary를 추가하고, Phase 2 prompt schema 예시에 실제 `attempt_id`와 JSON `phase:"3"` 계약을 명시 |
 
 ---
 

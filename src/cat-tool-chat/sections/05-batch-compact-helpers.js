@@ -335,6 +335,78 @@
         }
     }
 
+    function getSavedResultTopLevelType(parsed, parseError) {
+        if (Array.isArray(parsed)) return 'array';
+        if (parsed && typeof parsed === 'object') return 'object';
+        if (parsed === null && parseError) return 'text';
+        if (parsed === null) return 'null';
+        return typeof parsed;
+    }
+
+    function parseFirstJsonCandidate(candidates) {
+        for (const candidate of candidates) {
+            try {
+                return JSON.parse(candidate);
+            } catch (_) {}
+        }
+        return null;
+    }
+
+    function limitDiagnosticText(value, max = 80) {
+        const text = String(value ?? '');
+        return text.length > max ? `${text.slice(0, max)}...` : text;
+    }
+
+    function summarizeSavedResultShape(rawText, expectedPhase) {
+        const text = String(rawText || '');
+        const cleaned = stripCodeFence(text);
+        const candidates = extractAllJsonCandidates(cleaned);
+        let parsed = null;
+        let parseError = null;
+
+        try {
+            parsed = parseWorkflowJson(text, expectedPhase);
+        } catch (error) {
+            parseError = error;
+            parsed = parseFirstJsonCandidate(candidates);
+        }
+
+        const topLevelType = getSavedResultTopLevelType(parsed, parseError);
+        const keys = topLevelType === 'object'
+            ? Object.keys(parsed).slice(0, 12).map(key => limitDiagnosticText(key, 40))
+            : [];
+
+        return {
+            expectedPhase: expectedPhase || null,
+            topLevelType,
+            candidateCount: candidates.length,
+            keys,
+            phase: topLevelType === 'object' && parsed.phase != null ? limitDiagnosticText(parsed.phase, 20) : null,
+            attemptId: topLevelType === 'object' ? limitDiagnosticText(parsed.attempt_id || parsed.attemptId || '', 80) || null : null,
+            groupsCount: Array.isArray(parsed?.groups) ? parsed.groups.length : null,
+            translationsCount: Array.isArray(parsed?.translations) ? parsed.translations.length : null,
+            revisionsCount: Array.isArray(parsed?.revisions) ? parsed.revisions.length : null,
+            matchesExpectedPhase: !!(expectedPhase && parsed?.phase === expectedPhase),
+            parseError: parseError ? limitDiagnosticText(parseError.message || parseError, 120) : null,
+        };
+    }
+
+    function formatSavedResultShapeSummary(summary) {
+        if (!summary) return 'json=unknown';
+        const parts = [
+            `json=${summary.topLevelType || 'unknown'}`,
+            `keys=${summary.keys?.length ? summary.keys.join('|') : '-'}`,
+            `phase=${summary.phase || '없음'}`,
+            `attempt=${summary.attemptId || '없음'}`,
+        ];
+        if (summary.groupsCount != null) parts.push(`groups=${summary.groupsCount}`);
+        if (summary.translationsCount != null) parts.push(`translations=${summary.translationsCount}`);
+        if (summary.revisionsCount != null) parts.push(`revisions=${summary.revisionsCount}`);
+        parts.push(`candidates=${summary.candidateCount || 0}`);
+        if (summary.parseError) parts.push(`parse=${summary.parseError}`);
+        return parts.join(', ');
+    }
+
     function classifySavedResult(rawText) {
         const text = String(rawText || '');
         if (/Read timeout/i.test(text) && /bedrock-runtime/i.test(text)) {

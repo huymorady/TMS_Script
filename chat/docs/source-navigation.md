@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.31)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.32)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -760,7 +760,35 @@ executeBatchPhaseTask
    -> waitForExpectedBatchResult
       -> fetchSavedResultSnapshot
       -> fetchOk=false면 SNAPSHOT_FAIL
+      -> summarizeSavedResultShape
+      -> formatSavedResultShapeSummary
    -> STALE_RESULT만 짧은 확인 루프 재시도
+```
+
+---
+
+## v0.8.32 saved-result diagnostics helper 지도
+
+위치:
+- `src/cat-tool-chat/sections/05-batch-compact-helpers.js`
+- `src/cat-tool-chat/sections/15-batch-state.js`
+
+| 함수 | 현재 위치 | 역할 |
+|---|---:|---|
+| `summarizeSavedResultShape` | `05-batch-compact-helpers.js` | 저장본 raw를 직접 노출하지 않고 top-level type, keys, phase, attempt_id, compact 배열 개수, parse error 요약만 만든다 |
+| `formatSavedResultShapeSummary` | `05-batch-compact-helpers.js` | `json=object, keys=..., phase=...` 형태의 짧은 batch log 문자열로 변환한다 |
+| `waitForExpectedBatchResult` | `15-batch-state.js` | 각 readback attempt 로그에 shape summary를 붙여 `phase=미확인` 원인을 추적한다 |
+| `buildPhase3CompactPrompt` | `15-batch-state.js` | UI상 Phase 2 실행이 내부 JSON `phase:"3"`을 써야 하고, 현재 `attempt_id`를 echo해야 함을 schema 예시에 명시한다 |
+
+현재 연결:
+
+```text
+waitForExpectedBatchResult
+-> fetchSavedResultSnapshot
+-> parseWorkflowJson(raw, expectedPhase)
+-> summarizeSavedResultShape(raw, expectedPhase)
+-> formatSavedResultShapeSummary
+-> appendBatchLog(... json=..., keys=..., phase=..., attempt=...)
 ```
 
 ---

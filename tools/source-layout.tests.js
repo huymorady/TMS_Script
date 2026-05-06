@@ -1221,6 +1221,7 @@ test("workspace stats reset and hotkey policies are explicit", () => {
 
 test("batch API retry contracts are explicit", () => {
   const constants = readConstantsSource();
+  const compact = readCompactHelpersSource();
   const batchState = readBatchStateSource();
   const batchActions = readBatchActionsSource();
 
@@ -1262,6 +1263,24 @@ test("batch API retry contracts are explicit", () => {
   assert.ok(
     batchActions.includes("waitForExpectedBatchResultWithStaleConfirm(run, phaseTag, previousRaw, attemptId)"),
     "phase execution should use the stale confirmation helper",
+  );
+  [
+    "function summarizeSavedResultShape(",
+    "function formatSavedResultShapeSummary(",
+  ].forEach((signature) => {
+    assert.ok(compact.includes(signature), `${signature} should be defined`);
+  });
+  assert.ok(
+    batchState.includes("formatSavedResultShapeSummary(summarizeSavedResultShape(raw, expectedPhase))"),
+    "result polling logs should include a safe saved-result shape summary",
+  );
+  assert.ok(
+    batchState.includes('`  "attempt_id": "${attemptId || \'att_xxx\'}",`'),
+    "Phase 2 compact prompt schema should show the current attempt_id in the JSON example",
+  );
+  assert.ok(
+    batchState.includes('UI 이름은 Phase 2이지만, JSON phase 필드는 반드시 "3"'),
+    "Phase 2 compact prompt should explicitly disambiguate UI label and JSON phase",
   );
 });
 
