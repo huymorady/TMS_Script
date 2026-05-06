@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.34)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.35)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -464,10 +464,11 @@ run = {
 - v0.8.32: 결과 polling 로그는 `phase=미확인`만 남기지 않고 `json=object`, `keys=...`, `translations=...`, `parse=...` 같은 구조 요약을 함께 남긴다. Phase 2 prompt 예시는 현재 `attempt_id`와 내부 JSON `phase:"3"` 계약을 같이 보여준다
 - v0.8.33: `fetchBatchNotes`는 현재 페이지 expected ID만 저장하고 외부 연결 note ID 수를 로그에 남긴다. Phase 결과가 parse/freshness는 통과했지만 coverage extra-only로만 실패하면 작은 extra ID만 로컬 제거 후 같은 validator로 재검증한다
 - v0.8.34: `buildPhase*CompactPrompt()`의 입력 섹션은 `SEGMENTS_TSV`, `BATCH_TB_TSV`, `PHASE1_GROUPS_TSV`, `PHASE2_TRANSLATIONS_TSV`를 사용한다. 출력 schema 예시와 validator 입력은 기존 JSON 구조를 유지한다
+- v0.8.35: 자동 보정으로 해결되지 않은 검증 실패는 batch sidebar의 진단 패널에서 Phase별 문제 ID/위치를 확인하고 리포트로 복사한다. 이 패널은 자동 수정이나 LLM 재호출을 수행하지 않는다
 
 ---
 
-## §16 모달 UI (L4006–5393)
+## §16 모달 UI (L5517–7001)
 
 **목적.** 모달 HTML 템플릿 + CSS. 4 메인 탭(채팅/배치/검토/로그). 탭 전환 인프라.
 
@@ -489,7 +490,7 @@ run = {
 
 ---
 
-## §17 이벤트 핸들러 (L5394–8066)
+## §17 이벤트 핸들러 (L7002–10229)
 
 **목적.** `attachHandlers(el)`로 모달 모든 버튼/입력/탭 리스너 등록.
 
@@ -548,6 +549,7 @@ run = {
 - v0.8.4: `attachHandlers`는 review table 세부 액션을 직접 알지 않고 `attachReviewTableHandlers`에 위임한다.
 - v0.8.23: `invalidateReviewTablePendingChunks()`가 `renderReviewTable()` 시작 시 token과 `_pendingFlush`를 먼저 무효화해 early return 뒤 남은 async chunk가 stale row를 붙이지 못하게 한다.
 - v0.8.27: `storePhaseResult()`는 Phase 1 성공 시 `collectPhase12CategoryIds(parsed)`를 사용해 group-only cats 출력도 활성 카테고리에 반영한다.
+- v0.8.35: `renderBatchValidationPanel()`은 실패 validation이 있을 때만 진단 카드와 `문제 ID 보기` / `검증 리포트 복사` / `로그에서 보기` 버튼을 표시한다. `buildBatchValidationDiagnostics()`는 Phase별 parsed output에서 ID 위치를 수집하고, `formatBatchValidationDiagnosticReport()`는 작업자 공유용 텍스트를 만든다.
 - v0.8.31: `computeAppliedStats()`는 review table과 같은 `getAppliedFromBatchTextState()`로 applied v2 signature를 비교한다. summary card와 review row의 drift 기준이 달라지면 안 된다.
 
 ---

@@ -13,6 +13,7 @@
     const reviewView = { filter: 'all', sort: 'id', compareMode: false, compareRunId: null, compareIncludeOverrides: false, lastFailedIds: [], showOnlyFailed: false, needsRender: true, hasRendered: false };
     // 로그 탭 필터/검색 상태
     const logView = { level: 'all', query: '' };
+    const batchValidationView = { expanded: false };
 
     function createModal() {
         if (modalEl) return modalEl;
@@ -80,6 +81,7 @@
         <div class="tw-batch-stepper"></div>
         <!-- 수집/검증 결과 카드 (클릭 시 review 탭 필터 자동 적용) -->
         <div class="tw-batch-summary-cards"></div>
+        <div class="tw-batch-validation-panel tw-hidden"></div>
         <!-- 사용 모델/프롬프트 표시 -->
         <div class="tw-batch-config-row tw-muted"></div>
         <div class="tw-batch-warning tw-muted"></div>

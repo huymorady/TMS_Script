@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.34 기준)
+# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.35 기준)
 
 대상 파일: `cat-tool-chat.user.js` (배포용 단일 IIFE), `src/cat-tool-chat/` (manifest 기반 원본), `src/shared/ui-theme.js` (chat UI token bridge).
 관련 문서:
@@ -41,12 +41,12 @@
 | §13 | batch → chat 시드 | L4638 | 배치 결과 + 형제 세그먼트 + TB 용어로 채팅 시드 |
 | §14a/14b | 컨텍스트·프롬프트 조립 | L4732 | 세그먼트 메타 → 텍스트, 최종 prefix_prompt 생성 |
 | §15 | Batch workflow state | L4805 | run 객체 lifecycle, Phase 1 / 2 / 3 실행기 (internal `1+2 / 3 / 4+5`), TSV prompt blocks, readback shape diagnostics |
-| §16 | 모달 UI | L5508 | HTML 템플릿 + CSS, 4개 메인 탭, shared UI token bridge |
-| §17 | 이벤트 핸들러 | L6974 | `attachHandlers` — 버튼/탭/입력 전부 |
-| §18 | Show/Hide + 자동 감지 | L9890 | `showModal`, `loadSegmentInfo`(BigInt token+epoch), segment context renderer, 0.5s polling watcher |
-| §19 | 채팅 흐름 | L10105 | `onSend` (snapshot + detached DOM + session save-failure 가드), DOM 기반 batch seed tag, 인라인 액션/adopt stringId snapshot |
-| §20 | 설정 패널 | L10550 | 3-tab overlay: 시스템 프롬프트 / 카테고리 / 워크스페이스. stats cache, verified reset backup, handler helper 경유 |
-| §21 | 단축키 + 디버그 surface | L12329 | Alt+Z, focus policy A/B/C, `window.tmsWorkflow`, 디버그 게이트 |
+| §16 | 모달 UI | L5517 | HTML 템플릿 + CSS, 4개 메인 탭, shared UI token bridge |
+| §17 | 이벤트 핸들러 | L7002 | `attachHandlers` — 버튼/탭/입력 전부 |
+| §18 | Show/Hide + 자동 감지 | L10230 | `showModal`, `loadSegmentInfo`(BigInt token+epoch), segment context renderer, 0.5s polling watcher |
+| §19 | 채팅 흐름 | L10445 | `onSend` (snapshot + detached DOM + session save-failure 가드), DOM 기반 batch seed tag, 인라인 액션/adopt stringId snapshot |
+| §20 | 설정 패널 | L10890 | 3-tab overlay: 시스템 프롬프트 / 카테고리 / 워크스페이스. stats cache, verified reset backup, handler helper 경유 |
+| §21 | 단축키 + 디버그 surface | L12669 | Alt+Z, focus policy A/B/C, `window.tmsWorkflow`, 디버그 게이트 |
 
 ---
 
@@ -172,6 +172,7 @@ Phase 1 결과의 활성 카테고리는 `collectPhase12CategoryIds()`가 top-le
 | Saved result shape diagnostics | §5/§15 | v0.8.32 |
 | Current-page notes + deterministic extra-only repair | §5/§15/§17 | v0.8.33 |
 | Batch prompt TSV input blocks | §5/§15 | v0.8.34 |
+| Batch validation diagnostics panel | §16/§17 | v0.8.35 |
 
 ---
 

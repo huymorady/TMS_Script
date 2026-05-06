@@ -26,7 +26,7 @@ git log --date=short --pretty=format:"%h`t%ad`t%s" --reverse -- cat-tool-chat.us
 | 2026-04-30 | `0.7.15` ~ `0.7.37` | 안전성 하드닝 | race, 저장 실패, import/restore, placeholder/TB 검증, debug surface를 집중 보강 |
 | 2026-04-30 ~ 2026-05-01 | `0.7.38` ~ `0.7.48` | 카테고리/Phase 프롬프트 개편 | V3.1 workflow 프롬프트, 카테고리 가이드라인, Phase 슬롯 UI를 본격 도입 |
 | 2026-05-04 | `0.7.49` ~ `0.7.51` | 빠른 known issue 해소와 빌드 기반 | 단일 파일이 커지기 전에 build/watch/최신성 검사 기반을 마련 |
-| 2026-05-04 ~ 2026-05-06 | `0.8.0` ~ `0.8.34` | 모듈 분리와 helper 분해, 백업 복구성/API 계약/채팅·저장소·재시도·검증·DOM 안정성·프롬프트 설정·워크스페이스/생명주기 신뢰 계약 보강, UI theme token bridge, readback 진단, 검증 보정, TSV prompt 압축, known issue burn-down | `cat-tool-chat.user.js`를 빌드 산출물로 전환하고 소스를 섹션별로 관리 |
+| 2026-05-04 ~ 2026-05-06 | `0.8.0` ~ `0.8.35` | 모듈 분리와 helper 분해, 백업 복구성/API 계약/채팅·저장소·재시도·검증·DOM 안정성·프롬프트 설정·워크스페이스/생명주기 신뢰 계약 보강, UI theme token bridge, readback 진단, 검증 보정, TSV prompt 압축, 검증 실패 진단 UI, known issue burn-down | `cat-tool-chat.user.js`를 빌드 산출물로 전환하고 소스를 섹션별로 관리 |
 | 2026-05-04 ~ 2026-05-05 | 문서 허브 | 참고문서 정립 | 작업 진입점, UI 지도, 상태 지도, 검증 매트릭스, API 계약/검증 백로그를 별도 문서로 분리 |
 
 ---
@@ -138,7 +138,7 @@ git log --date=short --pretty=format:"%h`t%ad`t%s" --reverse -- cat-tool-chat.us
 
 여기서 중요한 변화는 기능보다 관리 방식이다. 단일 userscript가 너무 길어지기 시작했기 때문에, build/watch/최신성 검사 기반을 먼저 마련했다.
 
-### 8. v0.8.0 ~ v0.8.34: 소스 분리와 helper 분해
+### 8. v0.8.0 ~ v0.8.35: 소스 분리와 helper 분해
 
 | 버전/커밋 | 날짜 | 핵심 |
 |---|---|---|
@@ -183,6 +183,7 @@ git log --date=short --pretty=format:"%h`t%ad`t%s" --reverse -- cat-tool-chat.us
 | `0.8.32` / 이번 커밋 | 2026-05-06 | batch readback 실패 원인 추적을 위해 저장본 raw를 노출하지 않는 JSON shape 진단 로그를 추가하고, Phase 2 prompt 예시에 실제 `attempt_id`와 `phase:"3"` 계약을 명시 |
 | `0.8.33` / 이번 커밋 | 2026-05-06 | `string_notes` 응답에서 현재 페이지 밖 ID를 저장하지 않도록 필터링하고, Phase 결과가 작은 extra-only coverage 실패일 때 로컬 제거 후 재검증 통과 시만 repair metadata와 함께 저장 |
 | `0.8.34` / 이번 커밋 | 2026-05-06 | 배치 프롬프트 입력을 `SEGMENTS_TSV`, `BATCH_TB_TSV`, `PHASE1_GROUPS_TSV`, `PHASE2_TRANSLATIONS_TSV`로 압축하고, 모델 출력은 기존 compact JSON 계약으로 유지 |
+| `0.8.35` / 이번 커밋 | 2026-05-06 | 검증 실패 시 batch sidebar에서 문제 ID 위치를 확인하고 리포트를 복사하거나 로그 탭으로 이동할 수 있는 진단 패널 추가. active run 설정 줄에 수집 시각 표시 |
 
 이 시기의 핵심은 "배포 파일은 하나, 원본은 여러 파일" 전략이다. Tampermonkey 배포 요구는 유지하면서도, 실제 작업은 작은 파일과 named helper 중심으로 바꿨다.
 

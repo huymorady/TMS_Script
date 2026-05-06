@@ -32,6 +32,195 @@
         return parts.join(' | ') || '보존 토큰 차이';
     }
 
+    function getBatchValidationPhaseMeta(phaseKey) {
+        const key = String(phaseKey || '');
+        return {
+            phase12: { key: 'phase12', label: phaseKeyDisplayLabel('phase12'), listKey: 'groups' },
+            phase3: { key: 'phase3', label: phaseKeyDisplayLabel('phase3'), listKey: 'translations' },
+            phase45: { key: 'phase45', label: phaseKeyDisplayLabel('phase45'), listKey: 'revisions' },
+        }[key] || { key, label: phaseKeyDisplayLabel(key), listKey: '' };
+    }
+
+    function getPhaseResultForValidationKey(run, phaseKey) {
+        if (!run) return null;
+        if (phaseKey === 'phase12') return run.phase12 || null;
+        if (phaseKey === 'phase3') return run.phase3 || null;
+        if (phaseKey === 'phase45') return run.phase45 || null;
+        return null;
+    }
+
+    function collectPhaseIdLocations(phaseKey, parsed) {
+        const locations = new Map();
+        const add = (id, label) => {
+            const key = String(normalizeId(id));
+            if (!key) return;
+            const bucket = locations.get(key) || [];
+            bucket.push(label);
+            locations.set(key, bucket);
+        };
+
+        if (phaseKey === 'phase12') {
+            const groups = Array.isArray(parsed?.groups) ? parsed.groups : [];
+            groups.forEach((group, groupIndex) => {
+                const gid = String(group?.gid || `G${groupIndex + 1}`);
+                (Array.isArray(group?.ids) ? group.ids : []).forEach((id, idIndex) => {
+                    add(id, `${gid}#${idIndex + 1}`);
+                });
+            });
+        } else if (phaseKey === 'phase3') {
+            const rows = Array.isArray(parsed?.translations) ? parsed.translations : [];
+            rows.forEach((item, index) => {
+                const base = item?.gid ? String(item.gid) : 'row';
+                add(item?.id, `${base}#${index + 1}`);
+            });
+        } else if (phaseKey === 'phase45') {
+            const rows = Array.isArray(parsed?.revisions) ? parsed.revisions : [];
+            rows.forEach((item, index) => {
+                const base = item?.gid ? String(item.gid) : 'row';
+                add(item?.id, `${base}#${index + 1}`);
+            });
+        }
+        return locations;
+    }
+
+    function countValidationIds(ids) {
+        const order = [];
+        const counts = new Map();
+        for (const raw of (Array.isArray(ids) ? ids : [])) {
+            const id = normalizeId(raw);
+            const key = String(id);
+            if (!counts.has(key)) order.push(id);
+            counts.set(key, (counts.get(key) || 0) + 1);
+        }
+        return { order, counts };
+    }
+
+    function buildCoverageDiagnosticItems(ids, locationMap, options = {}) {
+        const { order, counts } = countValidationIds(ids);
+        return order.map(id => {
+            const locations = locationMap.get(String(normalizeId(id))) || [];
+            const counted = counts.get(String(normalizeId(id))) || 1;
+            return {
+                id,
+                count: options.countLocations && locations.length ? locations.length : counted,
+                locations,
+            };
+        });
+    }
+
+    function pushDiagnosticSection(sections, key, title, items) {
+        const clean = (items || []).filter(Boolean);
+        if (!clean.length) return;
+        sections.push({ key, title, items: clean });
+    }
+
+    function buildSchemaDiagnosticItems(validation) {
+        const items = [];
+        for (const group of (validation?.invalidGroups || [])) {
+            items.push({ text: `그룹 스키마 오류: ${group.gid || `index ${group.index}`}` });
+        }
+        if (validation?.groupsCount === 0) items.push({ text: '그룹이 0개입니다.' });
+        if (validation && validation.knownCategoryIdsCount === 0) items.push({ text: '유효한 활성 카테고리 ID가 없습니다.' });
+        for (const item of (validation?.wrongGroups || [])) {
+            items.push({ text: `그룹 ID 불일치: #${item.id} expected=${item.expected ?? '-'} actual=${item.actual ?? '-'}` });
+        }
+        for (const item of (validation?.invalidTranslationType || [])) {
+            items.push({ text: `번역 타입 오류: #${item.id}` });
+        }
+        for (const item of (validation?.emptyTranslations || [])) {
+            items.push({ text: `빈 번역: #${item.id}` });
+        }
+        for (const item of (validation?.missingPlaceholders || [])) {
+            items.push({ text: `플레이스홀더 누락: #${item.id || '?'}` });
+        }
+        for (const item of (validation?.extraPlaceholders || [])) {
+            items.push({ text: `플레이스홀더 추가: #${item.id || '?'}` });
+        }
+        for (const item of (validation?.hanjaLike || [])) {
+            items.push({ text: `한자 잔존: #${item.id || item}` });
+        }
+        for (const item of (validation?.missingTField || [])) {
+            items.push({ text: `t 필드 누락: #${item.id || '?'}` });
+        }
+        for (const item of (validation?.invalidTType || [])) {
+            items.push({ text: `t 타입 오류: #${item.id || '?'}` });
+        }
+        for (const item of (validation?.invalidReasons || [])) {
+            items.push({ text: `reason 오류: #${item.id || item}` });
+        }
+        for (const item of (validation?.emptyFinals || [])) {
+            items.push({ text: `빈 최종안: #${item.id || item}` });
+        }
+        return items;
+    }
+
+    function buildBatchValidationDiagnostics(phaseKey, phaseResult) {
+        const validation = phaseResult?.validation;
+        if (!validation || validation.ok) return null;
+        const meta = getBatchValidationPhaseMeta(phaseKey);
+        const coverage = validation.coverage || null;
+        const locations = collectPhaseIdLocations(meta.key, phaseResult?.parsed);
+        const sections = [];
+
+        if (coverage) {
+            pushDiagnosticSection(
+                sections,
+                'missing',
+                '누락 ID',
+                buildCoverageDiagnosticItems(coverage.missing, locations)
+            );
+            pushDiagnosticSection(
+                sections,
+                'extra',
+                '외부 ID',
+                buildCoverageDiagnosticItems(coverage.extra, locations)
+            );
+            pushDiagnosticSection(
+                sections,
+                'duplicates',
+                '중복 ID',
+                buildCoverageDiagnosticItems(coverage.duplicates, locations, { countLocations: true })
+            );
+        }
+
+        pushDiagnosticSection(sections, 'schema', '스키마 문제', buildSchemaDiagnosticItems(validation));
+
+        const issues = summarizeValidationIssues(validation);
+        const counts = coverage ? ` (${coverage.actualCount}/${coverage.expectedCount})` : '';
+        return {
+            ok: false,
+            phaseKey: meta.key,
+            label: meta.label,
+            summary: `${meta.label} 검증 실패${counts}${issues.length ? ` - ${issues.join(', ')}` : ''}`,
+            sections,
+        };
+    }
+
+    function buildBatchValidationDiagnosticsForRun(run) {
+        if (!run) return [];
+        return ['phase12', 'phase3', 'phase45']
+            .map(key => buildBatchValidationDiagnostics(key, getPhaseResultForValidationKey(run, key)))
+            .filter(Boolean);
+    }
+
+    function formatBatchValidationDiagnosticReport(diagnostic) {
+        if (!diagnostic) return '';
+        const lines = [`# ${diagnostic.summary || `${diagnostic.label || 'Phase'} 검증 실패`}`];
+        for (const section of (diagnostic.sections || [])) {
+            lines.push('', `## ${section.title}`);
+            for (const item of (section.items || [])) {
+                if (item.text) {
+                    lines.push(`- ${item.text}`);
+                    continue;
+                }
+                const count = Number(item.count) > 1 ? ` x${item.count}` : '';
+                const loc = item.locations?.length ? ` @ ${item.locations.join(', ')}` : '';
+                lines.push(`- ${item.id}${count}${loc}`);
+            }
+        }
+        return lines.join('\n');
+    }
+
     function summarizeValidationIssues(validation) {
         if (!validation) return [];
         const tokens = [];
@@ -136,6 +325,7 @@
             renderBatchRunHeader(null);
             renderBatchPhaseStepper(null);
             renderBatchSummaryCards(null);
+            renderBatchValidationPanel(null);
             renderBatchConfigRow(null);
             updateBatchButtons(null);
             renderBatchTimeline(null);
@@ -149,6 +339,7 @@
         renderBatchRunHeader(run);
         renderBatchPhaseStepper(run);
         renderBatchSummaryCards(run);
+        renderBatchValidationPanel(run);
         renderBatchConfigRow(run);
 
         warningEl.textContent = run.storageStringId
@@ -178,6 +369,18 @@
         requestReviewRender('batch-run-render');
     }
 
+    // 배치 run 설정 줄에 수집 시각을 짧게 표시한다.
+    function formatBatchCollectedAt(value) {
+        if (!value) return '';
+        try {
+            const date = new Date(value);
+            if (Number.isNaN(date.getTime())) throw new Error('invalid date');
+            return date.toLocaleTimeString('ko-KR', { hour12: false });
+        } catch (_) {
+            return String(value).slice(0, 19).replace('T', ' ');
+        }
+    }
+
     // 사용 모델 미니 표시. 배치 활성 프롬프트 대신 Phase 슬롯 기준만 보여준다.
     function renderBatchConfigRow(run) {
         const el = $('.tw-batch-config-row', modalEl);
@@ -188,6 +391,7 @@
         if (run) {
             items.push({ k: '파일', v: `proj ${run.projectId || '?'} / file ${run.fileId || '?'} / lang ${run.languageId || '?'}` });
             if (run.page || run.pageSize) items.push({ k: '페이지', v: `${run.page || '?'} / ${run.pageSize || '?'}` });
+            if (run.createdAt) items.push({ k: '수집', v: formatBatchCollectedAt(run.createdAt) });
         }
         if (!items.length) { el.innerHTML = ''; return; }
         el.innerHTML = items.map(it => `
@@ -196,6 +400,112 @@
                 <span class="tw-batch-config-val">${escapeHtml(it.v)}</span>
             </span>
         `).join('');
+    }
+
+    function renderBatchValidationDetailsHtml(diagnostic) {
+        if (!diagnostic?.sections?.length) {
+            return '<div class="tw-batch-validation-note">상세 항목이 없습니다. JSON/로그 탭에서 원문 validation을 확인하세요.</div>';
+        }
+        return `<div class="tw-batch-validation-details">
+            ${diagnostic.sections.map(section => `
+                <div class="tw-batch-validation-section">
+                    <div class="tw-batch-validation-section-title">${escapeHtml(section.title)}</div>
+                    ${(section.items || []).map(item => {
+                        if (item.text) {
+                            return `<div class="tw-batch-validation-item">- ${escapeHtml(item.text)}</div>`;
+                        }
+                        const count = Number(item.count) > 1 ? ` x${item.count}` : '';
+                        const loc = item.locations?.length ? ` @ ${item.locations.join(', ')}` : '';
+                        return `<div class="tw-batch-validation-item">- ${escapeHtml(String(item.id))}${escapeHtml(count)}${escapeHtml(loc)}</div>`;
+                    }).join('')}
+                </div>
+            `).join('')}
+        </div>`;
+    }
+
+    function renderBatchValidationPanel(run) {
+        if (!modalEl) return;
+        const el = $('.tw-batch-validation-panel', modalEl);
+        if (!el) return;
+        const diagnostics = buildBatchValidationDiagnosticsForRun(run);
+        if (!diagnostics.length) {
+            el.classList.add('tw-hidden');
+            el.innerHTML = '';
+            batchValidationView.expanded = false;
+            return;
+        }
+
+        el.classList.remove('tw-hidden');
+        const expanded = !!batchValidationView.expanded;
+        el.innerHTML = diagnostics.map(diagnostic => `
+            <div class="tw-batch-validation-card" data-phase-key="${escapeHtml(diagnostic.phaseKey)}">
+                <div class="tw-batch-validation-head">
+                    <div class="tw-batch-validation-title">${escapeHtml(diagnostic.label)} 확인 필요</div>
+                    <div class="tw-batch-validation-summary">${escapeHtml(diagnostic.summary)}</div>
+                </div>
+                <div class="tw-batch-validation-actions">
+                    <button type="button" class="tw-btn tw-btn-ghost tw-btn-validation-toggle" data-validation-action="toggle" data-phase-key="${escapeHtml(diagnostic.phaseKey)}">${expanded ? '문제 ID 접기' : '문제 ID 보기'}</button>
+                    <button type="button" class="tw-btn tw-btn-ghost tw-btn-validation-copy" data-validation-action="copy" data-phase-key="${escapeHtml(diagnostic.phaseKey)}">검증 리포트 복사</button>
+                    <button type="button" class="tw-btn tw-btn-ghost tw-btn-validation-log" data-validation-action="log" data-phase-key="${escapeHtml(diagnostic.phaseKey)}">로그에서 보기</button>
+                </div>
+                ${expanded ? renderBatchValidationDetailsHtml(diagnostic) : '<div class="tw-batch-validation-note">자동 수정하지 않습니다. 문제 ID를 확인한 뒤 재실행 또는 별도 검토로 처리하세요.</div>'}
+            </div>
+        `).join('');
+    }
+
+    function getCurrentBatchValidationDiagnostic(phaseKey) {
+        const key = String(phaseKey || '');
+        const run = batchRun || restoreActiveBatchRun();
+        return buildBatchValidationDiagnosticsForRun(run).find(item => item.phaseKey === key) || null;
+    }
+
+    async function copyTextToClipboard(text) {
+        if (!navigator.clipboard?.writeText) throw new Error('clipboard API unavailable');
+        await navigator.clipboard.writeText(text);
+    }
+
+    async function onBatchValidationPanelClick(e) {
+        const btn = e.target.closest('[data-validation-action]');
+        if (!btn) return;
+        const action = btn.getAttribute('data-validation-action');
+        const phaseKey = btn.getAttribute('data-phase-key') || '';
+
+        if (action === 'toggle') {
+            batchValidationView.expanded = !batchValidationView.expanded;
+            renderBatchValidationPanel(batchRun || restoreActiveBatchRun());
+            return;
+        }
+
+        const diagnostic = getCurrentBatchValidationDiagnostic(phaseKey);
+        if (!diagnostic) {
+            toast('확인할 검증 실패 정보가 없습니다.', 'info');
+            return;
+        }
+
+        if (action === 'copy') {
+            const report = formatBatchValidationDiagnosticReport(diagnostic);
+            try {
+                await copyTextToClipboard(report);
+                toast(`검증 리포트 복사 완료 (${report.length.toLocaleString()}자)`, 'success');
+            } catch (error) {
+                derror('validation report copy 실패', error);
+                toast('검증 리포트 복사 실패: ' + (error?.message || error), 'error');
+            }
+            return;
+        }
+
+        if (action === 'log') {
+            const q = diagnostic.label || phaseKeyDisplayLabel(phaseKey);
+            logView.level = 'all';
+            logView.query = q;
+            setMainTab('logs');
+            const searchInput = $('.tw-log-search', modalEl);
+            const levelSelect = $('.tw-log-level', modalEl);
+            if (searchInput) searchInput.value = q;
+            if (levelSelect) levelSelect.value = 'all';
+            renderLogOutput();
+            toast(`로그 탭에서 "${q}" 항목으로 필터했어요`, 'info', 3000);
+        }
     }
 
     function openSegmentsOverlay() {

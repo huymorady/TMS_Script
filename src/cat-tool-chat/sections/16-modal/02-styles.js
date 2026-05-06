@@ -210,6 +210,23 @@ ${sharedThemeVars}
     word-break: break-word;
 }
 .tw-batch-warning:empty { display: none; }
+.tw-batch-validation-panel {
+    border: 1px solid #7c5c11; border-radius: 6px; background: #2a2212;
+    padding: 10px 12px; color: #fde68a; font-size: 11px; line-height: 1.5;
+    display: grid; gap: 10px;
+}
+.tw-batch-validation-head { display: flex; flex-direction: column; gap: 3px; margin-bottom: 8px; }
+.tw-batch-validation-title { color: #facc15; font-weight: 700; }
+.tw-batch-validation-summary { color: #fef3c7; word-break: break-word; }
+.tw-batch-validation-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.tw-batch-validation-actions .tw-btn { padding: 4px 8px; font-size: 11px; }
+.tw-batch-validation-details { display: grid; gap: 8px; max-height: 220px; overflow: auto; }
+.tw-batch-validation-section {
+    border-top: 1px solid rgba(251,191,36,0.25); padding-top: 7px;
+}
+.tw-batch-validation-section-title { color: #fbbf24; font-weight: 600; margin-bottom: 3px; }
+.tw-batch-validation-item { color: #fef3c7; word-break: break-word; }
+.tw-batch-validation-note { color: #d6b45d; font-size: 10px; }
 /* 사용 모델/프롬프트 미니 표시 (사이드바) */
 .tw-batch-config-row {
     display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 11px;

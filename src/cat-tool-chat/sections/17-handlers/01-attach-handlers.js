@@ -136,6 +136,8 @@
         // 배치 패널 요약 카드 → review 탭 점프
         const batchCards = $('.tw-batch-summary-cards', el);
         if (batchCards) batchCards.addEventListener('click', onBatchSummaryCardClick);
+        const validationPanel = $('.tw-batch-validation-panel', el);
+        if (validationPanel) validationPanel.addEventListener('click', onBatchValidationPanelClick);
 
         // 세그먼트 보기 버튼 / 오버레이 닫기
         const segBtn = $('.tw-btn-show-segments', el);
