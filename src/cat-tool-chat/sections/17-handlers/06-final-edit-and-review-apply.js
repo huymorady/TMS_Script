@@ -1,19 +1,19 @@
     function getBatchFinalText(id) {
         const run = batchRun || restoreActiveBatchRun();
-        if (!run?.phase3?.parsed || !run.phase3.validation?.ok) return '';
+        if (!run?.phase2?.parsed || !run.phase2.validation?.ok) return '';
         // 사용자 인라인 수정 override 우선
         const override = getReviewOverride(run.runId, id);
         if (typeof override === 'string') return override;
-        const phase3 = (run.phase3.parsed.translations || []).find(item => normalizeId(item.id) === normalizeId(id));
-        const revision = run.phase45?.validation?.ok
-            ? (run.phase45?.parsed?.revisions || []).find(item => normalizeId(item.id) === normalizeId(id))
+        const Phase2 = (run.phase2.parsed.translations || []).find(item => normalizeId(item.id) === normalizeId(id));
+        const revision = run.phase3?.validation?.ok
+            ? (run.phase3?.parsed?.revisions || []).find(item => normalizeId(item.id) === normalizeId(id))
             : null;
-        if (!phase3) return '';
-        return revision && revision.t !== null ? String(revision.t || '') : String(phase3.t || '');
+        if (!Phase2) return '';
+        return revision && revision.t !== null ? String(revision.t || '') : String(Phase2.t || '');
     }
 
     // 최종 후보 직접 수정은 원문/검수 후보를 함께 보며 편집할 수 있게 모달에서 처리한다.
-    //  - 좌측: 원문 / Phase3 / Phase4+5 (read-only)
+    //  - 좌측: 원문 / Phase 2 / Phase 3 (read-only)
     //  - 우측: 최종 후보 textarea (편집)
     // 단축키: Ctrl/Cmd+Enter 저장, Esc 취소
     function openInlineFinalEditor(stringId) {
@@ -37,13 +37,13 @@
         if (existing) existing.remove();
 
         const seg = (run.segments || []).find(s => normalizeId(s.id) === id);
-        const phase3 = (run.phase3?.parsed?.translations || []).find(it => normalizeId(it.id) === id);
-        const revision = run.phase45?.validation?.ok
-            ? (run.phase45?.parsed?.revisions || []).find(it => normalizeId(it.id) === id)
+        const Phase2 = (run.phase2?.parsed?.translations || []).find(it => normalizeId(it.id) === id);
+        const revision = run.phase3?.validation?.ok
+            ? (run.phase3?.parsed?.revisions || []).find(it => normalizeId(it.id) === id)
             : null;
         const sourceText = String(seg?.origin_string || '');
-        const phase3Text = String(phase3?.t || '');
-        const phase45Text = revision && revision.t !== null ? String(revision.t || '') : '';
+        const phase2Text = String(Phase2?.t || '');
+        const Phase3Text = revision && revision.t !== null ? String(revision.t || '') : '';
         const currentFinal = getBatchFinalText(id);
         const charLimit = Number(seg?.char_limit || 0) || 0;
 
@@ -63,11 +63,11 @@
             </div>
             <div class="tw-final-edit-section">
                 <span class="tw-final-edit-section-label">Phase 2 결과</span>
-                <div class="tw-final-edit-section-body${phase3Text ? '' : ' tw-empty'}">${phase3Text ? escapeHtml(phase3Text) : '(없음)'}</div>
+                <div class="tw-final-edit-section-body${phase2Text ? '' : ' tw-empty'}">${phase2Text ? escapeHtml(phase2Text) : '(없음)'}</div>
             </div>
             <div class="tw-final-edit-section">
                 <span class="tw-final-edit-section-label">Phase 3 수정</span>
-                <div class="tw-final-edit-section-body${phase45Text ? '' : ' tw-empty'}">${phase45Text ? escapeHtml(phase45Text) : '(수정 없음 / Phase4+5 미실행)'}</div>
+                <div class="tw-final-edit-section-body${Phase3Text ? '' : ' tw-empty'}">${Phase3Text ? escapeHtml(Phase3Text) : '(수정 없음 / Phase 3 미실행)'}</div>
             </div>
         </div>
         <div class="tw-final-edit-col">
@@ -128,11 +128,11 @@
             return false;
         }
         const text = String(newText == null ? '' : newText);
-        const phase3 = (run.phase3?.parsed?.translations || []).find(it => normalizeId(it.id) === id);
-        const revision = run.phase45?.validation?.ok
-            ? (run.phase45?.parsed?.revisions || []).find(it => normalizeId(it.id) === id)
+        const Phase2 = (run.phase2?.parsed?.translations || []).find(it => normalizeId(it.id) === id);
+        const revision = run.phase3?.validation?.ok
+            ? (run.phase3?.parsed?.revisions || []).find(it => normalizeId(it.id) === id)
             : null;
-        const original = revision && revision.t !== null ? String(revision.t || '') : String(phase3?.t || '');
+        const original = revision && revision.t !== null ? String(revision.t || '') : String(Phase2?.t || '');
         const override = getReviewOverride(run.runId, id);
         if (text === original) {
             if (override !== null && !clearReviewOverride(run.runId, id)) {
@@ -195,11 +195,11 @@
         // 배치 원본과 동일하면 override 제거 (의미 없는 빈 override 누적 방지)
         const override = getReviewOverride(run.runId, id);
         // 원본 텍스트 (override 무시 버전) 계산
-        const phase3 = (run.phase3?.parsed?.translations || []).find(it => normalizeId(it.id) === id);
-        const revision = run.phase45?.validation?.ok
-            ? (run.phase45?.parsed?.revisions || []).find(it => normalizeId(it.id) === id)
+        const Phase2 = (run.phase2?.parsed?.translations || []).find(it => normalizeId(it.id) === id);
+        const revision = run.phase3?.validation?.ok
+            ? (run.phase3?.parsed?.revisions || []).find(it => normalizeId(it.id) === id)
             : null;
-        const original = revision && revision.t !== null ? String(revision.t || '') : String(phase3?.t || '');
+        const original = revision && revision.t !== null ? String(revision.t || '') : String(Phase2?.t || '');
         if (newText === original) {
             if (override !== null && !clearReviewOverride(run.runId, id)) {
                 return reportReviewOverrideSaveFailure(id, '삭제');
@@ -217,8 +217,8 @@
 
     function getReviewTranslationIds() {
         const run = batchRun || restoreActiveBatchRun();
-        if (!run?.phase3?.parsed || !run.phase3.validation?.ok) return [];
-        return (run.phase3.parsed.translations || []).map(item => normalizeId(item.id));
+        if (!run?.phase2?.parsed || !run.phase2.validation?.ok) return [];
+        return (run.phase2.parsed.translations || []).map(item => normalizeId(item.id));
     }
 
     function getSelectedReviewIds() {
@@ -228,14 +228,14 @@
             .filter(id => Number.isFinite(Number(id)));
     }
 
-    // Phase 4+5에서 실제 수정이 일어났거나 직접 수정된 ID만 (no-op 유지는 제외)
+    // Phase 3에서 실제 수정이 일어났거나 직접 수정된 ID만 (no-op 유지는 제외)
     function getEditedReviewIds() {
         const run = batchRun || restoreActiveBatchRun();
-        if (!run?.phase3?.parsed || !run.phase3.validation?.ok) return [];
-        const phase3Map = new Map((run.phase3.parsed.translations || []).map(it => [normalizeId(it.id), it]));
-        const revisionMap = new Map(((run.phase45?.parsed?.revisions) || []).map(it => [normalizeId(it.id), it]));
+        if (!run?.phase2?.parsed || !run.phase2.validation?.ok) return [];
+        const Phase2Map = new Map((run.phase2.parsed.translations || []).map(it => [normalizeId(it.id), it]));
+        const revisionMap = new Map(((run.phase3?.parsed?.revisions) || []).map(it => [normalizeId(it.id), it]));
         const ids = [];
-        for (const [id, p3] of phase3Map) {
+        for (const [id, p3] of Phase2Map) {
             if (typeof getReviewOverride(run.runId, id) === 'string') { ids.push(id); continue; }
             const rev = revisionMap.get(id);
             if (rev && typeof rev.t === 'string' && rev.t !== p3.t) ids.push(id);
@@ -307,7 +307,7 @@
         try {
             const run = batchRun || restoreActiveBatchRun();
             if (run?.runId) {
-                const phase = run.phase45?.validation?.ok ? 'phase45' : 'phase3';
+                const phase = run.phase3?.validation?.ok ? 'phase3' : 'phase2';
                 recordAppliedFromBatch(id, run.runId, phase, text);
             }
         } catch (err) {
@@ -384,10 +384,10 @@
 
         let prunedActive = 0;
         if (activeRunId && all[activeRunId]) {
-            const phase3Ids = new Set((knownRuns[activeRunId]?.phase3?.parsed?.translations || []).map(it => normalizeId(it.id)));
-            if (phase3Ids.size) {
+            const Phase2Ids = new Set((knownRuns[activeRunId]?.phase2?.parsed?.translations || []).map(it => normalizeId(it.id)));
+            if (Phase2Ids.size) {
                 for (const itemId of Object.keys(all[activeRunId])) {
-                    if (!phase3Ids.has(normalizeId(itemId))) prunedActive += 1;
+                    if (!Phase2Ids.has(normalizeId(itemId))) prunedActive += 1;
                 }
             }
         }
@@ -397,7 +397,7 @@
             return;
         }
         const msg = `- 알려지지 않은 run: ${orphanRunIds.length}개 (항목 ${orphanItems}개)\n` +
-            (prunedActive ? `- 활성 run 내 phase3에 없는 항목: ${prunedActive}개\n` : '') +
+            (prunedActive ? `- 활성 run 내 Phase2에 없는 항목: ${prunedActive}개\n` : '') +
             (staleActiveRunId ? `- stale activeRunId 정리: ${staleActiveRunId}\n` : '') +
             `\n총 ${removableItems}개 항목을 삭제합니다. 진행하시겠습니까?`;
         const ok = await twConfirm({ title: '직접 수정 데이터 정리', message: msg, danger: true });

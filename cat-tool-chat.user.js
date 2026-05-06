@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.40
+// @version      0.8.41
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,7 +14,7 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.40)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.41)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~307
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............  ~529
@@ -30,13 +30,13 @@
     //   §12 리뷰 override (run+id 키)                          ............ ~4635
     //   §13 batch → chat 시드 (importBatchResultToChat)        ............ ~5006
     //   §14 컨텍스트 수집 / 프롬프트 조립 (§14a/§14b)         ............ ~5100
-    //   §15 Batch workflow state + prompt builders             ............ ~5173
-    //   §16 모달 UI (HTML 템플릿 + CSS)                        ............ ~5993
-    //   §17 이벤트 핸들러 (배치/리뷰/세션/워크스페이스)        ............ ~7484
-    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ........... ~10927
-    //   §19 채팅 흐름                                          ........... ~11142
-    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ........... ~11587
-    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ........... ~13366
+    //   §15 Batch workflow state + prompt builders             ............ ~5190
+    //   §16 모달 UI (HTML 템플릿 + CSS)                        ............ ~6015
+    //   §17 이벤트 핸들러 (배치/리뷰/세션/워크스페이스)        ............ ~7506
+    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ........... ~10937
+    //   §19 채팅 흐름                                          ........... ~11152
+    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ........... ~11597
+    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ........... ~13380
     // ========================================================================
     // 버전 주석 정책 (v0.7.15~):
     //   - v0.7.x : 변경 맥락이 살아있을 동안 inline 유지
@@ -307,7 +307,13 @@ ${buildTmsUiThemeVars(rootSelector)}
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.40';
+    const SCRIPT_VERSION = '0.8.41';
+
+    const PHASE_TAGS = Object.freeze({
+        PHASE1: 'phase1',
+        PHASE2: 'phase2',
+        PHASE3: 'phase3',
+    });
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -326,21 +332,21 @@ ${buildTmsUiThemeVars(rootSelector)}
         OVERRIDE_WRITE_COUNTER: 'tms_workflow_override_write_counter', // override 쓰기 누적 카운터 (threshold마다 백업 트리거)
         SESSION_WRITE_COUNTER: 'tms_workflow_session_write_counter', // 세션 쓰기 누적 카운터
         ACTIVITY_LOG: 'tms_workflow_activity_log_v1', // Activity ring (감사 로그). 메모리 + LS 동기화.
-        // Phase 1+2 출력의 active_categories와 짝을 이루는 카테고리별 세부 가이드라인.
+        // Phase 1 출력의 active_categories와 짝을 이루는 카테고리별 세부 가이드라인.
         //   구조: { [id:number]: { name:string, content:string } }. id 0–21 (V3.1 프롬프트 명세).
         //   프로젝트 파일별로 동기화되지 않는 전역 설정.
         CATEGORY_GUIDELINES: 'tms_workflow_category_guidelines_v1',
         // 카테고리 가이드라인 주입 전역 활성화 스위치 (boolean, 기본 true).
-        //   중/한 게임 번역 외 프롬프트에서는 false로 두면 Phase 3/4+5 프롬프트에 카테고리 블록이 주입되지 않는다.
+        //   중/한 게임 번역 외 프롬프트에서는 false로 두면 Phase 2/3 프롬프트에 카테고리 블록이 주입되지 않는다.
         CATEGORY_GUIDELINES_ENABLED: 'tms_workflow_category_guidelines_enabled_v1',
         // 테스트/디버깅용. ON이면 phase 실행 시 LLM에 전달한 prompt 본문을
         //   run.promptLog에 누적 저장한다 (phase당 최근 3건 + 총 1MB cap).
         //   기본 false. 용량 압박이 있으면 즉시 OFF로 되돌리는 테스트/디버깅용 설정.
         VERBOSE_PROMPT_LOG_ENABLED: 'tms_workflow_verbose_prompt_log_enabled_v1',
-        // Phase별 프롬프트 슬롯 (3개). 구조: { phase12?:string, phase3?:string, phase45?:string }
+        // Phase별 프롬프트 슬롯 (3개). 구조: { phase1?:string, phase2?:string, phase3?:string }
         //   각 슬롯 본문은 사용자 편집 가능하며 비어 있거나 미설정 시 기존
         //   getWorkflowBasePrompt() (chat 프롬프트 목록 기반)로 폴백한다.
-        //   내부 키는 phase12 / phase3 / phase45 (run.phaseXX 데이터 호환), 표시명은
+        //   내부 키는 phase1 / phase2 / phase3, 표시명은
         //   설정 탭에서 Phase 1 / Phase 2 / Phase 3.
         BATCH_PHASE_PROMPTS: 'tms_workflow_batch_phase_prompts_v1',
         // Phase frame/default seed 설정. 코드 fallback을 LS 설정으로 감싸
@@ -364,7 +370,7 @@ ${buildTmsUiThemeVars(rootSelector)}
 
     // IndexedDB ring 백업 설정. LS 손실(quota/수동 삭제/다른 유저스크립트 충돌) 시 복구용.
     // 대상: REVIEW_OVERRIDES 전체 + BATCH_RUNS (raw 제외) + SESSIONS 전체. raw segments/raw LLM 응답은 백업하지 않음 (크기 이유).
-    // trigger: override 수정 누적 OVERRIDE_BACKUP_THRESHOLD회 또는 phase45 완료.
+    // trigger: override 수정 누적 OVERRIDE_BACKUP_THRESHOLD회 또는 Phase 3 완료.
     const BACKUP_DB_NAME = 'tms-workflow-backup';
     const BACKUP_DB_VERSION = 1;
     const BACKUP_STORE = 'snapshots';
@@ -381,7 +387,7 @@ ${buildTmsUiThemeVars(rootSelector)}
         content: '',
     };
 
-    // Phase 1+2 출력의 active_categories[].id와 일치하는 22개 카테고리 카탈로그.
+    // Phase 1 출력의 active_categories[].id와 일치하는 22개 카테고리 카탈로그.
     //   V3.1 워크플로우 프롬프트 명세 그대로. 0번은 항상 활성(공통 가이드라인).
     //   실제 가이드라인 텍스트는 LS_KEYS.CATEGORY_GUIDELINES에 사용자가 채워 넣음.
     const CATEGORY_CATALOG_VERSION = 1;
@@ -418,14 +424,14 @@ ${buildTmsUiThemeVars(rootSelector)}
     const MODELS = ['claude-sonnet-4-6', 'gpt-5.2-chat', 'deepseek-v3'];
 
     const PHASE_DISPLAY_LABELS = Object.freeze({
-        '1+2': 'Phase 1',
-        '3': 'Phase 2',
-        '4+5': 'Phase 3',
+        [PHASE_TAGS.PHASE1]: 'Phase 1',
+        [PHASE_TAGS.PHASE2]: 'Phase 2',
+        [PHASE_TAGS.PHASE3]: 'Phase 3',
     });
     const PHASE_KEY_DISPLAY_LABELS = Object.freeze({
-        phase12: PHASE_DISPLAY_LABELS['1+2'],
-        phase3: PHASE_DISPLAY_LABELS['3'],
-        phase45: PHASE_DISPLAY_LABELS['4+5'],
+        phase1: PHASE_DISPLAY_LABELS[PHASE_TAGS.PHASE1],
+        phase2: PHASE_DISPLAY_LABELS[PHASE_TAGS.PHASE2],
+        phase3: PHASE_DISPLAY_LABELS[PHASE_TAGS.PHASE3],
     });
     function phaseDisplayLabel(phaseTag) {
         const key = String(phaseTag || '');
@@ -436,8 +442,8 @@ ${buildTmsUiThemeVars(rootSelector)}
     }
     function phaseDisplayText(text) {
         return String(text == null ? '' : text)
-            .replace(/\bphase=(1\+2|4\+5|3)\b/g, (_, tag) => `phase=${phaseDisplayLabel(tag)}`)
-            .replace(/\[CURRENT_PHASE: (1\+2|4\+5|3)\]/g, (_, tag) => `[CURRENT_PHASE: ${phaseDisplayLabel(tag)}]`);
+            .replace(/\bphase=(phase1|phase2|phase3)\b/g, (_, tag) => `phase=${phaseDisplayLabel(tag)}`)
+            .replace(/\[CURRENT_PHASE: (phase1|phase2|phase3)\]/g, (_, tag) => `[CURRENT_PHASE: ${phaseDisplayLabel(tag)}]`);
     }
 
     const _pendingSettingsCommits = new Set();
@@ -490,18 +496,18 @@ ${buildTmsUiThemeVars(rootSelector)}
     });
     // BATCH_STATUS_LABELS: 실제 사용되는 batchRun.status값 모음.
     // - idle / collecting / ready: 초기~수집 단계
-    // - phase12_ready / phase3_ready / phase45_ready: 각 Phase 완료 단계 (검증 ok=true)
+    // - phase1_ready / phase2_ready / phase3_ready: 각 Phase 완료 단계 (검증 ok=true)
     // - failed / stale: 오류행 혹은 저장본 불일치
     const BATCH_STATUS_LABELS = {
         idle: '대기 중',
         collecting: '수집 중',
         ready: '수집 완료',
-        phase12_running: 'Phase 1 실행 중',
-        phase12_ready: 'Phase 1 완료',
-        phase3_running: 'Phase 2 실행 중',
-        phase3_ready: 'Phase 2 완료',
-        phase45_running: 'Phase 3 실행 중',
-        phase45_ready: 'Phase 3 완료',
+        phase1_running: 'Phase 1 실행 중',
+        phase1_ready: 'Phase 1 완료',
+        phase2_running: 'Phase 2 실행 중',
+        phase2_ready: 'Phase 2 완료',
+        phase3_running: 'Phase 3 실행 중',
+        phase3_ready: 'Phase 3 완료',
         failed: '오류',
         stale: '저장본 불일치',
     };
@@ -1306,12 +1312,12 @@ ${buildTmsUiThemeVars(rootSelector)}
     }
 
     function hasBlockingRepairIssues(phaseTag, validation) {
-        if (phaseTag === '1+2') {
+        if (phaseTag === PHASE_TAGS.PHASE1) {
             return hasItems(validation?.invalidGroups) ||
                 (Number.isFinite(Number(validation?.groupsCount)) && Number(validation.groupsCount) <= 0) ||
                 (Number.isFinite(Number(validation?.knownCategoryIdsCount)) && Number(validation.knownCategoryIdsCount) <= 0);
         }
-        if (phaseTag === '3') {
+        if (phaseTag === PHASE_TAGS.PHASE2) {
             return hasItems(validation?.wrongGroups) ||
                 hasItems(validation?.invalidTranslationType) ||
                 hasItems(validation?.emptyTranslations) ||
@@ -1319,7 +1325,7 @@ ${buildTmsUiThemeVars(rootSelector)}
                 hasItems(validation?.extraPlaceholders) ||
                 hasItems(validation?.hanjaLike);
         }
-        if (phaseTag === '4+5') {
+        if (phaseTag === PHASE_TAGS.PHASE3) {
             return hasItems(validation?.wrongGroups) ||
                 hasItems(validation?.missingTField) ||
                 hasItems(validation?.invalidTType) ||
@@ -1359,7 +1365,7 @@ ${buildTmsUiThemeVars(rootSelector)}
         return JSON.parse(JSON.stringify(value));
     }
 
-    function repairPhase12ExtraIds(parsed, allowedIds) {
+    function repairPhase1ExtraIds(parsed, allowedIds) {
         const allowed = new Set((allowedIds || []).map(id => String(normalizeId(id))));
         const next = clonePlainJson(parsed);
         const removedIds = [];
@@ -1380,7 +1386,7 @@ ${buildTmsUiThemeVars(rootSelector)}
         return { parsed: next, removedIds, removedGroups };
     }
 
-    function repairPhase3ExtraIds(parsed, allowedIds) {
+    function repairPhase2ExtraIds(parsed, allowedIds) {
         const allowed = new Set((allowedIds || []).map(id => String(normalizeId(id))));
         const next = clonePlainJson(parsed);
         const removedIds = [];
@@ -1392,7 +1398,7 @@ ${buildTmsUiThemeVars(rootSelector)}
         return { parsed: next, removedIds, removedGroups: [] };
     }
 
-    function repairPhase45ExtraIds(parsed, allowedIds) {
+    function repairPhase3ExtraIds(parsed, allowedIds) {
         const allowed = new Set((allowedIds || []).map(id => String(normalizeId(id))));
         const next = clonePlainJson(parsed);
         const removedIds = [];
@@ -1410,11 +1416,11 @@ ${buildTmsUiThemeVars(rootSelector)}
             return { applied: false, reason: classification.reason, threshold: classification.threshold };
         }
 
-        const result = phaseTag === '1+2'
-            ? repairPhase12ExtraIds(parsed, allowedIds)
-            : phaseTag === '3'
-                ? repairPhase3ExtraIds(parsed, allowedIds)
-                : repairPhase45ExtraIds(parsed, allowedIds);
+        const result = phaseTag === PHASE_TAGS.PHASE1
+            ? repairPhase1ExtraIds(parsed, allowedIds)
+            : phaseTag === PHASE_TAGS.PHASE2
+                ? repairPhase2ExtraIds(parsed, allowedIds)
+                : repairPhase3ExtraIds(parsed, allowedIds);
         const removedIds = Array.from(new Set(result.removedIds.map(normalizeId)));
         return {
             applied: removedIds.length > 0,
@@ -1540,7 +1546,7 @@ ${buildTmsUiThemeVars(rootSelector)}
     }
 
     // 토큰 카운트 기반 missing 검사. src 카운트 > dst 카운트인 토큰만 반환.
-    // 반환 형식: [{ token, expected, actual }] — Phase3/45 검증의 missingPlaceholders로 그대로 쓸 수 있음.
+    // 반환 형식: [{ token, expected, actual }] — Phase 2/3 검증의 missingPlaceholders로 그대로 쓸 수 있음.
     function diffPlaceholderCounts(srcText, dstText) {
         const src = countPlaceholders(srcText);
         const dst = countPlaceholders(dstText);
@@ -1603,7 +1609,7 @@ ${buildTmsUiThemeVars(rootSelector)}
 
     function repairParsedEscapedControlTokens(phaseTag, parsed, segmentSource) {
         const sourceById = new Map((segmentSource || []).map(seg => [normalizeId(seg.id), seg]));
-        const listKey = phaseTag === '3' ? 'translations' : phaseTag === '4+5' ? 'revisions' : null;
+        const listKey = phaseTag === PHASE_TAGS.PHASE2 ? 'translations' : phaseTag === PHASE_TAGS.PHASE3 ? 'revisions' : null;
         if (!listKey || !Array.isArray(parsed?.[listKey])) {
             return { applied: false, parsed, metadata: null };
         }
@@ -1791,9 +1797,9 @@ ${buildTmsUiThemeVars(rootSelector)}
         return { rows, noChanges: false, malformedRows };
     }
 
-    function buildPhase12GroupById(phase12) {
+    function buildPhase1GroupById(phase1) {
         const out = new Map();
-        for (const group of (phase12?.groups || [])) {
+        for (const group of (phase1?.groups || [])) {
             for (const id of (group?.ids || [])) {
                 out.set(normalizeId(id), String(group?.gid ?? ''));
             }
@@ -1801,27 +1807,27 @@ ${buildTmsUiThemeVars(rootSelector)}
         return out;
     }
 
-    function buildPhase3TranslationById(phase3) {
-        return new Map((phase3?.translations || []).map(item => [normalizeId(item?.id), item]));
+    function buildPhase2TranslationById(phase2) {
+        return new Map((phase2?.translations || []).map(item => [normalizeId(item?.id), item]));
     }
 
-    function getPhase12Ids(phase12) {
+    function getPhase1Ids(phase1) {
         const out = [];
-        for (const group of (phase12?.groups || [])) {
+        for (const group of (phase1?.groups || [])) {
             for (const id of (group?.ids || [])) out.push(normalizeId(id));
         }
         return out;
     }
 
-    function getPhase3Ids(phase3) {
-        return (phase3?.translations || []).map(item => normalizeId(item?.id));
+    function getPhase2Ids(phase2) {
+        return (phase2?.translations || []).map(item => normalizeId(item?.id));
     }
 
     function getBatchPhaseExpectedIds(phaseTag, context = {}) {
         const explicit = Array.isArray(context.expectedIds) ? context.expectedIds.map(normalizeId) : [];
         if (explicit.length) return explicit;
-        if (phaseTag === '3') return getPhase12Ids(context.phase12);
-        if (phaseTag === '4+5') return getPhase3Ids(context.phase3);
+        if (phaseTag === PHASE_TAGS.PHASE2) return getPhase1Ids(context.phase1);
+        if (phaseTag === PHASE_TAGS.PHASE3) return getPhase2Ids(context.phase2);
         return [];
     }
 
@@ -1846,15 +1852,15 @@ ${buildTmsUiThemeVars(rootSelector)}
     }
 
     function getParsedBatchPhaseRowIds(phaseTag, parsed) {
-        if (phaseTag === '3') return (parsed?.translations || []).map(item => normalizeId(item?.id));
-        if (phaseTag === '4+5') return (parsed?.revisions || []).map(item => normalizeId(item?.id));
+        if (phaseTag === PHASE_TAGS.PHASE2) return (parsed?.translations || []).map(item => normalizeId(item?.id));
+        if (phaseTag === PHASE_TAGS.PHASE3) return (parsed?.revisions || []).map(item => normalizeId(item?.id));
         return [];
     }
 
     function wrapPhase2TsvOutput(rawText, context = {}) {
         const parsedTsv = parseSimpleTsvRows(rawText);
-        const expectedIds = getBatchPhaseExpectedIds('3', context);
-        const groupById = buildPhase12GroupById(context.phase12);
+        const expectedIds = getBatchPhaseExpectedIds(PHASE_TAGS.PHASE2, context);
+        const groupById = buildPhase1GroupById(context.phase1);
         const translations = parsedTsv.rows.map(row => ({
             id: row.id,
             gid: groupById.get(row.id) || '',
@@ -1863,7 +1869,7 @@ ${buildTmsUiThemeVars(rootSelector)}
         return {
             parsed: {
                 attempt_id: String(context.attemptId ?? context.attempt_id ?? ''),
-                phase: '3',
+                phase: PHASE_TAGS.PHASE2,
                 translations,
             },
             sourceFormat: 'tsv',
@@ -1875,8 +1881,8 @@ ${buildTmsUiThemeVars(rootSelector)}
         };
     }
 
-    function buildPhase3RevisionFromRow(row, phase3ById) {
-        const original = phase3ById.get(row.id);
+    function buildPhase2RevisionFromRow(row, phase2ById) {
+        const original = phase2ById.get(row.id);
         return {
             id: row.id,
             gid: String(original?.gid ?? ''),
@@ -1887,8 +1893,8 @@ ${buildTmsUiThemeVars(rootSelector)}
 
     function wrapPhase3TsvOutput(rawText, context = {}) {
         const parsedTsv = parseSimpleTsvRows(rawText);
-        const expectedIds = getBatchPhaseExpectedIds('4+5', context);
-        const phase3ById = buildPhase3TranslationById(context.phase3);
+        const expectedIds = getBatchPhaseExpectedIds(PHASE_TAGS.PHASE3, context);
+        const phase2ById = buildPhase2TranslationById(context.phase2);
         const rowsById = new Map();
         for (const row of parsedTsv.rows) {
             const list = rowsById.get(row.id) || [];
@@ -1901,9 +1907,9 @@ ${buildTmsUiThemeVars(rootSelector)}
             const rows = rowsById.get(id) || [];
             if (rows.length) {
                 consumed.set(id, 1);
-                return buildPhase3RevisionFromRow(rows[0], phase3ById);
+                return buildPhase2RevisionFromRow(rows[0], phase2ById);
             }
-            const original = phase3ById.get(id);
+            const original = phase2ById.get(id);
             return {
                 id,
                 gid: String(original?.gid ?? ''),
@@ -1918,13 +1924,13 @@ ${buildTmsUiThemeVars(rootSelector)}
                 consumed.set(row.id, used - 1);
                 continue;
             }
-            revisions.push(buildPhase3RevisionFromRow(row, phase3ById));
+            revisions.push(buildPhase2RevisionFromRow(row, phase2ById));
         }
 
         return {
             parsed: {
                 attempt_id: String(context.attemptId ?? context.attempt_id ?? ''),
-                phase: '4+5',
+                phase: PHASE_TAGS.PHASE3,
                 revisions,
             },
             sourceFormat: 'tsv',
@@ -1951,8 +1957,8 @@ ${buildTmsUiThemeVars(rootSelector)}
                 ),
             };
         } catch (jsonError) {
-            if (phaseTag === '3') return wrapPhase2TsvOutput(rawText, context);
-            if (phaseTag === '4+5') return wrapPhase3TsvOutput(rawText, context);
+            if (phaseTag === PHASE_TAGS.PHASE2) return wrapPhase2TsvOutput(rawText, context);
+            if (phaseTag === PHASE_TAGS.PHASE3) return wrapPhase3TsvOutput(rawText, context);
             throw jsonError;
         }
     }
@@ -2128,19 +2134,19 @@ ${buildTmsUiThemeVars(rootSelector)}
         return error;
     }
 
-    function collectPhase12CategoryIds(phase12Compact) {
+    function collectPhase1CategoryIds(Phase1Compact) {
         const out = [];
-        if (Array.isArray(phase12Compact?.cats)) {
-            out.push(...phase12Compact.cats);
+        if (Array.isArray(Phase1Compact?.cats)) {
+            out.push(...Phase1Compact.cats);
         }
-        const groups = Array.isArray(phase12Compact?.groups) ? phase12Compact.groups : [];
+        const groups = Array.isArray(Phase1Compact?.groups) ? Phase1Compact.groups : [];
         for (const group of groups) {
             if (Array.isArray(group?.cats)) out.push(...group.cats);
         }
         return out;
     }
 
-    function collectKnownPhase12CategoryIds(categoryIds) {
+    function collectKnownPhase1CategoryIds(categoryIds) {
         const out = [];
         if (Array.isArray(categoryIds)) {
             for (const value of categoryIds) {
@@ -2151,14 +2157,14 @@ ${buildTmsUiThemeVars(rootSelector)}
         return out;
     }
 
-    function validatePhase12Compact(phase12Compact, segmentSource) {
+    function validatePhase1Compact(Phase1Compact, segmentSource) {
         const expectedIds = segmentSource.map(seg => normalizeId(seg.id));
-        const groups = Array.isArray(phase12Compact?.groups) ? phase12Compact.groups : [];
+        const groups = Array.isArray(Phase1Compact?.groups) ? Phase1Compact.groups : [];
         const groupedIds = groups.flatMap(group => Array.isArray(group.ids) ? group.ids.map(normalizeId) : []);
         const coverage = analyzeIdCoverage(expectedIds, groupedIds);
-        const categoryIds = collectPhase12CategoryIds(phase12Compact);
-        const knownCategoryIds = collectKnownPhase12CategoryIds(categoryIds);
-        const hasTopLevelCats = Array.isArray(phase12Compact?.cats);
+        const categoryIds = collectPhase1CategoryIds(Phase1Compact);
+        const knownCategoryIds = collectKnownPhase1CategoryIds(categoryIds);
+        const hasTopLevelCats = Array.isArray(Phase1Compact?.cats);
         const groupsMissingCats = groups
             .map((group, index) => ({ group, index }))
             .filter(({ group }) => !Array.isArray(group?.cats))
@@ -2174,7 +2180,7 @@ ${buildTmsUiThemeVars(rootSelector)}
             .map(({ group, index }) => ({ index, gid: group.gid || null }));
 
         return {
-            ok: phase12Compact?.phase === '1+2' &&
+            ok: Phase1Compact?.phase === PHASE_TAGS.PHASE1 &&
                 groups.length > 0 &&
                 coverage.ok &&
                 categoryContractOk &&
@@ -2189,9 +2195,9 @@ ${buildTmsUiThemeVars(rootSelector)}
         };
     }
 
-    function buildExpectedGroupMap(phase12Compact) {
+    function buildExpectedGroupMap(Phase1Compact) {
         const expectedGroupById = new Map();
-        for (const group of (phase12Compact?.groups || [])) {
+        for (const group of (Phase1Compact?.groups || [])) {
             for (const id of (group.ids || [])) {
                 expectedGroupById.set(normalizeId(id), group.gid);
             }
@@ -2325,10 +2331,10 @@ ${buildTmsUiThemeVars(rootSelector)}
         return { charLimitOver, placeholderOrderMismatch, tbTermsMissed, escapedTagMismatch, urlMismatch, numberSequenceMismatch };
     }
 
-    function validatePhase3Compact(phase12Compact, phase3Compact, segmentSource, options = {}) {
+    function validatePhase2Compact(Phase1Compact, Phase2Compact, segmentSource, options = {}) {
         const expectedIds = segmentSource.map(seg => normalizeId(seg.id));
-        const expectedGroupById = buildExpectedGroupMap(phase12Compact);
-        const translations = Array.isArray(phase3Compact?.translations) ? phase3Compact.translations : [];
+        const expectedGroupById = buildExpectedGroupMap(Phase1Compact);
+        const translations = Array.isArray(Phase2Compact?.translations) ? Phase2Compact.translations : [];
         const actualIds = translations.map(item => normalizeId(item.id));
         const coverage = analyzeIdCoverage(expectedIds, actualIds);
 
@@ -2383,7 +2389,7 @@ ${buildTmsUiThemeVars(rootSelector)}
         const warnings = computeTranslationWarnings(translations, sourceById, options.tbTerms, options.tbMatch);
 
         return {
-            ok: phase3Compact?.phase === '3' &&
+            ok: Phase2Compact?.phase === PHASE_TAGS.PHASE2 &&
                 coverage.ok &&
                 wrongGroups.length === 0 &&
                 invalidTranslationType.length === 0 &&
@@ -2404,19 +2410,19 @@ ${buildTmsUiThemeVars(rootSelector)}
         };
     }
 
-    function validatePhase45Compact(phase3Compact, phase45Compact, segmentSource, options = {}) {
-        const translations = Array.isArray(phase3Compact?.translations) ? phase3Compact.translations : [];
+    function validatePhase3Compact(Phase2Compact, Phase3Compact, segmentSource, options = {}) {
+        const translations = Array.isArray(Phase2Compact?.translations) ? Phase2Compact.translations : [];
         const expectedIds = translations.map(item => normalizeId(item.id));
-        const phase3ById = new Map(translations.map(item => [normalizeId(item.id), item]));
-        const revisions = Array.isArray(phase45Compact?.revisions) ? phase45Compact.revisions : [];
+        const Phase2ById = new Map(translations.map(item => [normalizeId(item.id), item]));
+        const revisions = Array.isArray(Phase3Compact?.revisions) ? Phase3Compact.revisions : [];
         const actualIds = revisions.map(item => normalizeId(item.id));
         const coverage = analyzeIdCoverage(expectedIds, actualIds);
 
         const wrongGroups = revisions
-            .filter(item => phase3ById.get(normalizeId(item.id))?.gid !== item.gid)
+            .filter(item => Phase2ById.get(normalizeId(item.id))?.gid !== item.gid)
             .map(item => ({
                 id: normalizeId(item.id),
-                expected: phase3ById.get(normalizeId(item.id))?.gid,
+                expected: Phase2ById.get(normalizeId(item.id))?.gid,
                 actual: item.gid,
             }));
 
@@ -2428,10 +2434,10 @@ ${buildTmsUiThemeVars(rootSelector)}
             .filter(item => Object.prototype.hasOwnProperty.call(item, 't') && item.t !== null && typeof item.t !== 'string')
             .map(item => normalizeId(item.id));
 
-        // phase3와 동일한 텍스트가 들어온 revision은 사실상 no-op으로 간주 → reason 요구에서 제외
+        // Phase2와 동일한 텍스트가 들어온 revision은 사실상 no-op으로 간주 → reason 요구에서 제외
         const effectiveNoOpIds = new Set(
             revisions
-                .filter(item => typeof item.t === 'string' && item.t === (phase3ById.get(normalizeId(item.id))?.t ?? null))
+                .filter(item => typeof item.t === 'string' && item.t === (Phase2ById.get(normalizeId(item.id))?.t ?? null))
                 .map(item => normalizeId(item.id))
         );
 
@@ -2447,8 +2453,8 @@ ${buildTmsUiThemeVars(rootSelector)}
         const emptyFinals = [];
         for (const item of revisions) {
             const id = normalizeId(item.id);
-            const phase3Text = phase3ById.get(id)?.t || '';
-            const finalText = item.t === null ? phase3Text : (typeof item.t === 'string' ? item.t : '');
+            const phase2Text = Phase2ById.get(id)?.t || '';
+            const finalText = item.t === null ? phase2Text : (typeof item.t === 'string' ? item.t : '');
             finalTextById.set(id, finalText);
             if (!finalText.trim()) emptyFinals.push(id);
         }
@@ -2492,7 +2498,7 @@ ${buildTmsUiThemeVars(rootSelector)}
         const warnings = computeTranslationWarnings(warnInputs, sourceById, options.tbTerms, options.tbMatch);
 
         return {
-            ok: phase45Compact?.phase === '4+5' &&
+            ok: Phase3Compact?.phase === PHASE_TAGS.PHASE3 &&
                 coverage.ok &&
                 wrongGroups.length === 0 &&
                 missingTField.length === 0 &&
@@ -2594,7 +2600,7 @@ ${buildTmsUiThemeVars(rootSelector)}
             .replace(/[ ]{2,}/g, ' ');
     }
 
-    function formatPhase12ResultTsv(parsed) {
+    function formatPhase1ResultTsv(parsed) {
         const rows = [
             `cats\t${normalizePromptTableCell((parsed?.cats || []).join(','))}`,
             `global_rules\t${normalizePromptTableCell((parsed?.global_rules || []).join(','))}`,
@@ -2617,7 +2623,7 @@ ${buildTmsUiThemeVars(rootSelector)}
         ].join('\n');
     }
 
-    function formatPhase3ResultTsv(parsed) {
+    function formatPhase2ResultTsv(parsed) {
         const rows = ['id\tgid\tt'];
         for (const item of (parsed?.translations || [])) {
             rows.push([
@@ -2971,7 +2977,7 @@ ${buildTmsUiThemeVars(rootSelector)}
             keepRecent = getBatchRunRetentionPolicy().keepRecent,
             maxAgeDays = getBatchRunRetentionPolicy().maxAgeDays,
             protectActive = true,
-            protectStatuses = ['running', 'phase45_ready'],
+            protectStatuses = ['running', 'phase3_ready'],
             dryRun = true,
         } = opts;
         const runs = loadBatchRuns();
@@ -3445,7 +3451,7 @@ ${buildTmsUiThemeVars(rootSelector)}
     // §8  IndexedDB ring 백업
     // - 5 slot ring buffer. nextSlot은 LS에 보관(IDB 실패 시에도 진행).
     // - snapshot 내용: sessions(전체) + overrides(전체) + runs(메타+parsed only, raw 제외)
-    // - trigger: override 누적 N회, 또는 phase45 완료, 또는 수동.
+    // - trigger: override 누적 N회, 또는 Phase3 완료, 또는 수동.
     // - restore: LS의 sessions/runs/overrides가 모두 비어 있을 때만 prompt.
     // ========================================================================
     let _backupDbPromise = null;
@@ -3560,7 +3566,7 @@ ${buildTmsUiThemeVars(rootSelector)}
         // verbose prompt 로그는 디버깅 전용이므로 백업에서 제외.
         delete out.promptLog;
         // phase raw text도 제외 (parsed 만 보존)
-        for (const k of ['phase12', 'phase3', 'phase45']) {
+        for (const k of ['phase1', 'phase2', 'phase3']) {
             if (out[k] && typeof out[k] === 'object') {
                 const phase = { ...out[k] };
                 delete phase.raw;
@@ -3905,13 +3911,13 @@ ${buildTmsUiThemeVars(rootSelector)}
     function saveVerbosePromptLogEnabled(enabled) {
         return lsSet(LS_KEYS.VERBOSE_PROMPT_LOG_ENABLED, !!enabled);
     }
-    // Phase별 프롬프트 슬롯. 내부 키 set은 phase12/phase3/phase45로 고정.
+    // Phase별 프롬프트 슬롯. 내부 키 set은 phase1/phase2/phase3로 고정.
     //   - 각 슬롯이 비어있거나 미설정이면 BATCH_PHASE_PROMPT_CONFIG의 default seed로 폴백.
-    const BATCH_PHASE_SLOT_KEYS = ['phase12', 'phase3', 'phase45'];
+    const BATCH_PHASE_SLOT_KEYS = ['phase1', 'phase2', 'phase3'];
     const BATCH_PHASE_SLOT_LABELS = {
-        phase12: 'Phase 1 — 분석',
-        phase3: 'Phase 2 — 번역',
-        phase45: 'Phase 3 — 검수',
+        phase1: 'Phase 1 — 분석',
+        phase2: 'Phase 2 — 번역',
+        phase3: 'Phase 3 — 검수',
     };
     // 모든 Phase 슬롯 위에 자동 prepend되는 frame의 안전 fallback.
     //   실제 런타임 값은 LS_KEYS.BATCH_PHASE_PROMPT_CONFIG에서 정규화해 읽는다.
@@ -3931,7 +3937,7 @@ ${buildTmsUiThemeVars(rootSelector)}
     //   Frame과 builder의 extraBlocks(스키마/Allowed IDs/직전 raw)와 결합되어 최종 프롬프트가 된다.
     //   기존 monolith(~9.4k chars)와 달리 phase별로만 필요한 지시만 담는다.
     const BATCH_PHASE_PROMPT_DEFAULT_FALLBACKS = Object.freeze({
-        phase12: [
+        phase1: [
             '# Phase 1 — 세그먼트 분석 및 그룹화',
             '',
             '## 목표',
@@ -3949,7 +3955,7 @@ ${buildTmsUiThemeVars(rootSelector)}
             '- 备注(col8/col9)에 placeholder 매핑이 있으면 group rules에 "preserve_placeholders" 추가.',
             '- 모든 Allowed IDs는 정확히 하나의 group.ids에 속해야 한다.',
         ].join('\n'),
-        phase3: [
+        phase2: [
             '# Phase 2 — 한국어 번역',
             '',
             '## 목표',
@@ -3969,7 +3975,7 @@ ${buildTmsUiThemeVars(rootSelector)}
             '- 카테고리 재분류 또는 그룹 재구성.',
             '- 한 세그먼트에 여러 번역 후보 나열 (단일 t만 출력).',
         ].join('\n'),
-        phase45: [
+        phase3: [
             '# Phase 3 — 번역 검수',
             '',
             '## 목표',
@@ -4001,10 +4007,10 @@ ${buildTmsUiThemeVars(rootSelector)}
     function isLegacyJsonOnlyPhaseDefault(slot, value) {
         const text = String(value || '');
         if (!text.trim()) return true;
-        if (slot === 'phase3') {
+        if (slot === 'phase2') {
             return /compact JSON|translations\[\]|JSON phase 필드|응답 JSON/.test(text);
         }
-        if (slot === 'phase45') {
+        if (slot === 'phase3') {
             return /revisions\[\]|\{"t": null, "r": \[\]\}|JSON/.test(text);
         }
         return false;
@@ -4012,10 +4018,10 @@ ${buildTmsUiThemeVars(rootSelector)}
     function isLegacyJsonOnlyBatchPhasePrompt(slot, value) {
         const text = String(value || '');
         if (!text.trim()) return false;
-        if (slot === 'phase3') {
+        if (slot === 'phase2') {
             return /compact JSON|translations\[\]|JSON phase 필드|응답 JSON|attempt_id/.test(text);
         }
-        if (slot === 'phase45') {
+        if (slot === 'phase3') {
             return /compact JSON|revisions\[\]|\{"t": null, "r": \[\]\}|응답 JSON|attempt_id/.test(text);
         }
         return false;
@@ -4104,11 +4110,11 @@ ${buildTmsUiThemeVars(rootSelector)}
         delete map[k];
         return saveBatchPhasePrompts(map);
     }
-    // phaseTag('1+2'/'3'/'4+5') → slot key.
+    // phaseTag(phase1/phase2/phase3) → slot key.
     function phaseTagToSlot(phaseTag) {
-        if (phaseTag === '1+2') return 'phase12';
-        if (phaseTag === '3') return 'phase3';
-        if (phaseTag === '4+5') return 'phase45';
+        if (phaseTag === PHASE_TAGS.PHASE1) return 'phase1';
+        if (phaseTag === PHASE_TAGS.PHASE2) return 'phase2';
+        if (phaseTag === PHASE_TAGS.PHASE3) return 'phase3';
         return null;
     }
     // phase당 최근 N건만 보관 + 총 크기 cap. 둘 다 넘으면 오래된 항목부터 prompt 본문을 [redacted]로 치환.
@@ -4163,7 +4169,7 @@ ${buildTmsUiThemeVars(rootSelector)}
             droppedIds: cleanDropped,
         };
     }
-    // Phase 1+2 compact 결과의 cats 배열을 정규화.
+    // Phase 1 compact 결과의 cats 배열을 정규화.
     //   숫자 또는 {id:number}만 받고 카탈로그에 있는 것만 유지 + 중복 제거 + 0번은 항상 포함.
     //   0번 슬롯이 비어있어도 활성 표시는 한다 (사용자가 채워두면 자동 주입).
     //   알 수 없는 미래 ID는 droppedIds 메타로 남겨 silent drop을 피한다.
@@ -4186,10 +4192,10 @@ ${buildTmsUiThemeVars(rootSelector)}
     function normalizeActiveCategoryIds(rawIds) {
         return normalizeActiveCategoryIdsWithMeta(rawIds).ids;
     }
-    // Phase 3/4+5 프롬프트에 끼울 카테고리 가이드라인 블록 빌드.
+    // Phase 2/3 프롬프트에 끼울 카테고리 가이드라인 블록 빌드.
     //   activeIds 중 content가 채워진 것만 포함. 모두 비어있으면 빈 문자열.
     //   전역 주입 스위치가 false면 조기 반환.
-    //   opts.checklistOnly=true면 각 카테고리 본문에서 "### ✅ ... 체크리스트" 섹션만 추출한다 (Phase 4+5 검수용).
+    //   opts.checklistOnly=true면 각 카테고리 본문에서 "### ✅ ... 체크리스트" 섹션만 추출한다 (Phase 3 검수용).
     function buildActiveCategoryGuidelinesBlock(activeIds, opts) {
         if (!loadCategoryGuidelinesEnabled()) return '';
         const checklistOnly = !!(opts && opts.checklistOnly);
@@ -4358,8 +4364,8 @@ ${buildTmsUiThemeVars(rootSelector)}
      *   },
      *   batch: {
      *     runId: string|null,
-     *     hasPhase3: boolean,
-     *     phase3Text: string|null,
+     *     hasPhase2: boolean,
+     *     phase2Text: string|null,
      *     groupId: string|null,
      *     hasRevision: boolean,
      *     revisionText: string|null,
@@ -4367,20 +4373,20 @@ ${buildTmsUiThemeVars(rootSelector)}
      *     reasons: string[]
      *   },
      *   finalCandidate: string|null,
-     *   finalCandidateStatus: 'phase45_revision'|'phase45_keep'|'phase3'|'chat'|'none',
-     *   finalCandidateSource: 'phase45'|'phase3'|'chat'|'none',
+     *   finalCandidateStatus: 'phase3_revision'|'phase3_keep'|'phase2'|'chat'|'none',
+     *   finalCandidateSource: 'phase3'|'phase2'|'chat'|'none',
      *   status: 'fresh'|'chat_only'|'batch_only'|'both'
      * }}
      */
     function resolveFinalCandidate({ chat = {}, batch = {} } = {}) {
         if (batch.revisionText) {
-            return { text: batch.revisionText, status: 'phase45_revision', source: 'phase45' };
+            return { text: batch.revisionText, status: 'phase3_revision', source: 'phase3' };
         }
-        if (batch.hasRevision && batch.hasPhase3 && batch.phase3Text) {
-            return { text: batch.phase3Text, status: 'phase45_keep', source: 'phase3' };
+        if (batch.hasRevision && batch.hasPhase2 && batch.phase2Text) {
+            return { text: batch.phase2Text, status: 'phase3_keep', source: 'phase2' };
         }
-        if (batch.hasPhase3 && batch.phase3Text) {
-            return { text: batch.phase3Text, status: 'phase3', source: 'phase3' };
+        if (batch.hasPhase2 && batch.phase2Text) {
+            return { text: batch.phase2Text, status: 'phase2', source: 'phase2' };
         }
         if (chat.lastTranslation) {
             return { text: chat.lastTranslation, status: 'chat', source: 'chat' };
@@ -4405,16 +4411,16 @@ ${buildTmsUiThemeVars(rootSelector)}
 
         // 배치 측 (활성 런만 참조 — 일관성 유지)
         const run = batchRun || restoreActiveBatchRun();
-        const phase3Item = run?.phase3?.parsed?.translations
+        const phase2Item = run?.phase2?.parsed?.translations
             ?.find(t => normalizeId(t.id) === id) || null;
-        const revisionItem = run?.phase45?.parsed?.revisions
+        const revisionItem = run?.phase3?.parsed?.revisions
             ?.find(r => normalizeId(r.id) === id) || null;
 
         const batch = {
             runId: run?.runId || null,
-            hasPhase3: !!phase3Item,
-            phase3Text: phase3Item?.t || null,
-            groupId: phase3Item?.gid || revisionItem?.gid || null,
+            hasPhase2: !!phase2Item,
+            phase2Text: phase2Item?.t || null,
+            groupId: phase2Item?.gid || revisionItem?.gid || null,
             hasRevision: !!revisionItem,
             // revisionItem.t === null 의미: Phase 3 그대로 사용 (변경 없음)
             revisionText: (revisionItem && revisionItem.t !== null && typeof revisionItem.t === 'string')
@@ -4424,16 +4430,16 @@ ${buildTmsUiThemeVars(rootSelector)}
             reasons: Array.isArray(revisionItem?.r) ? revisionItem.r : [],
         };
 
-        // 최종 후보: revision 수정문 → phase45 keep(phase3 유지) → phase3 → 채팅 마지막 AI 답변 순
+        // 최종 후보: revision 수정문 → Phase 3 keep(Phase 2 유지) → Phase 2 → 채팅 마지막 AI 답변 순
         const resolvedFinal = resolveFinalCandidate({ chat, batch });
         const finalCandidate = resolvedFinal.text;
         const finalCandidateStatus = resolvedFinal.status;
         const finalCandidateSource = resolvedFinal.source;
 
         let status = 'fresh';
-        if (chat.hasSession && (batch.hasPhase3 || batch.hasRevision)) status = 'both';
+        if (chat.hasSession && (batch.hasPhase2 || batch.hasRevision)) status = 'both';
         else if (chat.hasSession) status = 'chat_only';
-        else if (batch.hasPhase3 || batch.hasRevision) status = 'batch_only';
+        else if (batch.hasPhase2 || batch.hasRevision) status = 'batch_only';
 
         return { id, chat, batch, finalCandidate, finalCandidateStatus, finalCandidateSource, status };
     }
@@ -4493,7 +4499,7 @@ ${buildTmsUiThemeVars(rootSelector)}
             runId,
             runIdMissingReason: runId ? null : String(entry.runIdMissingReason || 'legacy_or_missing').slice(0, 80),
             appliedAt: typeof entry.appliedAt === 'string' ? entry.appliedAt : null,
-            phase: entry.phase ? String(entry.phase) : 'phase3',
+            phase: entry.phase ? String(entry.phase) : 'phase2',
             hash,
             textLength,
         };
@@ -4504,7 +4510,7 @@ ${buildTmsUiThemeVars(rootSelector)}
             entry.runId !== record.runId ||
             entry.runIdMissingReason !== record.runIdMissingReason ||
             entry.appliedAt !== record.appliedAt ||
-            String(entry.phase || 'phase3') !== record.phase ||
+            String(entry.phase || 'phase2') !== record.phase ||
             entry.hash !== record.hash ||
             Number(entry.textLength) !== record.textLength ||
             Object.prototype.hasOwnProperty.call(entry, 'text');
@@ -4567,7 +4573,7 @@ ${buildTmsUiThemeVars(rootSelector)}
             runId: rid,
             runIdMissingReason: rid ? null : 'missing_at_write',
             appliedAt: new Date().toISOString(),
-            phase: phase || 'phase3',
+            phase: phase || 'phase2',
             hash: hashTextShort(body),
             textLength: body.length,
         };
@@ -4812,7 +4818,7 @@ ${buildTmsUiThemeVars(rootSelector)}
         };
     }
 
-    // 고아 override 정리 — 알려진 batch run 또는 활성 run 외 버킷 + 활성 run 내 phase3에 없는 ID 정리
+    // 고아 override 정리 — 알려진 batch run 또는 활성 run 외 버킷 + 활성 run 내 Phase2에 없는 ID 정리
     function gcOrphanReviewOverrides(options = {}) {
         const all = loadReviewOverrides();
         const allRunIds = Object.keys(all);
@@ -4831,13 +4837,13 @@ ${buildTmsUiThemeVars(rootSelector)}
                 delete all[runId];
                 continue;
             }
-            // 활성 run의 경우 phase3에 더 이상 존재하지 않는 ID도 정리
+            // 활성 run의 경우 Phase2에 더 이상 존재하지 않는 ID도 정리
             if (options.pruneMissingIds !== false && runId === activeRunId) {
                 const run = knownRuns[runId];
-                const phase3Ids = new Set((run?.phase3?.parsed?.translations || []).map(it => normalizeId(it.id)));
-                if (phase3Ids.size === 0) continue; // phase3 없으면 정리 보류
+                const Phase2Ids = new Set((run?.phase2?.parsed?.translations || []).map(it => normalizeId(it.id)));
+                if (Phase2Ids.size === 0) continue; // Phase2 없으면 정리 보류
                 for (const itemId of Object.keys(bucket)) {
-                    if (!phase3Ids.has(normalizeId(itemId))) {
+                    if (!Phase2Ids.has(normalizeId(itemId))) {
                         removedItems.push({ runId, id: itemId });
                         delete bucket[itemId];
                     }
@@ -4857,7 +4863,7 @@ ${buildTmsUiThemeVars(rootSelector)}
 
     // 같은 project/file/language 컨텍스트의 직전 run 후보 목록.
     // - currentRun을 제외하고 updatedAt 내림차순 정렬.
-    // - phase3 결과가 있는 run만 비교 의미가 있으므로 그것만 노출.
+    // - Phase2 결과가 있는 run만 비교 의미가 있으므로 그것만 노출.
     function findPriorRunsForCurrent(runs, currentRun) {
         if (!currentRun) return [];
         const list = Object.values(runs || {})
@@ -4866,24 +4872,24 @@ ${buildTmsUiThemeVars(rootSelector)}
                 String(r.projectId) === String(currentRun.projectId) &&
                 String(r.fileId) === String(currentRun.fileId) &&
                 String(r.languageId) === String(currentRun.languageId))
-            .filter(r => Array.isArray(r.phase3?.parsed?.translations) && r.phase3.parsed.translations.length > 0)
+            .filter(r => Array.isArray(r.phase2?.parsed?.translations) && r.phase2.parsed.translations.length > 0)
             .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
         return list;
     }
 
-    // 두 run 사이의 phase3/phase45 final 텍스트 diff 행 빌드.
+    // 두 run 사이의 Phase2/Phase3 final 텍스트 diff 행 빌드.
     // override는 의도적으로 무시 — "LLM 결과 자체"의 drift만 보기 위함.
     // includeOverrides=true는 override를 final에 덮어 실제 적용 결과 기준 drift를 비교하는 계약이다.
     function buildRunCompareRows(currentRun, priorRun, options = {}) {
         if (!currentRun || !priorRun) return [];
         const includeOverrides = !!options.includeOverrides;
         const overlay = (run, id) => {
-            const phase3 = (run.phase3?.parsed?.translations || []).find(t => normalizeId(t.id) === id);
-            const rev = (run.phase45?.parsed?.revisions || []).find(r => normalizeId(r.id) === id);
-            const phase45Ok = !!run.phase45?.validation?.ok;
-            let finalText = phase3?.t || '';
+            const Phase2 = (run.phase2?.parsed?.translations || []).find(t => normalizeId(t.id) === id);
+            const rev = (run.phase3?.parsed?.revisions || []).find(r => normalizeId(r.id) === id);
+            const Phase3Ok = !!run.phase3?.validation?.ok;
+            let finalText = Phase2?.t || '';
             let overrideText = null;
-            if (phase45Ok && rev) {
+            if (Phase3Ok && rev) {
                 if (rev.t !== null && rev.t !== undefined) finalText = String(rev.t);
             }
             if (includeOverrides) {
@@ -4891,36 +4897,36 @@ ${buildTmsUiThemeVars(rootSelector)}
                 if (overrideText !== null && overrideText !== undefined) finalText = overrideText;
             }
             return {
-                phase3Text: phase3?.t || '',
+                phase2Text: Phase2?.t || '',
                 finalText,
                 overrideText,
-                src: phase3?.src || '',
-                gid: phase3?.gid || '',
+                src: Phase2?.src || '',
+                gid: Phase2?.gid || '',
             };
         };
         const ids = new Set();
-        (currentRun.phase3?.parsed?.translations || []).forEach(t => ids.add(normalizeId(t.id)));
-        (priorRun.phase3?.parsed?.translations || []).forEach(t => ids.add(normalizeId(t.id)));
+        (currentRun.phase2?.parsed?.translations || []).forEach(t => ids.add(normalizeId(t.id)));
+        (priorRun.phase2?.parsed?.translations || []).forEach(t => ids.add(normalizeId(t.id)));
         const rows = [];
         for (const id of ids) {
             const cur = overlay(currentRun, id);
             const prev = overlay(priorRun, id);
             const sameFinal = cur.finalText === prev.finalText;
-            const samePhase3 = cur.phase3Text === prev.phase3Text;
+            const samePhase2 = cur.phase2Text === prev.phase2Text;
             rows.push({
                 id,
                 gid: cur.gid || prev.gid,
                 src: cur.src || prev.src,
-                priorPhase3: prev.phase3Text,
+                priorPhase2: prev.phase2Text,
                 priorFinal: prev.finalText,
-                currentPhase3: cur.phase3Text,
+                currentPhase2: cur.phase2Text,
                 currentFinal: cur.finalText,
                 priorOverride: prev.overrideText || null,
                 currentOverride: cur.overrideText || null,
                 sameFinal,
-                samePhase3,
-                onlyInCurrent: !prev.phase3Text && !!cur.phase3Text,
-                onlyInPrior: !cur.phase3Text && !!prev.phase3Text,
+                samePhase2,
+                onlyInCurrent: !prev.phase2Text && !!cur.phase2Text,
+                onlyInPrior: !cur.phase2Text && !!prev.phase2Text,
             });
         }
         return rows.sort((a, b) => Number(a.id) - Number(b.id));
@@ -4930,16 +4936,16 @@ ${buildTmsUiThemeVars(rootSelector)}
     function buildCsvFromRun(run) {
         if (!run) return '';
         const segById = new Map((run.segments || []).map(s => [normalizeId(s.id), s]));
-        const phase3ById = new Map((run.phase3?.parsed?.translations || []).map(t => [normalizeId(t.id), t]));
-        const revById = new Map((run.phase45?.parsed?.revisions || []).map(r => [normalizeId(r.id), r]));
-        const phase45Ok = !!run.phase45?.validation?.ok;
+        const Phase2ById = new Map((run.phase2?.parsed?.translations || []).map(t => [normalizeId(t.id), t]));
+        const revById = new Map((run.phase3?.parsed?.revisions || []).map(r => [normalizeId(r.id), r]));
+        const Phase3Ok = !!run.phase3?.validation?.ok;
         const overrides = lsGet(LS_KEYS.REVIEW_OVERRIDES, {})?.[run.runId] || {};
         const ids = new Set();
-        for (const id of phase3ById.keys()) ids.add(id);
+        for (const id of Phase2ById.keys()) ids.add(id);
         for (const id of segById.keys()) ids.add(id);
         const idList = Array.from(ids).sort((a, b) => Number(a) - Number(b));
 
-        const headers = ['id', 'gid', 'origin', 'phase3', 'phase45_revision', 'phase45_reasons', 'override', 'final', 'has_override'];
+        const headers = ['id', 'gid', 'origin', 'phase2', 'phase3_revision', 'phase3_reasons', 'override', 'final', 'has_override'];
         const esc = (v) => {
             const s = v == null ? '' : String(v);
             if (/[",\r\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
@@ -4948,19 +4954,19 @@ ${buildTmsUiThemeVars(rootSelector)}
         const lines = [headers.join(',')];
         for (const id of idList) {
             const seg = segById.get(id);
-            const phase3 = phase3ById.get(id);
+            const Phase2 = Phase2ById.get(id);
             const rev = revById.get(id);
             const overrideEntry = overrides[id];
             const overrideText = overrideEntry == null ? ''
                 : (typeof overrideEntry === 'string' ? overrideEntry : (overrideEntry.text || ''));
-            let finalText = phase3?.t || '';
-            if (phase45Ok && rev && rev.t !== null && rev.t !== undefined) finalText = String(rev.t);
+            let finalText = Phase2?.t || '';
+            if (Phase3Ok && rev && rev.t !== null && rev.t !== undefined) finalText = String(rev.t);
             if (overrideText) finalText = overrideText;
             lines.push([
                 id,
-                phase3?.gid || '',
+                Phase2?.gid || '',
                 seg?.origin_string || '',
-                phase3?.t || '',
+                Phase2?.t || '',
                 rev ? (rev.t === null ? '<keep>' : (rev.t || '')) : '',
                 rev && Array.isArray(rev.r) ? rev.r.join('|') : '',
                 overrideText,
@@ -4977,9 +4983,9 @@ ${buildTmsUiThemeVars(rootSelector)}
         const includeRaw = !!options.includeRaw;
         const cloned = JSON.parse(JSON.stringify(run));
         if (!includeRaw) {
-            if (cloned.phase12) delete cloned.phase12.raw;
+            if (cloned.phase1) delete cloned.phase1.raw;
+            if (cloned.phase2) delete cloned.phase2.raw;
             if (cloned.phase3) delete cloned.phase3.raw;
-            if (cloned.phase45) delete cloned.phase45.raw;
         }
         cloned.exportedAt = new Date().toISOString();
         cloned.exportedFromVersion = '0.6.9';
@@ -5020,21 +5026,21 @@ ${buildTmsUiThemeVars(rootSelector)}
     function importBatchResultToChat(stringId, run, options = {}) {
         const id = normalizeId(stringId);
         if (!run) throw new Error('활성 batch run이 없습니다.');
-        const phase45Ok = !!run.phase45?.validation?.ok;
+        const Phase3Ok = !!run.phase3?.validation?.ok;
         const requested = options.phase || 'auto';
         const allowFallback = options.allowFallback !== false;
-        const phase = (requested === 'phase45' || (requested === 'auto' && phase45Ok)) ? 'phase45' : 'phase3';
+        const phase = (requested === 'phase3' || (requested === 'auto' && Phase3Ok)) ? 'phase3' : 'phase2';
 
-        const phase3Item = (run.phase3?.parsed?.translations || []).find(t => normalizeId(t.id) === id);
-        const revisionItem = (run.phase45?.parsed?.revisions || []).find(r => normalizeId(r.id) === id);
+        const Phase2Item = (run.phase2?.parsed?.translations || []).find(t => normalizeId(t.id) === id);
+        const revisionItem = (run.phase3?.parsed?.revisions || []).find(r => normalizeId(r.id) === id);
         const segItem = (run.segments || []).find(s => normalizeId(s.id) === id);
 
         let candidateText = '';
         let fallbackUsed = false;
-        if (phase === 'phase45' && revisionItem && revisionItem.t !== null && revisionItem.t !== undefined) {
+        if (phase === 'phase3' && revisionItem && revisionItem.t !== null && revisionItem.t !== undefined) {
             candidateText = String(revisionItem.t);
-        } else if (phase3Item) {
-            candidateText = String(phase3Item.t || '');
+        } else if (Phase2Item) {
+            candidateText = String(Phase2Item.t || '');
         }
         if (!candidateText && allowFallback && typeof segItem?.active_result?.result === 'string') {
             candidateText = String(segItem.active_result.result || '');
@@ -5045,7 +5051,7 @@ ${buildTmsUiThemeVars(rootSelector)}
         const sysLines = [];
         sysLines.push(`이 세션은 batch run ${run.runId || '?'} 의 ${phase} 결과로 시드되었습니다.`);
         if (segItem?.origin_string) sysLines.push(`원문: ${segItem.origin_string}`);
-        if (phase3Item?.t) sysLines.push(`Phase 2 후보: ${phase3Item.t}`);
+        if (Phase2Item?.t) sysLines.push(`Phase 2 후보: ${Phase2Item.t}`);
         if (revisionItem) {
             if (revisionItem.t === null) {
                 sysLines.push(`Phase 3: 유지 (Phase 2 그대로 사용)`);
@@ -5059,11 +5065,11 @@ ${buildTmsUiThemeVars(rootSelector)}
         }
 
         // 같은 gid의 다른 세그먼트 샘플 (톤/스타일 일관성 참고용, 최대 5개)
-        if (phase3Item?.gid) {
+        if (Phase2Item?.gid) {
             const segById = new Map((run.segments || []).map(s => [normalizeId(s.id), s]));
-            const revById = new Map(((run.phase45?.parsed?.revisions) || []).map(r => [normalizeId(r.id), r]));
-            const siblings = (run.phase3?.parsed?.translations || [])
-                .filter(it => it.gid === phase3Item.gid && normalizeId(it.id) !== id)
+            const revById = new Map(((run.phase3?.parsed?.revisions) || []).map(r => [normalizeId(r.id), r]));
+            const siblings = (run.phase2?.parsed?.translations || [])
+                .filter(it => it.gid === Phase2Item.gid && normalizeId(it.id) !== id)
                 .slice(0, 5);
             if (siblings.length) {
                 const lines = siblings.map(it => {
@@ -5073,7 +5079,7 @@ ${buildTmsUiThemeVars(rootSelector)}
                     const finalText = (rev && rev.t !== null && rev.t !== undefined) ? String(rev.t) : it.t;
                     return `- #${sid}: "${src}" → "${finalText}"`;
                 });
-                sysLines.push(`[같은 그룹 ${phase3Item.gid} 샘플 ${siblings.length}개 (톤/스타일 참고)]\n${lines.join('\n')}`);
+                sysLines.push(`[같은 그룹 ${Phase2Item.gid} 샘플 ${siblings.length}개 (톤/스타일 참고)]\n${lines.join('\n')}`);
             }
         }
 
@@ -5309,8 +5315,8 @@ ${buildTmsUiThemeVars(rootSelector)}
         if (!_activeNow || _activeNow === run.runId) {
             setActiveBatchRunId(run.runId);
         }
-        // phase45 완료 전이(신규/재시도)에만 backup trigger.
-        if (run.status === 'phase45_ready' && prevStatus !== 'phase45_ready') {
+        // Phase 3 완료 전이(신규/재시도)에만 backup trigger.
+        if (run.status === 'phase3_ready' && prevStatus !== 'phase3_ready') {
             try { triggerBackupAsync('run-complete'); } catch (e) { dwarn('run-complete backup 실패', e); }
         }
     }
@@ -5409,15 +5415,15 @@ ${buildTmsUiThemeVars(rootSelector)}
             storageStringId: null,
             initialStorageRaw: '',
             tbSummary: [],
-            phase12: null,
+            phase1: null,
+            phase2: null,
             phase3: null,
-            phase45: null,
             validations: {},
             logs: [],
             lastExpectedPhase: null,
             lastError: null,
-            // Phase 1+2 분석으로 채워질 활성 카테고리 ID 배열.
-            //   새 run 생성 시 빈 배열로 시작 → Phase 1+2 성공 직후 storePhaseResult가 채움.
+            // Phase 1 분석으로 채워질 활성 카테고리 ID 배열.
+            //   새 run 생성 시 빈 배열로 시작 → Phase 1 성공 직후 storePhaseResult가 채움.
             //   카탈로그 0번(공통 가이드)은 normalizeActiveCategoryIds가 항상 포함시킨다.
             activeCategoryIds: [],
             activeCategoryMeta: createCategorySnapshotMeta([]),
@@ -5567,7 +5573,7 @@ ${buildTmsUiThemeVars(rootSelector)}
         // frame/default seed는 BATCH_PHASE_PROMPT_CONFIG를 통해 읽는다.
         const slot = phaseTagToSlot(phaseTag);
         if (!slot) {
-            throw new Error(`getWorkflowBasePrompt: 알 수 없는 phaseTag "${phaseTag}". '1+2'/'3'/'4+5' 중 하나여야 합니다.`);
+            throw new Error(`getWorkflowBasePrompt: 알 수 없는 phaseTag "${phaseTag}". phase1/phase2/phase3 중 하나여야 합니다.`);
         }
         const storedMap = loadBatchPhasePrompts();
         const stored = (storedMap[slot] || '').trim();
@@ -5616,18 +5622,18 @@ ${buildTmsUiThemeVars(rootSelector)}
         const tbSummaryBlock = formatBatchTbSummary(run.tbSummary || buildBatchTbSummary(run.segments));
         // Phase 1 JSON만 attempt_id echo로 stale을 확인한다.
         // Phase 2/3 TSV는 스크립트가 readback 시 attempt_id를 내부 부착한다.
-        const shouldEchoAttemptId = phaseTag === '1+2' && !!attemptId;
+        const shouldEchoAttemptId = phaseTag === PHASE_TAGS.PHASE1 && !!attemptId;
         const attemptBlock = shouldEchoAttemptId ? [
             '',
             `# attempt_id 강제: 응답 JSON 최상위에 "attempt_id":"${attemptId}"를 그대로 복사하세요.`,
         ] : [];
-        // Phase 3/4+5에 한해 활성 카테고리 가이드라인을 주입.
-        //   Phase 1+2는 카테고리 자체를 결정하는 단계라 주입하지 않는다.
+        // Phase 2/3에 한해 활성 카테고리 가이드라인을 주입.
+        //   Phase 1은 카테고리 자체를 결정하는 단계라 주입하지 않는다.
         //   activeCategoryIds가 비어있거나 모든 슬롯이 비면 빈 문자열 → 블록 생략.
-        //   Phase 4+5(검수)에서는 최소한의 체크리스트만 추출해 토큰 절감 (Phase 3 번역은 전체 본문 유지).
-        const categoryBlocks = (phaseTag === '3' || phaseTag === '4+5')
+        //   Phase 3(검수)에서는 최소한의 체크리스트만 추출해 토큰 절감 (Phase 2 번역은 전체 본문 유지).
+        const categoryBlocks = (phaseTag === PHASE_TAGS.PHASE2 || phaseTag === PHASE_TAGS.PHASE3)
             ? (function () {
-                const checklistOnly = (phaseTag === '4+5');
+                const checklistOnly = (phaseTag === PHASE_TAGS.PHASE3);
                 const block = buildActiveCategoryGuidelinesBlock(run.activeCategoryIds || [], { checklistOnly });
                 return block ? ['---', block] : [];
             })()
@@ -5660,12 +5666,12 @@ ${buildTmsUiThemeVars(rootSelector)}
     }
 
     function isTsvBatchOutputPhase(phaseTag) {
-        return phaseTag === '3' || phaseTag === '4+5';
+        return phaseTag === PHASE_TAGS.PHASE2 || phaseTag === PHASE_TAGS.PHASE3;
     }
 
     function getBatchPhaseOutputExpectedIds(run, phaseTag) {
-        if (phaseTag === '4+5') {
-            return (run.phase3?.parsed?.translations || []).map(item => normalizeId(item.id));
+        if (phaseTag === PHASE_TAGS.PHASE3) {
+            return (run.phase2?.parsed?.translations || []).map(item => normalizeId(item.id));
         }
         return getBatchExpectedIds(run);
     }
@@ -5673,8 +5679,8 @@ ${buildTmsUiThemeVars(rootSelector)}
     function getBatchPhaseOutputParseContext(run, phaseTag, attemptId = '') {
         return {
             attemptId,
-            phase12: run.phase12?.parsed,
-            phase3: run.phase3?.parsed,
+            phase1: run.phase1?.parsed,
+            phase2: run.phase2?.parsed,
             expectedIds: getBatchPhaseOutputExpectedIds(run, phaseTag),
         };
     }
@@ -5713,10 +5719,10 @@ ${buildTmsUiThemeVars(rootSelector)}
         return `${phaseLabel} TSV 해석 실패: malformed rows ${issue.malformedCount}, parsed rows ${issue.rowsCount}`;
     }
 
-    function buildPhase12CompactPrompt(run, attemptId) {
+    function buildPhase1CompactPrompt(run, attemptId) {
         const expectedIds = getBatchExpectedIds(run);
         return buildBatchPhasePrompt(
-            '1+2',
+            PHASE_TAGS.PHASE1,
             run,
             [
                 '---',
@@ -5732,7 +5738,7 @@ ${buildTmsUiThemeVars(rootSelector)}
                 '',
                 '```json',
                 '{',
-                '  "phase": "1+2",',
+                '  "phase": "phase1",',
                 '  "cats": [13, 2],',
                 '  "note_schema": {"col8": "placeholder_zh", "col9": "placeholder_en"},',
                 '  "groups": [',
@@ -5753,16 +5759,16 @@ ${buildTmsUiThemeVars(rootSelector)}
         );
     }
 
-    function buildPhase3CompactPrompt(run, attemptId) {
+    function buildPhase2CompactPrompt(run, attemptId) {
         const expectedIds = getBatchExpectedIds(run);
         return buildBatchPhasePrompt(
-            '3',
+            PHASE_TAGS.PHASE2,
             run,
             [
                 '---',
                 '# 확정된 Phase 1 compact 결과',
                 '아래 TSV는 직전 단계의 확정 결과입니다. gid, ids, cats, tone, rules를 그대로 사용하세요.',
-                formatPhase12ResultTsv(run.phase12.parsed),
+                formatPhase1ResultTsv(run.phase1.parsed),
                 '',
                 '# Phase 2 TSV output contract',
                 '아래 TSV만 출력하세요. JSON, markdown, 설명문, summary, notes는 출력하지 마세요.',
@@ -5788,20 +5794,20 @@ ${buildTmsUiThemeVars(rootSelector)}
         );
     }
 
-    function buildPhase45CompactPrompt(run, attemptId) {
+    function buildPhase3CompactPrompt(run, attemptId) {
         const expectedIds = getBatchExpectedIds(run);
         return buildBatchPhasePrompt(
-            '4+5',
+            PHASE_TAGS.PHASE3,
             run,
             [
                 '---',
                 '# 확정된 Phase 1 compact 결과',
                 '아래 TSV는 확정된 그룹 전략입니다. 새 분석을 만들지 말고 그대로 따르세요.',
-                formatPhase12ResultTsv(run.phase12.parsed),
+                formatPhase1ResultTsv(run.phase1.parsed),
                 '',
                 '# 확정된 Phase 2 compact 결과',
                 '아래 TSV의 t 열을 기준으로 검수하세요.',
-                formatPhase3ResultTsv(run.phase3.parsed),
+                formatPhase2ResultTsv(run.phase2.parsed),
                 '',
                 '# Phase 3 TSV output contract',
                 '수정이 필요한 행만 TSV로 출력하세요. 수정하지 않는 ID는 생략하세요.',
@@ -5861,7 +5867,7 @@ ${buildTmsUiThemeVars(rootSelector)}
             let parsed = null;
             let parsedResult = null;
             try {
-                if (expectedPhase === '1+2') {
+                if (expectedPhase === PHASE_TAGS.PHASE1) {
                     // expectedPhase를 넘겨 다중 JSON 후보 중 phase 일치 후보 우선 선택.
                     //   호출부가 expectedPhase를 넘겨야 phase 우선 분기가 실제로 동작한다.
                     parsed = parseWorkflowJson(raw, expectedPhase);
@@ -6113,9 +6119,9 @@ ${buildTmsUiThemeVars(rootSelector)}
             </div>
             <div class="tw-batch-actions">
                 <button class="tw-btn tw-btn-primary tw-btn-batch-collect">현재 페이지 수집</button>
-                <button class="tw-btn tw-btn-primary tw-btn-phase12" disabled>Phase 1 실행</button>
-                <button class="tw-btn tw-btn-primary tw-btn-phase3" disabled>Phase 2 실행</button>
-                <button class="tw-btn tw-btn-primary tw-btn-phase45" disabled>Phase 3 실행</button>
+                <button class="tw-btn tw-btn-primary tw-btn-phase1" disabled>Phase 1 실행</button>
+                <button class="tw-btn tw-btn-primary tw-btn-phase2" disabled>Phase 2 실행</button>
+                <button class="tw-btn tw-btn-primary tw-btn-phase3" disabled>Phase 3 실행</button>
                 <button class="tw-btn tw-btn-ghost tw-btn-batch-refetch" disabled>결과 다시 읽기</button>
                 <button class="tw-btn tw-btn-danger tw-btn-batch-reset">배치 초기화</button>
             </div>
@@ -6143,7 +6149,7 @@ ${buildTmsUiThemeVars(rootSelector)}
             <label class="tw-review-filter-label">필터
                 <select class="tw-review-filter">
                     <option value="all">전체</option>
-                    <option value="edited">Phase4+5 수정만</option>
+                    <option value="edited">Phase 3 수정만</option>
                     <option value="kept">유지만</option>
                     <option value="overridden">직접 수정만</option>
                     <option value="placeholder">placeholder 누락</option>
@@ -6175,7 +6181,7 @@ ${buildTmsUiThemeVars(rootSelector)}
             <span class="tw-history-panel-title">📚 Run history</span>
             <span class="tw-history-panel-actions">
                 <button class="tw-btn tw-btn-ghost tw-btn-review-export-json" title="현재 run 결과를 JSON으로 내려받기 (raw 제외)">📥 JSON</button>
-                <button class="tw-btn tw-btn-ghost tw-btn-review-export-csv" title="현재 run 결과를 CSV로 내려받기 (id/원문/phase3/45/override/final)">📥 CSV</button>
+                <button class="tw-btn tw-btn-ghost tw-btn-review-export-csv" title="현재 run 결과를 CSV로 내려받기 (id/원문/Phase 2/Phase 3/override/final)">📥 CSV</button>
                 <span class="tw-history-divider"></span>
                 <button class="tw-btn tw-btn-ghost tw-btn-review-export-overrides" title="모든 직접 수정(override)을 JSON 파일로 내보내기">⤴ override</button>
                 <button class="tw-btn tw-btn-ghost tw-btn-review-import-overrides" title="JSON 파일에서 직접 수정(override) 복원">⤵ override</button>
@@ -6670,7 +6676,7 @@ ${sharedThemeVars}
     background: #1a1a1a; color: #e0e0e0; border: 1px solid #3a3a3a;
     padding: 3px 6px; border-radius: 4px; font-size: 12px;
 }
-/* phase3 ↔ phase4+5 단어 단위 diff */
+/* Phase 2 ↔ Phase 3 단어 단위 diff */
 .tw-diff-add { background: rgba(74, 222, 128, 0.18); color: #86efac; border-radius: 2px; padding: 0 2px; }
 .tw-diff-del { background: rgba(248, 113, 113, 0.18); color: #fca5a5; text-decoration: line-through; border-radius: 2px; padding: 0 2px; opacity: 0.85; }
 /* warn-only chip (final 셀에 부착) — 클릭 시 행 스크롤/flash */
@@ -7576,9 +7582,9 @@ ${sharedThemeVars}
         $('.tw-btn-settings', el).addEventListener('click', showSettingsPanel);
 
         $('.tw-btn-batch-collect', el).addEventListener('click', onBatchCollect);
-        $('.tw-btn-phase12', el).addEventListener('click', () => onRunBatchPhase('1+2'));
-        $('.tw-btn-phase3', el).addEventListener('click', () => onRunBatchPhase('3'));
-        $('.tw-btn-phase45', el).addEventListener('click', () => onRunBatchPhase('4+5'));
+        $('.tw-btn-phase1', el).addEventListener('click', () => onRunBatchPhase(PHASE_TAGS.PHASE1));
+        $('.tw-btn-phase2', el).addEventListener('click', () => onRunBatchPhase(PHASE_TAGS.PHASE2));
+        $('.tw-btn-phase3', el).addEventListener('click', () => onRunBatchPhase(PHASE_TAGS.PHASE3));
         $('.tw-btn-batch-refetch', el).addEventListener('click', onBatchRefetchResult);
         $('.tw-btn-batch-reset', el).addEventListener('click', onBatchReset);
         // 컴팩트 모드는 Phase stepper와 수집/검증 카드를 접어 좁은 화면의 밀도를 낮춘다.
@@ -7689,7 +7695,7 @@ ${sharedThemeVars}
                 const step = e.target.closest('.tw-batch-step.tw-step-actionable');
                 if (!step) return;
                 const key = step.getAttribute('data-phase-key');
-                const PHASE_LOG_QUERY = { collect: '수집', phase12: phaseKeyDisplayLabel('phase12'), phase3: phaseKeyDisplayLabel('phase3'), phase45: phaseKeyDisplayLabel('phase45') };
+                const PHASE_LOG_QUERY = { collect: '수집', phase1: phaseKeyDisplayLabel('phase1'), phase2: phaseKeyDisplayLabel('phase2'), phase3: phaseKeyDisplayLabel('phase3') };
                 const q = PHASE_LOG_QUERY[key];
                 if (!q) return;
                 logView.query = q;
@@ -8055,9 +8061,9 @@ ${sharedThemeVars}
         //   restoreActiveBatchRun의 stale 마킹도 같은 함수를 쓰므로 reload 후 stale
         //   처리도 함께 정상화된다.
         return status === 'collecting'
-            || status === 'phase12_running'
-            || status === 'phase3_running'
-            || status === 'phase45_running';
+            || status === 'phase1_running'
+            || status === 'phase2_running'
+            || status === 'phase3_running';
     }
 
     // batch 작업 전역 mutex.
@@ -8178,24 +8184,24 @@ ${sharedThemeVars}
     function getBatchValidationPhaseMeta(phaseKey) {
         const key = String(phaseKey || '');
         return {
-            phase12: { key: 'phase12', label: phaseKeyDisplayLabel('phase12'), listKey: 'groups' },
-            phase3: { key: 'phase3', label: phaseKeyDisplayLabel('phase3'), listKey: 'translations' },
-            phase45: { key: 'phase45', label: phaseKeyDisplayLabel('phase45'), listKey: 'revisions' },
+            phase1: { key: 'phase1', label: phaseKeyDisplayLabel('phase1'), listKey: 'groups' },
+            phase2: { key: 'phase2', label: phaseKeyDisplayLabel('phase2'), listKey: 'translations' },
+            phase3: { key: 'phase3', label: phaseKeyDisplayLabel('phase3'), listKey: 'revisions' },
         }[key] || { key, label: phaseKeyDisplayLabel(key), listKey: '' };
     }
 
     function phaseTagToValidationKey(phaseTag) {
-        if (phaseTag === '1+2') return 'phase12';
-        if (phaseTag === '3') return 'phase3';
-        if (phaseTag === '4+5') return 'phase45';
+        if (phaseTag === PHASE_TAGS.PHASE1) return 'phase1';
+        if (phaseTag === PHASE_TAGS.PHASE2) return 'phase2';
+        if (phaseTag === PHASE_TAGS.PHASE3) return 'phase3';
         return '';
     }
 
     function getPhaseResultForValidationKey(run, phaseKey) {
         if (!run) return null;
-        if (phaseKey === 'phase12') return run.phase12 || null;
+        if (phaseKey === 'phase1') return run.phase1 || null;
+        if (phaseKey === 'phase2') return run.phase2 || null;
         if (phaseKey === 'phase3') return run.phase3 || null;
-        if (phaseKey === 'phase45') return run.phase45 || null;
         return null;
     }
 
@@ -8209,7 +8215,7 @@ ${sharedThemeVars}
             locations.set(key, bucket);
         };
 
-        if (phaseKey === 'phase12') {
+        if (phaseKey === 'phase1') {
             const groups = Array.isArray(parsed?.groups) ? parsed.groups : [];
             groups.forEach((group, groupIndex) => {
                 const gid = String(group?.gid || `G${groupIndex + 1}`);
@@ -8217,13 +8223,13 @@ ${sharedThemeVars}
                     add(id, `${gid}#${idIndex + 1}`);
                 });
             });
-        } else if (phaseKey === 'phase3') {
+        } else if (phaseKey === 'phase2') {
             const rows = Array.isArray(parsed?.translations) ? parsed.translations : [];
             rows.forEach((item, index) => {
                 const base = item?.gid ? String(item.gid) : 'row';
                 add(item?.id, `${base}#${index + 1}`);
             });
-        } else if (phaseKey === 'phase45') {
+        } else if (phaseKey === 'phase3') {
             const rows = Array.isArray(parsed?.revisions) ? parsed.revisions : [];
             rows.forEach((item, index) => {
                 const base = item?.gid ? String(item.gid) : 'row';
@@ -8375,7 +8381,7 @@ ${sharedThemeVars}
 
     function buildBatchValidationDiagnosticsForRun(run) {
         if (!run) return [];
-        const validationDiagnostics = ['phase12', 'phase3', 'phase45']
+        const validationDiagnostics = ['phase1', 'phase2', 'phase3']
             .map(key => buildBatchValidationDiagnostics(key, getPhaseResultForValidationKey(run, key)))
             .filter(Boolean);
         const shapeDiagnostic = buildSavedResultShapeDiagnostic(run);
@@ -8412,12 +8418,12 @@ ${sharedThemeVars}
             if (c.extra?.length) tokens.push(`추가 ${c.extra.length}`);
             if (c.duplicates?.length) tokens.push(`중복 ${c.duplicates.length}`);
         }
-        // Phase 1+2 전용
+        // Phase 1 전용
         if (validation.invalidGroups?.length) {
             tokens.push(`그룹 스키마 ${validation.invalidGroups.length}`);
         }
         if (validation.groupsCount === 0) tokens.push('그룹 0');
-        // Phase 3 / 4+5 공용
+        // Phase 2 / 3 공용
         if (validation.wrongGroups?.length) tokens.push(`그룹ID 불일치 ${validation.wrongGroups.length}`);
         if (validation.invalidTranslationType?.length) tokens.push(`번역타입 ${validation.invalidTranslationType.length}`);
         if (validation.emptyTranslations?.length) tokens.push(`빈 번역 ${validation.emptyTranslations.length}`);
@@ -8427,7 +8433,7 @@ ${sharedThemeVars}
         if (validation.hanjaLike?.length) tokens.push(`한자 잔존 ${validation.hanjaLike.length}`);
         // TB 누락은 warn-only라 ok를 막지 않으므로 요약 칩으로 별도 노출한다.
         if (validation.tbMissing?.length) tokens.push(`TB 누락 ${validation.tbMissing.length}`);
-        // Phase 4+5 전용
+        // Phase 3 전용
         if (validation.missingTField?.length) tokens.push(`t 필드 ${validation.missingTField.length}`);
         if (validation.invalidTType?.length) tokens.push(`t 타입 ${validation.invalidTType.length}`);
         if (validation.invalidReasons?.length) tokens.push(`reason ${validation.invalidReasons.length}`);
@@ -8449,31 +8455,31 @@ ${sharedThemeVars}
 
     // 배치 패널 카드용 요약 통계 — 순수 함수, run만 보고 집계
     // 반환 구조:
-    //   { segments, phase3:{state,actual,expected}, phase45:{state,changed,kept,total},
+    //   { segments, phase2:{state,actual,expected}, phase3:{state,changed,kept,total},
     //     warns:{charLimit,order,tb,total}, applied:{count,drifted,unknown}, lastError }
     function buildBatchSummaryStats(run) {
         if (!run) return null;
         const segments = (run.segments || []).length;
-        // phase3
-        const p3v = run.phase3?.validation;
-        const p3 = { state: 'pending', actual: 0, expected: 0 };
-        if (p3v) {
-            const cov = p3v.coverage || {};
-            p3.actual = cov.actualCount || 0;
-            p3.expected = cov.expectedCount || 0;
-            p3.state = p3v.ok ? 'ok' : 'fail';
+        // Phase2
+        const phase2Validation = run.phase2?.validation;
+        const phase2Summary = { state: 'pending', actual: 0, expected: 0 };
+        if (phase2Validation) {
+            const cov = phase2Validation.coverage || {};
+            phase2Summary.actual = cov.actualCount || 0;
+            phase2Summary.expected = cov.expectedCount || 0;
+            phase2Summary.state = phase2Validation.ok ? 'ok' : 'fail';
         }
-        // phase45
-        const p45v = run.phase45?.validation;
-        const revisions = run.phase45?.parsed?.revisions || [];
+        // Phase3
+        const phase3Validation = run.phase3?.validation;
+        const revisions = run.phase3?.parsed?.revisions || [];
         const changed = revisions.filter(r => r.t !== null && r.t !== undefined).length;
         const kept = revisions.length - changed;
-        const p45 = {
-            state: p45v ? (p45v.ok ? 'ok' : 'fail') : 'pending',
+        const phase3Summary = {
+            state: phase3Validation ? (phase3Validation.ok ? 'ok' : 'fail') : 'pending',
             changed, kept, total: revisions.length,
         };
-        // warn-only (유효한 phase45만 우선, 실패한 phase45면 실제 렌더 기준인 phase3 폴백)
-        const warnSrc = (p45v?.ok && p45v?.warnings ? p45v : (run.phase3?.validation || {})).warnings || {};
+        // warn-only (유효한 Phase3만 우선, 실패한 Phase3면 실제 렌더 기준인 Phase2 폴백)
+        const warnSrc = (phase3Validation?.ok && phase3Validation?.warnings ? phase3Validation : (run.phase2?.validation || {})).warnings || {};
         const preserveWarningIds = collectPreservationWarningIds(warnSrc);
         const warns = {
             charLimit: (warnSrc.charLimitOver || []).length,
@@ -8482,7 +8488,7 @@ ${sharedThemeVars}
             preserve: preserveWarningIds.size,
         };
         warns.total = warns.charLimit + warns.order + warns.tb + warns.preserve;
-        return { segments, phase3: p3, phase45: p45, warns, lastError: run.lastError || null };
+        return { segments, phase2: phase2Summary, phase3: phase3Summary, warns, lastError: run.lastError || null };
     }
 
     function renderBatchRun() {
@@ -8789,7 +8795,7 @@ ${sharedThemeVars}
                 storageBadge = `<span class="tw-run-storage-mismatch" title="Phase 재실행 결과는 storageStringId=${escapeHtml(ssid)} 세그먼트의 번역 칸에 써집니다. 현재 보고 있는 세그먼트(${escapeHtml(csid)})가 아닙니다.">📝 쓰기 대상: ${escapeHtml(ssid)}</span>`;
             }
         } catch (_) { /* normalizeId 실패 — 배지 생략 */ }
-        // Phase 1+2가 결정한 활성 카테고리는 read-only 칩으로 표시한다.
+        // Phase 1이 결정한 활성 카테고리는 read-only 칩으로 표시한다.
         //   activeCategoryIds가 비어있으면 칩 자체를 숨김.
         let categoriesBadge = '';
         try {
@@ -8833,30 +8839,30 @@ ${sharedThemeVars}
                 detail: run.segments?.length ? `${run.segments.length}개` : '',
             },
             {
-                key: 'phase12', name: phaseKeyDisplayLabel('phase12'),
-                state: phaseStateFor(run.phase12),
-                detail: phaseStateDetail(run.phase12),
+                key: 'phase1', name: phaseKeyDisplayLabel('phase1'),
+                state: phaseStateFor(run.phase1),
+                detail: phaseStateDetail(run.phase1),
+            },
+            {
+                key: 'phase2', name: phaseKeyDisplayLabel('phase2'),
+                state: phaseStateFor(run.phase2),
+                detail: phaseStateDetail(run.phase2),
             },
             {
                 key: 'phase3', name: phaseKeyDisplayLabel('phase3'),
                 state: phaseStateFor(run.phase3),
                 detail: phaseStateDetail(run.phase3),
             },
-            {
-                key: 'phase45', name: phaseKeyDisplayLabel('phase45'),
-                state: phaseStateFor(run.phase45),
-                detail: phaseStateDetail(run.phase45),
-            },
         ];
         const ICON = { idle: '⭕', busy: '◐', done: '✅', warn: '⚠', fail: '❌' };
         // fail/warn step 클릭 시 로그 탭으로 이동하고 phase 이름으로 필터한다.
-        const PHASE_LOG_QUERY = { collect: '수집', phase12: phaseKeyDisplayLabel('phase12'), phase3: phaseKeyDisplayLabel('phase3'), phase45: phaseKeyDisplayLabel('phase45') };
+        const PHASE_LOG_QUERY = { collect: '수집', phase1: phaseKeyDisplayLabel('phase1'), phase2: phaseKeyDisplayLabel('phase2'), phase3: phaseKeyDisplayLabel('phase3') };
         // 현재 실행 중인 phase는 busy 상태로 표시해 중복 실행을 알아차리게 한다.
         const RUNNING_KEY_FOR_STATUS = {
             collecting: 'collect',
-            phase12_running: 'phase12',
+            phase1_running: 'phase1',
+            phase2_running: 'phase2',
             phase3_running: 'phase3',
-            phase45_running: 'phase45',
         };
         const runningKey = RUNNING_KEY_FOR_STATUS[run.status];
         el.innerHTML = steps.map(s => {
@@ -8914,22 +8920,22 @@ ${sharedThemeVars}
             sub: stats.segments ? '수집 OK' : '미수집',
         });
         // Phase 2
-        if (stats.phase3.state !== 'pending') {
-            const okCls = stats.phase3.state === 'ok' ? 'tw-summary-ok' : 'tw-summary-fail';
+        if (stats.phase2.state !== 'pending') {
+            const okCls = stats.phase2.state === 'ok' ? 'tw-summary-ok' : 'tw-summary-fail';
             cards.push({
                 cls: okCls,
-                label: phaseKeyDisplayLabel('phase3'),
-                value: `${stats.phase3.actual}/${stats.phase3.expected}`,
-                sub: stats.phase3.state === 'ok' ? '검증 통과' : '검증 실패',
+                label: phaseKeyDisplayLabel('phase2'),
+                value: `${stats.phase2.actual}/${stats.phase2.expected}`,
+                sub: stats.phase2.state === 'ok' ? '검증 통과' : '검증 실패',
             });
         }
         // Phase 3 — changed/kept 클릭 가능
-        if (stats.phase45.state !== 'pending') {
+        if (stats.phase3.state !== 'pending') {
             cards.push({
-                cls: stats.phase45.state === 'ok' ? 'tw-summary-ok' : 'tw-summary-warn',
-                label: `${phaseKeyDisplayLabel('phase45')} 변경`,
-                value: `${stats.phase45.changed}`,
-                sub: `유지 ${stats.phase45.kept} · 합 ${stats.phase45.total}`,
+                cls: stats.phase3.state === 'ok' ? 'tw-summary-ok' : 'tw-summary-warn',
+                label: `${phaseKeyDisplayLabel('phase3')} 변경`,
+                value: `${stats.phase3.changed}`,
+                sub: `유지 ${stats.phase3.kept} · 합 ${stats.phase3.total}`,
                 clickFilter: 'edited',
             });
         }
@@ -8987,9 +8993,9 @@ ${sharedThemeVars}
     // 헬퍼: applied/drift 집계 (renderReviewTable의 로직 발췌, 카드용 경량 버전)
     function computeAppliedStats(run) {
         const out = { count: 0, drifted: 0, unknown: 0 };
-        if (!run?.phase3?.parsed?.translations) return out;
+        if (!run?.phase2?.parsed?.translations) return out;
         const segmentById = new Map((run.segments || []).map(seg => [normalizeId(seg.id), seg]));
-        for (const tr of run.phase3.parsed.translations) {
+        for (const tr of run.phase2.parsed.translations) {
             const id = normalizeId(tr.id);
             const a = getAppliedFromBatch(id);
             if (!a || (run.runId && a.runId && a.runId !== run.runId)) continue;
@@ -9063,15 +9069,15 @@ ${sharedThemeVars}
         if (!modalEl) return;
         const busy = run ? isBatchBusy(run.status) : false;
         const collectBtn = $('.tw-btn-batch-collect', modalEl);
-        const phase12Btn = $('.tw-btn-phase12', modalEl);
-        const phase3Btn = $('.tw-btn-phase3', modalEl);
-        const phase45Btn = $('.tw-btn-phase45', modalEl);
+        const Phase1Btn = $('.tw-btn-phase1', modalEl);
+        const Phase2Btn = $('.tw-btn-phase2', modalEl);
+        const Phase3Btn = $('.tw-btn-phase3', modalEl);
         const refetchBtn = $('.tw-btn-batch-refetch', modalEl);
 
         if (collectBtn) collectBtn.disabled = busy;
-        if (phase12Btn) phase12Btn.disabled = busy || !run?.segments?.length;
-        if (phase3Btn) phase3Btn.disabled = busy || !run?.phase12?.validation?.ok;
-        if (phase45Btn) phase45Btn.disabled = busy || !run?.phase3?.validation?.ok;
+        if (Phase1Btn) Phase1Btn.disabled = busy || !run?.segments?.length;
+        if (Phase2Btn) Phase2Btn.disabled = busy || !run?.phase1?.validation?.ok;
+        if (Phase3Btn) Phase3Btn.disabled = busy || !run?.phase2?.validation?.ok;
         if (refetchBtn) refetchBtn.disabled = busy || !run?.storageStringId || !run?.lastExpectedPhase;
     }
 
@@ -9112,9 +9118,9 @@ ${sharedThemeVars}
         if (run.validations && Object.keys(run.validations).length) {
             jsonBlocks.push(`\n\n=== Validation object ===\n${JSON.stringify(run.validations, null, 2)}`);
         }
-        if (run.phase12?.raw) jsonBlocks.push(`\n\n=== ${phaseKeyDisplayLabel('phase12')} raw ===\n${run.phase12.raw}`);
+        if (run.phase1?.raw) jsonBlocks.push(`\n\n=== ${phaseKeyDisplayLabel('phase1')} raw ===\n${run.phase1.raw}`);
+        if (run.phase2?.raw) jsonBlocks.push(`\n\n=== ${phaseKeyDisplayLabel('phase2')} raw ===\n${run.phase2.raw}`);
         if (run.phase3?.raw) jsonBlocks.push(`\n\n=== ${phaseKeyDisplayLabel('phase3')} raw ===\n${run.phase3.raw}`);
-        if (run.phase45?.raw) jsonBlocks.push(`\n\n=== ${phaseKeyDisplayLabel('phase45')} raw ===\n${run.phase45.raw}`);
         // verbose prompt log는 LLM에 전달한 prompt 본문 또는 redact 안내를 시간순으로 dump한다.
         const promptLog = Array.isArray(run.promptLog) ? run.promptLog : [];
         if (promptLog.length) {
@@ -9434,7 +9440,7 @@ ${sharedThemeVars}
 </div>`;
         const body = sameFile.map(r => {
             const stamp = (r.updatedAt || r.createdAt || '').slice(0, 19).replace('T', ' ');
-            const itemCount = r.phase3?.parsed?.translations?.length || 0;
+            const itemCount = r.phase2?.parsed?.translations?.length || 0;
             const statusLabel = (typeof BATCH_STATUS_LABELS === 'object' && BATCH_STATUS_LABELS[r.status]) || r.status || '-';
             const isActive = r.runId === activeId;
             const isComparing = compareId && r.runId === compareId;
@@ -9560,20 +9566,20 @@ ${sharedThemeVars}
     }
     function getBatchFinalText(id) {
         const run = batchRun || restoreActiveBatchRun();
-        if (!run?.phase3?.parsed || !run.phase3.validation?.ok) return '';
+        if (!run?.phase2?.parsed || !run.phase2.validation?.ok) return '';
         // 사용자 인라인 수정 override 우선
         const override = getReviewOverride(run.runId, id);
         if (typeof override === 'string') return override;
-        const phase3 = (run.phase3.parsed.translations || []).find(item => normalizeId(item.id) === normalizeId(id));
-        const revision = run.phase45?.validation?.ok
-            ? (run.phase45?.parsed?.revisions || []).find(item => normalizeId(item.id) === normalizeId(id))
+        const Phase2 = (run.phase2.parsed.translations || []).find(item => normalizeId(item.id) === normalizeId(id));
+        const revision = run.phase3?.validation?.ok
+            ? (run.phase3?.parsed?.revisions || []).find(item => normalizeId(item.id) === normalizeId(id))
             : null;
-        if (!phase3) return '';
-        return revision && revision.t !== null ? String(revision.t || '') : String(phase3.t || '');
+        if (!Phase2) return '';
+        return revision && revision.t !== null ? String(revision.t || '') : String(Phase2.t || '');
     }
 
     // 최종 후보 직접 수정은 원문/검수 후보를 함께 보며 편집할 수 있게 모달에서 처리한다.
-    //  - 좌측: 원문 / Phase3 / Phase4+5 (read-only)
+    //  - 좌측: 원문 / Phase 2 / Phase 3 (read-only)
     //  - 우측: 최종 후보 textarea (편집)
     // 단축키: Ctrl/Cmd+Enter 저장, Esc 취소
     function openInlineFinalEditor(stringId) {
@@ -9597,13 +9603,13 @@ ${sharedThemeVars}
         if (existing) existing.remove();
 
         const seg = (run.segments || []).find(s => normalizeId(s.id) === id);
-        const phase3 = (run.phase3?.parsed?.translations || []).find(it => normalizeId(it.id) === id);
-        const revision = run.phase45?.validation?.ok
-            ? (run.phase45?.parsed?.revisions || []).find(it => normalizeId(it.id) === id)
+        const Phase2 = (run.phase2?.parsed?.translations || []).find(it => normalizeId(it.id) === id);
+        const revision = run.phase3?.validation?.ok
+            ? (run.phase3?.parsed?.revisions || []).find(it => normalizeId(it.id) === id)
             : null;
         const sourceText = String(seg?.origin_string || '');
-        const phase3Text = String(phase3?.t || '');
-        const phase45Text = revision && revision.t !== null ? String(revision.t || '') : '';
+        const phase2Text = String(Phase2?.t || '');
+        const Phase3Text = revision && revision.t !== null ? String(revision.t || '') : '';
         const currentFinal = getBatchFinalText(id);
         const charLimit = Number(seg?.char_limit || 0) || 0;
 
@@ -9623,11 +9629,11 @@ ${sharedThemeVars}
             </div>
             <div class="tw-final-edit-section">
                 <span class="tw-final-edit-section-label">Phase 2 결과</span>
-                <div class="tw-final-edit-section-body${phase3Text ? '' : ' tw-empty'}">${phase3Text ? escapeHtml(phase3Text) : '(없음)'}</div>
+                <div class="tw-final-edit-section-body${phase2Text ? '' : ' tw-empty'}">${phase2Text ? escapeHtml(phase2Text) : '(없음)'}</div>
             </div>
             <div class="tw-final-edit-section">
                 <span class="tw-final-edit-section-label">Phase 3 수정</span>
-                <div class="tw-final-edit-section-body${phase45Text ? '' : ' tw-empty'}">${phase45Text ? escapeHtml(phase45Text) : '(수정 없음 / Phase4+5 미실행)'}</div>
+                <div class="tw-final-edit-section-body${Phase3Text ? '' : ' tw-empty'}">${Phase3Text ? escapeHtml(Phase3Text) : '(수정 없음 / Phase 3 미실행)'}</div>
             </div>
         </div>
         <div class="tw-final-edit-col">
@@ -9688,11 +9694,11 @@ ${sharedThemeVars}
             return false;
         }
         const text = String(newText == null ? '' : newText);
-        const phase3 = (run.phase3?.parsed?.translations || []).find(it => normalizeId(it.id) === id);
-        const revision = run.phase45?.validation?.ok
-            ? (run.phase45?.parsed?.revisions || []).find(it => normalizeId(it.id) === id)
+        const Phase2 = (run.phase2?.parsed?.translations || []).find(it => normalizeId(it.id) === id);
+        const revision = run.phase3?.validation?.ok
+            ? (run.phase3?.parsed?.revisions || []).find(it => normalizeId(it.id) === id)
             : null;
-        const original = revision && revision.t !== null ? String(revision.t || '') : String(phase3?.t || '');
+        const original = revision && revision.t !== null ? String(revision.t || '') : String(Phase2?.t || '');
         const override = getReviewOverride(run.runId, id);
         if (text === original) {
             if (override !== null && !clearReviewOverride(run.runId, id)) {
@@ -9755,11 +9761,11 @@ ${sharedThemeVars}
         // 배치 원본과 동일하면 override 제거 (의미 없는 빈 override 누적 방지)
         const override = getReviewOverride(run.runId, id);
         // 원본 텍스트 (override 무시 버전) 계산
-        const phase3 = (run.phase3?.parsed?.translations || []).find(it => normalizeId(it.id) === id);
-        const revision = run.phase45?.validation?.ok
-            ? (run.phase45?.parsed?.revisions || []).find(it => normalizeId(it.id) === id)
+        const Phase2 = (run.phase2?.parsed?.translations || []).find(it => normalizeId(it.id) === id);
+        const revision = run.phase3?.validation?.ok
+            ? (run.phase3?.parsed?.revisions || []).find(it => normalizeId(it.id) === id)
             : null;
-        const original = revision && revision.t !== null ? String(revision.t || '') : String(phase3?.t || '');
+        const original = revision && revision.t !== null ? String(revision.t || '') : String(Phase2?.t || '');
         if (newText === original) {
             if (override !== null && !clearReviewOverride(run.runId, id)) {
                 return reportReviewOverrideSaveFailure(id, '삭제');
@@ -9777,8 +9783,8 @@ ${sharedThemeVars}
 
     function getReviewTranslationIds() {
         const run = batchRun || restoreActiveBatchRun();
-        if (!run?.phase3?.parsed || !run.phase3.validation?.ok) return [];
-        return (run.phase3.parsed.translations || []).map(item => normalizeId(item.id));
+        if (!run?.phase2?.parsed || !run.phase2.validation?.ok) return [];
+        return (run.phase2.parsed.translations || []).map(item => normalizeId(item.id));
     }
 
     function getSelectedReviewIds() {
@@ -9788,14 +9794,14 @@ ${sharedThemeVars}
             .filter(id => Number.isFinite(Number(id)));
     }
 
-    // Phase 4+5에서 실제 수정이 일어났거나 직접 수정된 ID만 (no-op 유지는 제외)
+    // Phase 3에서 실제 수정이 일어났거나 직접 수정된 ID만 (no-op 유지는 제외)
     function getEditedReviewIds() {
         const run = batchRun || restoreActiveBatchRun();
-        if (!run?.phase3?.parsed || !run.phase3.validation?.ok) return [];
-        const phase3Map = new Map((run.phase3.parsed.translations || []).map(it => [normalizeId(it.id), it]));
-        const revisionMap = new Map(((run.phase45?.parsed?.revisions) || []).map(it => [normalizeId(it.id), it]));
+        if (!run?.phase2?.parsed || !run.phase2.validation?.ok) return [];
+        const Phase2Map = new Map((run.phase2.parsed.translations || []).map(it => [normalizeId(it.id), it]));
+        const revisionMap = new Map(((run.phase3?.parsed?.revisions) || []).map(it => [normalizeId(it.id), it]));
         const ids = [];
-        for (const [id, p3] of phase3Map) {
+        for (const [id, p3] of Phase2Map) {
             if (typeof getReviewOverride(run.runId, id) === 'string') { ids.push(id); continue; }
             const rev = revisionMap.get(id);
             if (rev && typeof rev.t === 'string' && rev.t !== p3.t) ids.push(id);
@@ -9867,7 +9873,7 @@ ${sharedThemeVars}
         try {
             const run = batchRun || restoreActiveBatchRun();
             if (run?.runId) {
-                const phase = run.phase45?.validation?.ok ? 'phase45' : 'phase3';
+                const phase = run.phase3?.validation?.ok ? 'phase3' : 'phase2';
                 recordAppliedFromBatch(id, run.runId, phase, text);
             }
         } catch (err) {
@@ -9944,10 +9950,10 @@ ${sharedThemeVars}
 
         let prunedActive = 0;
         if (activeRunId && all[activeRunId]) {
-            const phase3Ids = new Set((knownRuns[activeRunId]?.phase3?.parsed?.translations || []).map(it => normalizeId(it.id)));
-            if (phase3Ids.size) {
+            const Phase2Ids = new Set((knownRuns[activeRunId]?.phase2?.parsed?.translations || []).map(it => normalizeId(it.id)));
+            if (Phase2Ids.size) {
                 for (const itemId of Object.keys(all[activeRunId])) {
-                    if (!phase3Ids.has(normalizeId(itemId))) prunedActive += 1;
+                    if (!Phase2Ids.has(normalizeId(itemId))) prunedActive += 1;
                 }
             }
         }
@@ -9957,7 +9963,7 @@ ${sharedThemeVars}
             return;
         }
         const msg = `- 알려지지 않은 run: ${orphanRunIds.length}개 (항목 ${orphanItems}개)\n` +
-            (prunedActive ? `- 활성 run 내 phase3에 없는 항목: ${prunedActive}개\n` : '') +
+            (prunedActive ? `- 활성 run 내 Phase2에 없는 항목: ${prunedActive}개\n` : '') +
             (staleActiveRunId ? `- stale activeRunId 정리: ${staleActiveRunId}\n` : '') +
             `\n총 ${removableItems}개 항목을 삭제합니다. 진행하시겠습니까?`;
         const ok = await twConfirm({ title: '직접 수정 데이터 정리', message: msg, danger: true });
@@ -10036,13 +10042,13 @@ ${sharedThemeVars}
         // 일괄 입력 실패 ID 칩/토글 갱신
         refreshFailedChips();
 
-        if (!run?.phase3?.parsed) {
+        if (!run?.phase2?.parsed) {
             summaryEl.classList.remove('tw-review-summary-chips');
             summaryEl.textContent = '아직 Phase 2 결과가 없습니다.';
             tableEl.innerHTML = '';
             return;
         }
-        if (!run.phase3.validation?.ok) {
+        if (!run.phase2.validation?.ok) {
             summaryEl.classList.remove('tw-review-summary-chips');
             summaryEl.textContent = 'Phase 2 검증이 실패해 결과 검토를 표시하지 않습니다. JSON/로그 탭에서 세부 오류를 확인하세요.';
             tableEl.innerHTML = '';
@@ -10055,9 +10061,9 @@ ${sharedThemeVars}
             return;
         }
 
-        const translations = run.phase3.parsed.translations || [];
-        const usePhase45 = !!run.phase45?.validation?.ok;
-        const revisions = usePhase45 ? (run.phase45?.parsed?.revisions || []) : [];
+        const translations = run.phase2.parsed.translations || [];
+        const usePhase3 = !!run.phase3?.validation?.ok;
+        const revisions = usePhase3 ? (run.phase3?.parsed?.revisions || []) : [];
         const revisionById = new Map(revisions.map(item => [normalizeId(item.id), item]));
         const segmentById = new Map((run.segments || []).map(seg => [normalizeId(seg.id), seg]));
         const changedCount = revisions.filter(item => item.t !== null).length;
@@ -10094,12 +10100,12 @@ ${sharedThemeVars}
         if (filterSel && filterSel.value !== reviewView.filter) filterSel.value = reviewView.filter;
         if (sortSel && sortSel.value !== reviewView.sort) sortSel.value = reviewView.sort;
 
-        // phase45 validation에서 placeholder/hanja 분류 가져오기
-        const phase45Validation = run.phase45?.validation || {};
-        const missingPlaceholderIds = new Set((phase45Validation.missingPlaceholders || []).map(item => normalizeId(item.id)));
-        const hanjaIds = new Set((phase45Validation.hanjaLike || []).map(id => normalizeId(id)));
-        // warn-only 분류 (유효한 phase45만 우선, 실패한 phase45면 실제 렌더 기준인 phase3로 폴백)
-        const warnSource = (usePhase45 && phase45Validation.warnings ? phase45Validation : (run.phase3?.validation || {})).warnings || {};
+        // Phase3 validation에서 placeholder/hanja 분류 가져오기
+        const Phase3Validation = run.phase3?.validation || {};
+        const missingPlaceholderIds = new Set((Phase3Validation.missingPlaceholders || []).map(item => normalizeId(item.id)));
+        const hanjaIds = new Set((Phase3Validation.hanjaLike || []).map(id => normalizeId(id)));
+        // warn-only 분류 (유효한 Phase3만 우선, 실패한 Phase3면 실제 렌더 기준인 Phase2로 폴백)
+        const warnSource = (usePhase3 && Phase3Validation.warnings ? Phase3Validation : (run.phase2?.validation || {})).warnings || {};
         const warnCharLimitIds = new Set((warnSource.charLimitOver || []).map(w => normalizeId(w.id)));
         const warnOrderIds = new Set((warnSource.placeholderOrderMismatch || []).map(w => normalizeId(w.id)));
         const warnTbIds = new Set((warnSource.tbTermsMissed || []).map(w => normalizeId(w.id)));
@@ -10181,9 +10187,9 @@ ${sharedThemeVars}
         // 요약은 칩으로 시각화해 번역/수정/경고/적용 상태를 같은 줄에서 비교한다.
         const chips = [];
         chips.push(`<span class="tw-summary-chip tw-summary-chip-info" title="Phase 2 번역 총 개수"><span class="tw-summary-chip-label">번역</span> <b>${translations.length}</b></span>`);
-        if (usePhase45) {
-            const phase45Cls = changedCount > 0 ? 'tw-summary-chip-edit' : 'tw-summary-chip-ok';
-            chips.push(`<span class="tw-summary-chip ${phase45Cls}" title="Phase 3 검수에서 수정된 개수"><span class="tw-summary-chip-label">Phase 3</span> <b>수정 ${changedCount}</b></span>`);
+        if (usePhase3) {
+            const Phase3Cls = changedCount > 0 ? 'tw-summary-chip-edit' : 'tw-summary-chip-ok';
+            chips.push(`<span class="tw-summary-chip ${Phase3Cls}" title="Phase 3 검수에서 수정된 개수"><span class="tw-summary-chip-label">Phase 3</span> <b>수정 ${changedCount}</b></span>`);
         } else {
             chips.push(`<span class="tw-summary-chip tw-summary-chip-muted" title="Phase 3 미적용 또는 검증 실패"><span class="tw-summary-chip-label">Phase 3</span> <b>—</b></span>`);
         }
@@ -10395,9 +10401,9 @@ ${sharedThemeVars}
                 storageStringId,
                 initialStorageRaw: storageSnapshot.raw,
                 tbSummary,
-                phase12: null,
+                phase1: null,
+                phase2: null,
                 phase3: null,
-                phase45: null,
                 validations: {},
                 lastPhaseIssue: null,
                 // 새 수집은 새 분석 사이클이므로 이전 활성 카테고리를 초기화한다.
@@ -10421,28 +10427,28 @@ ${sharedThemeVars}
     }
 
     function getPreviousRawForPhase(run, phaseTag) {
-        if (phaseTag === '1+2') return run.initialStorageRaw || '';
-        if (phaseTag === '3') return run.phase12?.raw || '';
-        if (phaseTag === '4+5') return run.phase3?.raw || '';
+        if (phaseTag === PHASE_TAGS.PHASE1) return run.initialStorageRaw || '';
+        if (phaseTag === PHASE_TAGS.PHASE2) return run.phase1?.raw || '';
+        if (phaseTag === PHASE_TAGS.PHASE3) return run.phase2?.raw || '';
         return '';
     }
 
     function getRawForPhase(run, phaseTag) {
-        if (phaseTag === '1+2') return run.phase12?.raw || '';
-        if (phaseTag === '3') return run.phase3?.raw || '';
-        if (phaseTag === '4+5') return run.phase45?.raw || '';
+        if (phaseTag === PHASE_TAGS.PHASE1) return run.phase1?.raw || '';
+        if (phaseTag === PHASE_TAGS.PHASE2) return run.phase2?.raw || '';
+        if (phaseTag === PHASE_TAGS.PHASE3) return run.phase3?.raw || '';
         return '';
     }
 
     function buildPromptForPhase(run, phaseTag, attemptId) {
-        if (phaseTag === '1+2') return buildPhase12CompactPrompt(run, attemptId);
-        if (phaseTag === '3') return buildPhase3CompactPrompt(run, attemptId);
-        if (phaseTag === '4+5') return buildPhase45CompactPrompt(run, attemptId);
+        if (phaseTag === PHASE_TAGS.PHASE1) return buildPhase1CompactPrompt(run, attemptId);
+        if (phaseTag === PHASE_TAGS.PHASE2) return buildPhase2CompactPrompt(run, attemptId);
+        if (phaseTag === PHASE_TAGS.PHASE3) return buildPhase3CompactPrompt(run, attemptId);
         throw new Error(`알 수 없는 Phase: ${phaseTag}`);
     }
 
     function validateParsedPhase(run, phaseTag, parsed) {
-        if (phaseTag === '1+2') return validatePhase12Compact(parsed, run.segments);
+        if (phaseTag === PHASE_TAGS.PHASE1) return validatePhase1Compact(parsed, run.segments);
         // warn-only TB 검증에는 run.tbSummary(API + visible 합본)를 우선 사용한다.
         // 수집 시점에 buildBatchTbSummary로 저장해 둔 전체 용어가 있으면 그걸 쓰고,
         // 비어 있으면(과거 run/마이그레이션) DOM의 visible terms로 폴백.
@@ -10466,14 +10472,14 @@ ${sharedThemeVars}
             } catch (_) { /* DOM 미준비 — 빈 Map로 진행 */ }
         }
         const opts = { tbTerms };
-        if (phaseTag === '3') return validatePhase3Compact(run.phase12.parsed, parsed, run.segments, opts);
-        if (phaseTag === '4+5') return validatePhase45Compact(run.phase3.parsed, parsed, run.segments, opts);
+        if (phaseTag === PHASE_TAGS.PHASE2) return validatePhase2Compact(run.phase1.parsed, parsed, run.segments, opts);
+        if (phaseTag === PHASE_TAGS.PHASE3) return validatePhase3Compact(run.phase2.parsed, parsed, run.segments, opts);
         throw new Error(`알 수 없는 Phase: ${phaseTag}`);
     }
 
     function getExpectedIdsForRepair(run, phaseTag) {
-        if (phaseTag === '4+5') {
-            return (run.phase3?.parsed?.translations || []).map(item => normalizeId(item.id));
+        if (phaseTag === PHASE_TAGS.PHASE3) {
+            return (run.phase2?.parsed?.translations || []).map(item => normalizeId(item.id));
         }
         return (run.segments || []).map(seg => normalizeId(seg.id));
     }
@@ -10519,21 +10525,21 @@ ${sharedThemeVars}
     function storePhaseResult(run, phaseTag, raw, parsed, validation, repair = null) {
         const phaseResult = { raw, parsed, validation, repair: repair?.metadata || null, updatedAt: new Date().toISOString() };
         // upstream phase 재실행 시 downstream phase 결과를 무효화한다.
-        //   Phase 1+2 재실행 → phase3/phase45 stale, Phase 3 재실행 → phase45 stale.
+        //   Phase 1 재실행 → Phase 2/3 stale, Phase 2 재실행 → Phase 3 stale.
         //   이전 코드는 상위 phase만 갈아끼우고 하위는 남겨둔 채로 renderReviewTable이
-        //   `usePhase45 = !!run.phase45?.validation?.ok`로 오래된 phase45 revision을 final 후보로
+        //   `usePhase3 = !!run.phase3?.validation?.ok`로 오래된 Phase3 revision을 final 후보로
         //   쓰는 정합성 버그가 있었다.
-        if (phaseTag === '1+2') {
-            run.phase12 = phaseResult;
+        if (phaseTag === PHASE_TAGS.PHASE1) {
+            run.phase1 = phaseResult;
+            run.phase2 = null;
             run.phase3 = null;
-            run.phase45 = null;
-            delete run.validations['3'];
-            delete run.validations['4+5'];
-            run.status = validation.ok ? 'phase12_ready' : 'failed';
-            // Phase 1+2 성공 시점에 top-level/group-level category source를 함께 동기화한다.
+            delete run.validations[PHASE_TAGS.PHASE2];
+            delete run.validations[PHASE_TAGS.PHASE3];
+            run.status = validation.ok ? 'phase1_ready' : 'failed';
+            // Phase 1 성공 시점에 top-level/group-level category source를 함께 동기화한다.
             //   category source가 전혀 없으면 validation에서 실패 처리한다.
             if (validation.ok) {
-                const rawCats = collectPhase12CategoryIds(parsed);
+                const rawCats = collectPhase1CategoryIds(parsed);
                 const categoryMeta = normalizeActiveCategoryIdsWithMeta(rawCats);
                 run.activeCategoryIds = categoryMeta.ids;
                 run.activeCategoryMeta = categoryMeta.meta;
@@ -10545,14 +10551,14 @@ ${sharedThemeVars}
                 run.activeCategoryIds = categoryMeta.ids;
                 run.activeCategoryMeta = categoryMeta.meta;
             }
-        } else if (phaseTag === '3') {
+        } else if (phaseTag === PHASE_TAGS.PHASE2) {
+            run.phase2 = phaseResult;
+            run.phase3 = null;
+            delete run.validations[PHASE_TAGS.PHASE3];
+            run.status = validation.ok ? 'phase2_ready' : 'failed';
+        } else if (phaseTag === PHASE_TAGS.PHASE3) {
             run.phase3 = phaseResult;
-            run.phase45 = null;
-            delete run.validations['4+5'];
             run.status = validation.ok ? 'phase3_ready' : 'failed';
-        } else if (phaseTag === '4+5') {
-            run.phase45 = phaseResult;
-            run.status = validation.ok ? 'phase45_ready' : 'failed';
         }
         run.validations[phaseTag] = validation;
         run.lastPhaseIssue = null;
@@ -10570,11 +10576,11 @@ ${sharedThemeVars}
             toast('먼저 현재 페이지를 수집하세요.', 'error');
             return false;
         }
-        if (phaseTag === '3' && !run.phase12?.validation?.ok) {
+        if (phaseTag === PHASE_TAGS.PHASE2 && !run.phase1?.validation?.ok) {
             toast('Phase 1 검증 통과 후 실행할 수 있습니다.', 'error');
             return false;
         }
-        if (phaseTag === '4+5' && !run.phase3?.validation?.ok) {
+        if (phaseTag === PHASE_TAGS.PHASE3 && !run.phase2?.validation?.ok) {
             toast('Phase 2 검증 통과 후 실행할 수 있습니다.', 'error');
             return false;
         }
@@ -10582,9 +10588,9 @@ ${sharedThemeVars}
     }
 
     function getPhaseResultForTag(run, phaseTag) {
-        if (phaseTag === '1+2') return run.phase12 || null;
-        if (phaseTag === '3') return run.phase3 || null;
-        if (phaseTag === '4+5') return run.phase45 || null;
+        if (phaseTag === PHASE_TAGS.PHASE1) return run.phase1 || null;
+        if (phaseTag === PHASE_TAGS.PHASE2) return run.phase2 || null;
+        if (phaseTag === PHASE_TAGS.PHASE3) return run.phase3 || null;
         return null;
     }
 
@@ -10597,17 +10603,17 @@ ${sharedThemeVars}
         if (!raw) return true;
         try {
             const parsed = parseWorkflowJson(raw);
-            return ['1+2', '3', '4+5'].includes(parsed?.phase);
+            return Object.values(PHASE_TAGS).includes(parsed?.phase);
         } catch (_) { /* TSV fallback below */ }
 
         if (!isTsvBatchOutputPhase(phaseTag)) return false;
         try {
             const parsedOutput = parseBatchPhaseOutput(cellSnapshot.raw, phaseTag, getBatchPhaseOutputParseContext(run, phaseTag));
-            if (parsedOutput.sourceFormat !== 'tsv') return ['1+2', '3', '4+5'].includes(parsedOutput.parsed?.phase);
+            if (parsedOutput.sourceFormat !== 'tsv') return Object.values(PHASE_TAGS).includes(parsedOutput.parsed?.phase);
             const diagnostics = parsedOutput.diagnostics || {};
             const malformed = Array.isArray(diagnostics.malformedRows) ? diagnostics.malformedRows.length : 0;
             const rows = Number(diagnostics.rowsCount) || 0;
-            const noChanges = phaseTag === '4+5' && /^NO_CHANGES\s*$/i.test(stripTsvCodeFence(raw));
+            const noChanges = phaseTag === PHASE_TAGS.PHASE3 && /^NO_CHANGES\s*$/i.test(stripTsvCodeFence(raw));
             return malformed === 0 && (rows > 0 || noChanges);
         } catch (_) {
             return false;
@@ -10667,7 +10673,7 @@ ${sharedThemeVars}
         // 직접 수정 override는 최종 후보 위에 덮이는 값이다.
         // 그래서 Phase 2 재실행(기준 번역 교체)과 Phase 3 재실행(검수 교체)처럼
         // 최종 후보를 바꾸는 phase에서만 확인한다. Phase 1은 후보 텍스트를 직접 만들지 않는다.
-        if (phaseTag !== '3' && phaseTag !== '4+5') return null;
+        if (phaseTag !== PHASE_TAGS.PHASE2 && phaseTag !== PHASE_TAGS.PHASE3) return null;
         const overrideCount = countReviewOverridesForRun(run.runId);
         if (overrideCount <= 0) return null;
         return {
@@ -10696,7 +10702,11 @@ ${sharedThemeVars}
 
     function prepareBatchPhaseRun(run, phaseTag) {
         run.model = getSelectedModel() || run.model || MODELS[0];
-        const statusMap = { '1+2': 'phase12_running', '3': 'phase3_running', '4+5': 'phase45_running' };
+        const statusMap = {
+            [PHASE_TAGS.PHASE1]: 'phase1_running',
+            [PHASE_TAGS.PHASE2]: 'phase2_running',
+            [PHASE_TAGS.PHASE3]: 'phase3_running',
+        };
         run.status = statusMap[phaseTag];
         run.lastExpectedPhase = phaseTag;
         run.lastError = null;
@@ -10730,7 +10740,7 @@ ${sharedThemeVars}
         } catch (e) { dwarn('promptLog 기록 실패', e); }
 
         // stale result 오판 차단을 위해 실행 직전 storage cell의
-        //   실제 raw를 snapshot으로 잡는다. 기존 in-memory `run.phase12?.raw` 기반은
+        //   실제 raw를 snapshot으로 잡는다. 기존 in-memory `run.phase1?.raw` 기반은
         //   storage에 아직 남아있는 동일 phase의 과거 결과를 새 결과로 오인할 수 있었음.
         // snapshot 조회 실패는 fail-closed.
         const beforeSnapshot = await fetchSavedResultSnapshot(run.storageStringId);
@@ -10875,7 +10885,7 @@ ${sharedThemeVars}
 
             let parsed = null;
             let parsedResult = null;
-            if (run.lastExpectedPhase === '1+2') {
+            if (run.lastExpectedPhase === PHASE_TAGS.PHASE1) {
                 parsed = parseWorkflowJson(raw, run.lastExpectedPhase);
             } else {
                 parsedResult = parseBatchPhaseOutput(raw, run.lastExpectedPhase, getBatchPhaseOutputParseContext(run, run.lastExpectedPhase));
@@ -11079,13 +11089,13 @@ ${sharedThemeVars}
 
         // 배치 정보 (있을 때만 표시)
         const workState = getSegmentWorkState(stringId);
-        if (workState.batch.hasPhase3 || workState.batch.hasRevision) {
+        if (workState.batch.hasPhase2 || workState.batch.hasRevision) {
             const lines = [];
             if (workState.batch.groupId) {
                 lines.push(`<div><b>그룹:</b> ${escapeHtml(workState.batch.groupId)}</div>`);
             }
-            if (workState.batch.phase3Text) {
-                lines.push(`<div><b>Phase 2:</b> ${escapeHtml(workState.batch.phase3Text)}</div>`);
+            if (workState.batch.phase2Text) {
+                lines.push(`<div><b>Phase 2:</b> ${escapeHtml(workState.batch.phase2Text)}</div>`);
             }
             if (workState.batch.hasRevision) {
                 if (workState.batch.changed && workState.batch.revisionText) {
@@ -11486,7 +11496,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             try {
                 const runs = loadBatchRuns();
                 const run = runs[runId];
-                const translations = run?.phase3?.parsed?.translations || [];
+                const translations = run?.phase2?.parsed?.translations || [];
                 const targetId = normalizeId(actionStringId);
                 const has = Array.isArray(translations) && translations.some(it => normalizeId(it?.id) === targetId);
                 if (!has) {
@@ -11642,7 +11652,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             <div class="tw-stat-title">📝 Phase 프롬프트 (3 슬롯)</div>
             <div class="tw-stat-hint" style="margin-bottom:6px;">
                 💡 각 Phase에 보낼 시스템 프롬프트 본문입니다. 슬롯이 비어 있으면 기존 시스템 프롬프트 탭의 활성 프롬프트로 폴백합니다.<br>
-                내부 데이터 키: <code>phase12 / phase3 / phase45</code> (run 데이터와 호환).
+                내부 데이터 키: <code>phase1 / phase2 / phase3</code>.
             </div>
             <div class="tw-phase-prompts-list"></div>
         </div>
@@ -11664,9 +11674,9 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         <!-- Phase별 토큰/글자수 라이브 미터 (현재 활성 카테고리 + 슬롯 본문 + Frame 합산 추정치) -->
         <div class="tw-category-token-meter">
             <span class="tw-token-meter-label">📊 다음 호출 추정치 (자):</span>
-            <span class="tw-token-meter-cell" data-phase="1+2">P1 <b class="tw-token-meter-val">–</b></span>
-            <span class="tw-token-meter-cell" data-phase="3">P2 <b class="tw-token-meter-val">–</b></span>
-            <span class="tw-token-meter-cell" data-phase="4+5">P3 <b class="tw-token-meter-val">–</b></span>
+            <span class="tw-token-meter-cell" data-phase="phase1">P1 <b class="tw-token-meter-val">–</b></span>
+            <span class="tw-token-meter-cell" data-phase="phase2">P2 <b class="tw-token-meter-val">–</b></span>
+            <span class="tw-token-meter-cell" data-phase="phase3">P3 <b class="tw-token-meter-val">–</b></span>
         </div>
         <div class="tw-stat-hint tw-category-disabled-banner" style="display:none;">
             ⚠ 카테고리 가이드라인 주입이 <b>꺼져 있습니다</b>. Phase 2/3 프롬프트에 본문이 추가되지 않습니다.
@@ -11724,7 +11734,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 </div>
             </div>
             <div class="tw-ws-slots-body"></div>
-            <div class="tw-stat-hint">💡 ${BACKUP_SLOT_COUNT}칸 ring buffer. override ${OVERRIDE_BACKUP_THRESHOLD}회마다 / 세션 저장 ${storageTuning.sessionBackupThreshold}회마다 / phase45 완료 시 자동 저장됩니다.</div>
+            <div class="tw-stat-hint">💡 ${BACKUP_SLOT_COUNT}칸 ring buffer. override ${OVERRIDE_BACKUP_THRESHOLD}회마다 / 세션 저장 ${storageTuning.sessionBackupThreshold}회마다 / Phase 3 완료 시 자동 저장됩니다.</div>
         </div>
         <div class="tw-session-actions tw-ws-tuning-section">
             <div class="tw-ws-section-head">
@@ -11900,7 +11910,11 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             });
             // 미리보기 버튼 — 클릭 시 getWorkflowBasePrompt(phaseTag) 결과를 인라인 패널에 토글 표시.
             //   슬롯 본문이 비어 있으면 디폴트 시드 또는 chat 폴백이 적용된 실제 결과를 그대로 보여준다.
-            const _slotToPhaseTag = { phase12: '1+2', phase3: '3', phase45: '4+5' };
+            const _slotToPhaseTag = {
+                phase1: PHASE_TAGS.PHASE1,
+                phase2: PHASE_TAGS.PHASE2,
+                phase3: PHASE_TAGS.PHASE3,
+            };
             $$('.tw-btn-phase-prompt-preview', listEl).forEach(btn => {
                 btn.addEventListener('click', () => {
                     const slot = btn.dataset.slot;
@@ -12223,8 +12237,8 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 try {
                     const base = getWorkflowBasePrompt(phaseTag) || '';
                     total = base.length;
-                    if (phaseTag === '3' || phaseTag === '4+5') {
-                        const block = buildActiveCategoryGuidelinesBlock(activeIds, { checklistOnly: phaseTag === '4+5' });
+                    if (phaseTag === PHASE_TAGS.PHASE2 || phaseTag === PHASE_TAGS.PHASE3) {
+                        const block = buildActiveCategoryGuidelinesBlock(activeIds, { checklistOnly: phaseTag === PHASE_TAGS.PHASE3 });
                         if (block) total += block.length + 5; // '\n\n---\n' 정도 여유
                     }
                 } catch (err) {
@@ -12433,7 +12447,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 const isActive = id === activeId;
                 const created = String(r.createdAt || '').slice(0, 19).replace('T', ' ');
                 const status = escapeHtml(String(r.status || '?'));
-                const segCount = Array.isArray(r.segments) ? r.segments.length : (r.phase45?.parsed?.length || r.phase3?.parsed?.length || 0);
+                const segCount = Array.isArray(r.segments) ? r.segments.length : (r.phase3?.parsed?.length || r.phase2?.parsed?.length || 0);
                 const ovCount = overrides[id] ? Object.keys(overrides[id]).length : 0;
                 const sessCount = (() => { try { return findSessionsForRun(id).length; } catch { return 0; } })();
                 const sizeKb = (() => {
@@ -13448,18 +13462,18 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
     if (typeof globalThis !== 'undefined' && globalThis.__TMS_TEST_HOOK__) {
         globalThis.__TMS_TEST_EXPORTS__ = {
             // validators
-            validatePhase12Compact, validatePhase3Compact, validatePhase45Compact, computeTranslationWarnings,
+            validatePhase1Compact, validatePhase2Compact, validatePhase3Compact, computeTranslationWarnings,
             parseBatchPhaseOutput,
             extractPlaceholders, analyzeIdCoverage, normalizeId,
             classifyCoverageRepair, repairParsedPhaseExtraIds, repairParsedEscapedControlTokens,
             summarizeSavedResultShape, formatSavedResultShapeSummary, classifySavedResultShapeIssue,
             extractStringIdFromItem,
-            collectPhase12CategoryIds,
+            collectPhase1CategoryIds,
             TOKEN_PATTERN_PARTS, buildTokenPattern, containsCjkIdeograph,
             listEscapedMarkupTags, listUrls, listNumberSequences,
             normalizeTbTermRow, extractVisibleTbTerms, extractBatchApiTerms, buildBatchTbSummary,
             normalizePromptTableCell, formatBatchTbSummary, formatBatchSegmentList,
-            formatPhase12ResultTsv, formatPhase3ResultTsv,
+            formatPhase1ResultTsv, formatPhase2ResultTsv,
             resolveFinalCandidate,
             // diff
             diffWords, tokenizeForDiff, renderDiffHtml,

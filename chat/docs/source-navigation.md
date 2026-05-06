@@ -586,7 +586,7 @@ onBatchCollect
 | `computeTranslationWarnings` preservation fields | `05-batch-compact-helpers.js` | `escapedTagMismatch`, `urlMismatch`, `numberSequenceMismatch`를 warn-only로 반환. `ok` 판정에는 영향 없음 |
 | `collectPreservationWarningIds` | `17-handlers/04-batch-render.js` | 보존 경고가 있는 row id를 summary/filter용 Set으로 수집 |
 | `formatPreservationWarningDetails` | `17-handlers/04-batch-render.js` | review row chip tooltip/toast용 expected/actual 보존 토큰 차이를 요약 |
-| `warn source fallback` | `17-handlers/04-batch-render.js`, `17-handlers/07-batch-actions.js` | Phase 4+5 validation이 실패하면 실제 review row가 Phase 3 텍스트를 쓰므로 warning도 Phase 3 기준으로 폴백 |
+| `warn source fallback` | `17-handlers/04-batch-render.js`, `17-handlers/07-batch-actions.js` | Phase 3 validation이 실패하면 review row는 Phase 2 번역 텍스트를 기준으로 렌더하므로 warning도 같은 기준으로 폴백 |
 | `warn-preserve` filter | `16-modal/01-template.js`, `17-handlers/07-batch-actions.js` | 보존 토큰 경고가 있는 row만 검토 탭에서 필터링 |
 | `__TMS_TEST_EXPORTS__` | `21-hotkeys-debug.js` | 순수 테스트에서 보존 토큰 추출 헬퍼를 검증할 수 있게 노출 |
 
@@ -605,7 +605,7 @@ Phase 2/3 validation
 주의:
 - 보존 경고는 프롬프트 계약 위반 가능성을 보여주는 검토 신호다. 즉시 실패로 막지 않는다.
 - URL 안의 숫자, placeholder `{0}`, rich text `<size=12>` 안의 숫자는 숫자 sequence 경고로 중복 계산하지 않는다.
-- 실패한 Phase 4+5의 warning은 표시하지 않는다. review table이 Phase 3 텍스트를 기준으로 렌더되는 상태라 warning도 같은 기준을 따라야 한다.
+- 실패한 Phase 3의 warning은 단독으로 표시하지 않는다. review table이 Phase 2 텍스트를 기준으로 렌더되는 상태라 warning도 같은 기준을 따라야 한다.
 - hard gate로 승격할지는 실제 운영 로그와 false positive를 본 뒤 별도 패치로 판단한다.
 
 ---
@@ -621,22 +621,22 @@ Phase 2/3 validation
 
 | 함수/상태 | 현재 위치 | 역할 |
 |---|---:|---|
-| `collectPhase12CategoryIds` | `05-batch-compact-helpers.js` | Phase 1 결과의 top-level `cats`와 모든 `groups[].cats`를 한 배열로 수집 |
-| `collectKnownPhase12CategoryIds` | `05-batch-compact-helpers.js` | 수집된 cats 중 `CATEGORY_CATALOG`에 있는 유효 ID만 검증용으로 계산 |
-| `validatePhase12Compact` category contract | `05-batch-compact-helpers.js` | 카탈로그상 유효한 top-level 또는 group category source가 하나도 없으면 invalid 처리 |
-| `storePhaseResult` Phase 1 branch | `17-handlers/07-batch-actions.js` | 저장 시 `collectPhase12CategoryIds(parsed)`를 `normalizeActiveCategoryIdsWithMeta`에 전달 |
+| `collectPhase1CategoryIds` | `05-batch-compact-helpers.js` | Phase 1 결과의 top-level `cats`와 모든 `groups[].cats`를 한 배열로 수집 |
+| `collectKnownPhase1CategoryIds` | `05-batch-compact-helpers.js` | 수집된 cats 중 `CATEGORY_CATALOG`에 있는 유효 ID만 검증용으로 계산 |
+| `validatePhase1Compact` category contract | `05-batch-compact-helpers.js` | 카탈로그상 유효한 top-level 또는 group category source가 하나도 없으면 invalid 처리 |
+| `storePhaseResult` Phase 1 branch | `17-handlers/07-batch-actions.js` | 저장 시 `collectPhase1CategoryIds(parsed)`를 `normalizeActiveCategoryIdsWithMeta`에 전달 |
 | `__TMS_TEST_EXPORTS__` | `21-hotkeys-debug.js` | 순수 테스트에서 Phase 1 validation과 category collector를 검증할 수 있게 노출 |
 
 현재 연결:
 
 ```text
 Phase 1 parse result
--> validatePhase12Compact
-   -> collectPhase12CategoryIds
-   -> collectKnownPhase12CategoryIds
+-> validatePhase1Compact
+   -> collectPhase1CategoryIds
+   -> collectKnownPhase1CategoryIds
    -> knownCategoryIds.length === 0이면 invalid
 -> storePhaseResult
-   -> collectPhase12CategoryIds(parsed)
+   -> collectPhase1CategoryIds(parsed)
    -> normalizeActiveCategoryIdsWithMeta
    -> run.activeCategoryIds / activeCategoryMeta
 ```
@@ -644,7 +644,7 @@ Phase 1 parse result
 주의:
 - top-level `cats`만 강제하지 않는다. 모델이 group별 cats만 반환해도 의미 있는 category 정보면 보존한다.
 - 일부 group의 `cats`가 비어 있어도 다른 source에서 유효 category를 찾으면 통과하고, 누락 group은 `groupsMissingCats` metadata에 남긴다.
-- top-level과 group cats가 모두 없거나 알 수 없는 ID만 있으면 Phase 3/4+5에 카테고리 가이드라인을 주입할 근거가 없으므로 Phase 1 검증 실패로 처리한다.
+- top-level과 group cats가 모두 없거나 알 수 없는 ID만 있으면 Phase 2/3에 카테고리 가이드라인을 주입할 근거가 없으므로 Phase 1 검증 실패로 처리한다.
 
 ---
 
@@ -784,7 +784,7 @@ executeBatchPhaseTask
 | `formatSavedResultShapeSummary` | `05-batch-compact-helpers.js` | `json=object, keys=..., phase=...` 형태의 짧은 batch log 문자열로 변환한다 |
 | `classifySavedResultShapeIssue` | `05-batch-compact-helpers.js` | expected Phase JSON 객체가 아니거나 `phase`/`attempt_id`가 없으면 validation 이전 구조 오류로 분류한다 |
 | `waitForExpectedBatchResult` | `15-batch-state.js` | 각 readback attempt 로그에 shape summary를 붙이고, 구조 오류는 `SAVED_RESULT_SHAPE_ERROR`로 fail-fast 처리한다 |
-| `buildPhase3CompactPrompt` | `15-batch-state.js` | UI상 Phase 2 실행 prompt를 만든다. v0.8.39부터 모델 출력은 `id<TAB>t` TSV이고 내부 JSON `phase:"3"`은 readback parser가 구성한다 |
+| `buildPhase2CompactPrompt` | `15-batch-state.js` | Phase 2 실행 prompt를 만든다. 모델 출력은 `id<TAB>t` TSV이고 readback parser가 내부 JSON `phase:"phase2"`를 구성한다 |
 
 현재 연결:
 
@@ -821,11 +821,11 @@ waitForExpectedBatchResult
 | `normalizePromptTableCell` | `05-batch-compact-helpers.js` | TSV 셀의 탭, 줄바꿈, 빈 값, 반복 공백을 안정적으로 정규화한다 |
 | `formatBatchSegmentList` | `15-batch-state.js` | batch 대상 세그먼트를 `SEGMENTS_TSV`로 렌더링하고 opaque `Context` 숫자는 생략한다 |
 | `formatBatchTbSummary` | `05-batch-compact-helpers.js` | batch TB 요약을 `BATCH_TB_TSV`로 렌더링한다 |
-| `formatPhase12ResultTsv` | `05-batch-compact-helpers.js` | Phase 1 확정 group 결과를 다음 prompt용 `PHASE1_GROUPS_TSV`로 축약한다 |
-| `formatPhase3ResultTsv` | `05-batch-compact-helpers.js` | Phase 2 확정 translation 결과를 review prompt용 `PHASE2_TRANSLATIONS_TSV`로 축약한다 |
-| `parseBatchPhaseOutput` | `05-batch-compact-helpers.js` | Phase 2/3 readback raw를 legacy JSON 또는 TSV로 해석하고 내부 canonical JSON으로 감싼다 |
-| `wrapPhase2TsvOutput` | `05-batch-compact-helpers.js` | `id<TAB>t` TSV를 `phase:"3"` translations 배열로 변환하고, `gid`는 Phase 1 group map에서 붙인다 |
-| `wrapPhase3TsvOutput` | `05-batch-compact-helpers.js` | changed-only TSV 또는 `NO_CHANGES`를 `phase:"4+5"` revisions 배열로 변환하고, 생략 ID는 keep revision으로 채운다 |
+| `formatPhase1ResultTsv` | `05-batch-compact-helpers.js` | Phase 1 확정 group 결과를 다음 prompt용 `PHASE1_GROUPS_TSV`로 축약한다 |
+| `formatPhase2ResultTsv` | `05-batch-compact-helpers.js` | Phase 2 확정 translation 결과를 review prompt용 `PHASE2_TRANSLATIONS_TSV`로 축약한다 |
+| `parseBatchPhaseOutput` | `05-batch-compact-helpers.js` | Phase 2/3 readback raw를 TSV로 해석하고 내부 canonical JSON으로 감싼다 |
+| `wrapPhase2TsvOutput` | `05-batch-compact-helpers.js` | `id<TAB>t` TSV를 `phase:"phase2"` translations 배열로 변환하고, `gid`는 Phase 1 group map에서 붙인다 |
+| `wrapPhase3TsvOutput` | `05-batch-compact-helpers.js` | changed-only TSV 또는 `NO_CHANGES`를 `phase:"phase3"` revisions 배열로 변환하고, 생략 ID는 keep revision으로 채운다 |
 | `buildBatchPhaseOutputDiagnostics` | `05-batch-compact-helpers.js` | readback output의 rows/missing/extra/duplicate/malformed 수를 로그용으로 요약한다 |
 | `isLegacyJsonOnlyBatchPhasePrompt` | `09-prompts.js` | 예전 LS 저장 슬롯의 Phase 2/3 JSON-only 지시를 runtime prompt에서 제외한다 |
 | `getBatchPhaseOutputParseContext` | `15-batch-state.js` | TSV wrapping에 필요한 attempt ID, Phase 1/2 parsed 결과, expected IDs를 한 객체로 만든다 |
@@ -856,7 +856,7 @@ executeBatchPhaseTask
 buildPhase*CompactPrompt
 -> formatBatchTbSummary
 -> formatBatchSegmentList
--> formatPhase12ResultTsv / formatPhase3ResultTsv
+-> formatPhase1ResultTsv / formatPhase2ResultTsv
 -> Phase 1 output contract는 compact JSON 유지
 -> Phase 2/3 output contract는 TSV / NO_CHANGES 사용
 ```
@@ -942,7 +942,7 @@ listPlaceholders / stripProtectedTokens
 -> TOKEN_PATTERN
    -> buildTokenPattern(TOKEN_PATTERN_PARTS)
 
-validatePhase3Compact / validatePhase45Compact
+validatePhase2Compact / validatePhase3Compact
 -> containsCjkIdeograph
 
 getSegmentWorkState
@@ -1176,7 +1176,7 @@ review apply selected/all/edited
 
 | 함수 | 현재 위치 | 역할 | 주요 상태/호출 | 실패 처리 |
 |---|---:|---|---|---|
-| `validateBatchPhaseStart` | L474 | phase 실행 전 기본 조건 검사 | `run.status`, `run.segments`, `run.phase12`, `run.phase3` | `toast`, `false` 반환 |
+| `validateBatchPhaseStart` | L474 | phase 실행 전 기본 조건 검사 | `run.status`, `run.segments`, `run.phase1`, `run.phase2` | `toast`, `false` 반환 |
 | `confirmBatchStorageOverwrite` | L496 | storage cell 덮어쓰기 위험 확인 | `fetchSavedResultSnapshot`, `parseWorkflowJson`, `twConfirm` | 조회 실패/거부 시 `false` 반환 |
 | `confirmBatchOverridePreservation` | L539 | 직접 수정 override가 있는 phase 재실행 확인 | `countReviewOverridesForRun`, `twConfirm` | 거부 시 `false` 반환 |
 | `prepareBatchPhaseRun` | L560 | 실행 직전 상태를 running으로 전환 | `getSelectedModel`, `persistBatchRun`, `renderBatchRun` | 별도 catch 없음 |

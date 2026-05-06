@@ -193,9 +193,9 @@ Phase-specific actions:
 
 | Phase | Repair Action |
 |---|---|
-| Phase 1 internal `1+2` | Remove extra IDs from `groups[].ids`; remove empty groups; preserve existing group order |
-| Phase 2 internal `3` | Remove `translations[]` entries whose ID is not allowed |
-| Phase 3 internal `4+5` | Remove `revisions[]` entries whose ID is not allowed |
+| Phase 1 internal `phase1` | Remove extra IDs from `groups[].ids`; remove empty groups; preserve existing group order |
+| Phase 2 internal `phase2` | Remove `translations[]` entries whose ID is not allowed |
+| Phase 3 internal `phase3` | Remove `revisions[]` entries whose ID is not allowed |
 
 Non-repairable cases:
 
@@ -221,7 +221,7 @@ For 200 IDs, this allows up to 4 extra IDs.
 Future phase result shape:
 
 ```js
-run.phase12 = {
+run.phase1 = {
     raw,
     parsed,
     validation,
@@ -391,10 +391,10 @@ Output:
 ```json
 {
   "attempt_id": "repair_att_xxx",
-  "phase": "1+2",
+  "phase": "phase1",
   "repair_action": "remove_extra_ids",
   "repaired": {
-    "phase": "1+2",
+    "phase": "phase1",
     "groups": []
   }
 }

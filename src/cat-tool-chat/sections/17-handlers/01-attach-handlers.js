@@ -79,9 +79,9 @@
         $('.tw-btn-settings', el).addEventListener('click', showSettingsPanel);
 
         $('.tw-btn-batch-collect', el).addEventListener('click', onBatchCollect);
-        $('.tw-btn-phase12', el).addEventListener('click', () => onRunBatchPhase('1+2'));
-        $('.tw-btn-phase3', el).addEventListener('click', () => onRunBatchPhase('3'));
-        $('.tw-btn-phase45', el).addEventListener('click', () => onRunBatchPhase('4+5'));
+        $('.tw-btn-phase1', el).addEventListener('click', () => onRunBatchPhase(PHASE_TAGS.PHASE1));
+        $('.tw-btn-phase2', el).addEventListener('click', () => onRunBatchPhase(PHASE_TAGS.PHASE2));
+        $('.tw-btn-phase3', el).addEventListener('click', () => onRunBatchPhase(PHASE_TAGS.PHASE3));
         $('.tw-btn-batch-refetch', el).addEventListener('click', onBatchRefetchResult);
         $('.tw-btn-batch-reset', el).addEventListener('click', onBatchReset);
         // 컴팩트 모드는 Phase stepper와 수집/검증 카드를 접어 좁은 화면의 밀도를 낮춘다.
@@ -192,7 +192,7 @@
                 const step = e.target.closest('.tw-batch-step.tw-step-actionable');
                 if (!step) return;
                 const key = step.getAttribute('data-phase-key');
-                const PHASE_LOG_QUERY = { collect: '수집', phase12: phaseKeyDisplayLabel('phase12'), phase3: phaseKeyDisplayLabel('phase3'), phase45: phaseKeyDisplayLabel('phase45') };
+                const PHASE_LOG_QUERY = { collect: '수집', phase1: phaseKeyDisplayLabel('phase1'), phase2: phaseKeyDisplayLabel('phase2'), phase3: phaseKeyDisplayLabel('phase3') };
                 const q = PHASE_LOG_QUERY[key];
                 if (!q) return;
                 logView.query = q;

@@ -22,13 +22,13 @@
         // 일괄 입력 실패 ID 칩/토글 갱신
         refreshFailedChips();
 
-        if (!run?.phase3?.parsed) {
+        if (!run?.phase2?.parsed) {
             summaryEl.classList.remove('tw-review-summary-chips');
             summaryEl.textContent = '아직 Phase 2 결과가 없습니다.';
             tableEl.innerHTML = '';
             return;
         }
-        if (!run.phase3.validation?.ok) {
+        if (!run.phase2.validation?.ok) {
             summaryEl.classList.remove('tw-review-summary-chips');
             summaryEl.textContent = 'Phase 2 검증이 실패해 결과 검토를 표시하지 않습니다. JSON/로그 탭에서 세부 오류를 확인하세요.';
             tableEl.innerHTML = '';
@@ -41,9 +41,9 @@
             return;
         }
 
-        const translations = run.phase3.parsed.translations || [];
-        const usePhase45 = !!run.phase45?.validation?.ok;
-        const revisions = usePhase45 ? (run.phase45?.parsed?.revisions || []) : [];
+        const translations = run.phase2.parsed.translations || [];
+        const usePhase3 = !!run.phase3?.validation?.ok;
+        const revisions = usePhase3 ? (run.phase3?.parsed?.revisions || []) : [];
         const revisionById = new Map(revisions.map(item => [normalizeId(item.id), item]));
         const segmentById = new Map((run.segments || []).map(seg => [normalizeId(seg.id), seg]));
         const changedCount = revisions.filter(item => item.t !== null).length;
@@ -80,12 +80,12 @@
         if (filterSel && filterSel.value !== reviewView.filter) filterSel.value = reviewView.filter;
         if (sortSel && sortSel.value !== reviewView.sort) sortSel.value = reviewView.sort;
 
-        // phase45 validation에서 placeholder/hanja 분류 가져오기
-        const phase45Validation = run.phase45?.validation || {};
-        const missingPlaceholderIds = new Set((phase45Validation.missingPlaceholders || []).map(item => normalizeId(item.id)));
-        const hanjaIds = new Set((phase45Validation.hanjaLike || []).map(id => normalizeId(id)));
-        // warn-only 분류 (유효한 phase45만 우선, 실패한 phase45면 실제 렌더 기준인 phase3로 폴백)
-        const warnSource = (usePhase45 && phase45Validation.warnings ? phase45Validation : (run.phase3?.validation || {})).warnings || {};
+        // Phase3 validation에서 placeholder/hanja 분류 가져오기
+        const Phase3Validation = run.phase3?.validation || {};
+        const missingPlaceholderIds = new Set((Phase3Validation.missingPlaceholders || []).map(item => normalizeId(item.id)));
+        const hanjaIds = new Set((Phase3Validation.hanjaLike || []).map(id => normalizeId(id)));
+        // warn-only 분류 (유효한 Phase3만 우선, 실패한 Phase3면 실제 렌더 기준인 Phase2로 폴백)
+        const warnSource = (usePhase3 && Phase3Validation.warnings ? Phase3Validation : (run.phase2?.validation || {})).warnings || {};
         const warnCharLimitIds = new Set((warnSource.charLimitOver || []).map(w => normalizeId(w.id)));
         const warnOrderIds = new Set((warnSource.placeholderOrderMismatch || []).map(w => normalizeId(w.id)));
         const warnTbIds = new Set((warnSource.tbTermsMissed || []).map(w => normalizeId(w.id)));
@@ -167,9 +167,9 @@
         // 요약은 칩으로 시각화해 번역/수정/경고/적용 상태를 같은 줄에서 비교한다.
         const chips = [];
         chips.push(`<span class="tw-summary-chip tw-summary-chip-info" title="Phase 2 번역 총 개수"><span class="tw-summary-chip-label">번역</span> <b>${translations.length}</b></span>`);
-        if (usePhase45) {
-            const phase45Cls = changedCount > 0 ? 'tw-summary-chip-edit' : 'tw-summary-chip-ok';
-            chips.push(`<span class="tw-summary-chip ${phase45Cls}" title="Phase 3 검수에서 수정된 개수"><span class="tw-summary-chip-label">Phase 3</span> <b>수정 ${changedCount}</b></span>`);
+        if (usePhase3) {
+            const Phase3Cls = changedCount > 0 ? 'tw-summary-chip-edit' : 'tw-summary-chip-ok';
+            chips.push(`<span class="tw-summary-chip ${Phase3Cls}" title="Phase 3 검수에서 수정된 개수"><span class="tw-summary-chip-label">Phase 3</span> <b>수정 ${changedCount}</b></span>`);
         } else {
             chips.push(`<span class="tw-summary-chip tw-summary-chip-muted" title="Phase 3 미적용 또는 검증 실패"><span class="tw-summary-chip-label">Phase 3</span> <b>—</b></span>`);
         }
@@ -381,9 +381,9 @@
                 storageStringId,
                 initialStorageRaw: storageSnapshot.raw,
                 tbSummary,
-                phase12: null,
+                phase1: null,
+                phase2: null,
                 phase3: null,
-                phase45: null,
                 validations: {},
                 lastPhaseIssue: null,
                 // 새 수집은 새 분석 사이클이므로 이전 활성 카테고리를 초기화한다.
@@ -407,28 +407,28 @@
     }
 
     function getPreviousRawForPhase(run, phaseTag) {
-        if (phaseTag === '1+2') return run.initialStorageRaw || '';
-        if (phaseTag === '3') return run.phase12?.raw || '';
-        if (phaseTag === '4+5') return run.phase3?.raw || '';
+        if (phaseTag === PHASE_TAGS.PHASE1) return run.initialStorageRaw || '';
+        if (phaseTag === PHASE_TAGS.PHASE2) return run.phase1?.raw || '';
+        if (phaseTag === PHASE_TAGS.PHASE3) return run.phase2?.raw || '';
         return '';
     }
 
     function getRawForPhase(run, phaseTag) {
-        if (phaseTag === '1+2') return run.phase12?.raw || '';
-        if (phaseTag === '3') return run.phase3?.raw || '';
-        if (phaseTag === '4+5') return run.phase45?.raw || '';
+        if (phaseTag === PHASE_TAGS.PHASE1) return run.phase1?.raw || '';
+        if (phaseTag === PHASE_TAGS.PHASE2) return run.phase2?.raw || '';
+        if (phaseTag === PHASE_TAGS.PHASE3) return run.phase3?.raw || '';
         return '';
     }
 
     function buildPromptForPhase(run, phaseTag, attemptId) {
-        if (phaseTag === '1+2') return buildPhase12CompactPrompt(run, attemptId);
-        if (phaseTag === '3') return buildPhase3CompactPrompt(run, attemptId);
-        if (phaseTag === '4+5') return buildPhase45CompactPrompt(run, attemptId);
+        if (phaseTag === PHASE_TAGS.PHASE1) return buildPhase1CompactPrompt(run, attemptId);
+        if (phaseTag === PHASE_TAGS.PHASE2) return buildPhase2CompactPrompt(run, attemptId);
+        if (phaseTag === PHASE_TAGS.PHASE3) return buildPhase3CompactPrompt(run, attemptId);
         throw new Error(`알 수 없는 Phase: ${phaseTag}`);
     }
 
     function validateParsedPhase(run, phaseTag, parsed) {
-        if (phaseTag === '1+2') return validatePhase12Compact(parsed, run.segments);
+        if (phaseTag === PHASE_TAGS.PHASE1) return validatePhase1Compact(parsed, run.segments);
         // warn-only TB 검증에는 run.tbSummary(API + visible 합본)를 우선 사용한다.
         // 수집 시점에 buildBatchTbSummary로 저장해 둔 전체 용어가 있으면 그걸 쓰고,
         // 비어 있으면(과거 run/마이그레이션) DOM의 visible terms로 폴백.
@@ -452,14 +452,14 @@
             } catch (_) { /* DOM 미준비 — 빈 Map로 진행 */ }
         }
         const opts = { tbTerms };
-        if (phaseTag === '3') return validatePhase3Compact(run.phase12.parsed, parsed, run.segments, opts);
-        if (phaseTag === '4+5') return validatePhase45Compact(run.phase3.parsed, parsed, run.segments, opts);
+        if (phaseTag === PHASE_TAGS.PHASE2) return validatePhase2Compact(run.phase1.parsed, parsed, run.segments, opts);
+        if (phaseTag === PHASE_TAGS.PHASE3) return validatePhase3Compact(run.phase2.parsed, parsed, run.segments, opts);
         throw new Error(`알 수 없는 Phase: ${phaseTag}`);
     }
 
     function getExpectedIdsForRepair(run, phaseTag) {
-        if (phaseTag === '4+5') {
-            return (run.phase3?.parsed?.translations || []).map(item => normalizeId(item.id));
+        if (phaseTag === PHASE_TAGS.PHASE3) {
+            return (run.phase2?.parsed?.translations || []).map(item => normalizeId(item.id));
         }
         return (run.segments || []).map(seg => normalizeId(seg.id));
     }
@@ -505,21 +505,21 @@
     function storePhaseResult(run, phaseTag, raw, parsed, validation, repair = null) {
         const phaseResult = { raw, parsed, validation, repair: repair?.metadata || null, updatedAt: new Date().toISOString() };
         // upstream phase 재실행 시 downstream phase 결과를 무효화한다.
-        //   Phase 1+2 재실행 → phase3/phase45 stale, Phase 3 재실행 → phase45 stale.
+        //   Phase 1 재실행 → Phase 2/3 stale, Phase 2 재실행 → Phase 3 stale.
         //   이전 코드는 상위 phase만 갈아끼우고 하위는 남겨둔 채로 renderReviewTable이
-        //   `usePhase45 = !!run.phase45?.validation?.ok`로 오래된 phase45 revision을 final 후보로
+        //   `usePhase3 = !!run.phase3?.validation?.ok`로 오래된 Phase3 revision을 final 후보로
         //   쓰는 정합성 버그가 있었다.
-        if (phaseTag === '1+2') {
-            run.phase12 = phaseResult;
+        if (phaseTag === PHASE_TAGS.PHASE1) {
+            run.phase1 = phaseResult;
+            run.phase2 = null;
             run.phase3 = null;
-            run.phase45 = null;
-            delete run.validations['3'];
-            delete run.validations['4+5'];
-            run.status = validation.ok ? 'phase12_ready' : 'failed';
-            // Phase 1+2 성공 시점에 top-level/group-level category source를 함께 동기화한다.
+            delete run.validations[PHASE_TAGS.PHASE2];
+            delete run.validations[PHASE_TAGS.PHASE3];
+            run.status = validation.ok ? 'phase1_ready' : 'failed';
+            // Phase 1 성공 시점에 top-level/group-level category source를 함께 동기화한다.
             //   category source가 전혀 없으면 validation에서 실패 처리한다.
             if (validation.ok) {
-                const rawCats = collectPhase12CategoryIds(parsed);
+                const rawCats = collectPhase1CategoryIds(parsed);
                 const categoryMeta = normalizeActiveCategoryIdsWithMeta(rawCats);
                 run.activeCategoryIds = categoryMeta.ids;
                 run.activeCategoryMeta = categoryMeta.meta;
@@ -531,14 +531,14 @@
                 run.activeCategoryIds = categoryMeta.ids;
                 run.activeCategoryMeta = categoryMeta.meta;
             }
-        } else if (phaseTag === '3') {
+        } else if (phaseTag === PHASE_TAGS.PHASE2) {
+            run.phase2 = phaseResult;
+            run.phase3 = null;
+            delete run.validations[PHASE_TAGS.PHASE3];
+            run.status = validation.ok ? 'phase2_ready' : 'failed';
+        } else if (phaseTag === PHASE_TAGS.PHASE3) {
             run.phase3 = phaseResult;
-            run.phase45 = null;
-            delete run.validations['4+5'];
             run.status = validation.ok ? 'phase3_ready' : 'failed';
-        } else if (phaseTag === '4+5') {
-            run.phase45 = phaseResult;
-            run.status = validation.ok ? 'phase45_ready' : 'failed';
         }
         run.validations[phaseTag] = validation;
         run.lastPhaseIssue = null;
@@ -556,11 +556,11 @@
             toast('먼저 현재 페이지를 수집하세요.', 'error');
             return false;
         }
-        if (phaseTag === '3' && !run.phase12?.validation?.ok) {
+        if (phaseTag === PHASE_TAGS.PHASE2 && !run.phase1?.validation?.ok) {
             toast('Phase 1 검증 통과 후 실행할 수 있습니다.', 'error');
             return false;
         }
-        if (phaseTag === '4+5' && !run.phase3?.validation?.ok) {
+        if (phaseTag === PHASE_TAGS.PHASE3 && !run.phase2?.validation?.ok) {
             toast('Phase 2 검증 통과 후 실행할 수 있습니다.', 'error');
             return false;
         }
@@ -568,9 +568,9 @@
     }
 
     function getPhaseResultForTag(run, phaseTag) {
-        if (phaseTag === '1+2') return run.phase12 || null;
-        if (phaseTag === '3') return run.phase3 || null;
-        if (phaseTag === '4+5') return run.phase45 || null;
+        if (phaseTag === PHASE_TAGS.PHASE1) return run.phase1 || null;
+        if (phaseTag === PHASE_TAGS.PHASE2) return run.phase2 || null;
+        if (phaseTag === PHASE_TAGS.PHASE3) return run.phase3 || null;
         return null;
     }
 
@@ -583,17 +583,17 @@
         if (!raw) return true;
         try {
             const parsed = parseWorkflowJson(raw);
-            return ['1+2', '3', '4+5'].includes(parsed?.phase);
+            return Object.values(PHASE_TAGS).includes(parsed?.phase);
         } catch (_) { /* TSV fallback below */ }
 
         if (!isTsvBatchOutputPhase(phaseTag)) return false;
         try {
             const parsedOutput = parseBatchPhaseOutput(cellSnapshot.raw, phaseTag, getBatchPhaseOutputParseContext(run, phaseTag));
-            if (parsedOutput.sourceFormat !== 'tsv') return ['1+2', '3', '4+5'].includes(parsedOutput.parsed?.phase);
+            if (parsedOutput.sourceFormat !== 'tsv') return Object.values(PHASE_TAGS).includes(parsedOutput.parsed?.phase);
             const diagnostics = parsedOutput.diagnostics || {};
             const malformed = Array.isArray(diagnostics.malformedRows) ? diagnostics.malformedRows.length : 0;
             const rows = Number(diagnostics.rowsCount) || 0;
-            const noChanges = phaseTag === '4+5' && /^NO_CHANGES\s*$/i.test(stripTsvCodeFence(raw));
+            const noChanges = phaseTag === PHASE_TAGS.PHASE3 && /^NO_CHANGES\s*$/i.test(stripTsvCodeFence(raw));
             return malformed === 0 && (rows > 0 || noChanges);
         } catch (_) {
             return false;
@@ -653,7 +653,7 @@
         // 직접 수정 override는 최종 후보 위에 덮이는 값이다.
         // 그래서 Phase 2 재실행(기준 번역 교체)과 Phase 3 재실행(검수 교체)처럼
         // 최종 후보를 바꾸는 phase에서만 확인한다. Phase 1은 후보 텍스트를 직접 만들지 않는다.
-        if (phaseTag !== '3' && phaseTag !== '4+5') return null;
+        if (phaseTag !== PHASE_TAGS.PHASE2 && phaseTag !== PHASE_TAGS.PHASE3) return null;
         const overrideCount = countReviewOverridesForRun(run.runId);
         if (overrideCount <= 0) return null;
         return {
@@ -682,7 +682,11 @@
 
     function prepareBatchPhaseRun(run, phaseTag) {
         run.model = getSelectedModel() || run.model || MODELS[0];
-        const statusMap = { '1+2': 'phase12_running', '3': 'phase3_running', '4+5': 'phase45_running' };
+        const statusMap = {
+            [PHASE_TAGS.PHASE1]: 'phase1_running',
+            [PHASE_TAGS.PHASE2]: 'phase2_running',
+            [PHASE_TAGS.PHASE3]: 'phase3_running',
+        };
         run.status = statusMap[phaseTag];
         run.lastExpectedPhase = phaseTag;
         run.lastError = null;
@@ -716,7 +720,7 @@
         } catch (e) { dwarn('promptLog 기록 실패', e); }
 
         // stale result 오판 차단을 위해 실행 직전 storage cell의
-        //   실제 raw를 snapshot으로 잡는다. 기존 in-memory `run.phase12?.raw` 기반은
+        //   실제 raw를 snapshot으로 잡는다. 기존 in-memory `run.phase1?.raw` 기반은
         //   storage에 아직 남아있는 동일 phase의 과거 결과를 새 결과로 오인할 수 있었음.
         // snapshot 조회 실패는 fail-closed.
         const beforeSnapshot = await fetchSavedResultSnapshot(run.storageStringId);
@@ -861,7 +865,7 @@
 
             let parsed = null;
             let parsedResult = null;
-            if (run.lastExpectedPhase === '1+2') {
+            if (run.lastExpectedPhase === PHASE_TAGS.PHASE1) {
                 parsed = parseWorkflowJson(raw, run.lastExpectedPhase);
             } else {
                 parsedResult = parseBatchPhaseOutput(raw, run.lastExpectedPhase, getBatchPhaseOutputParseContext(run, run.lastExpectedPhase));

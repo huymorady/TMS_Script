@@ -686,7 +686,7 @@ test("batch phase runner delegates workflow steps to focused helpers", () => {
   assert.ok(runner.split(/\r?\n/).length <= 45, "onRunBatchPhase should stay small after delegation");
 });
 
-test("phase display text does not rewrite normalized Phase 3 labels", () => {
+test("phase display text normalizes only canonical phase diagnostics", () => {
   const constants = readConstantsSource();
 
   assert.match(
@@ -697,12 +697,12 @@ test("phase display text does not rewrite normalized Phase 3 labels", () => {
   assert.doesNotMatch(
     constants,
     /Phase \(1\\\+2\|4\\\+5\|3\)/,
-    "phaseDisplayText must not treat displayed 'Phase 3' as legacy internal tag 3",
+    "phaseDisplayText should no longer carry old internal phase tags",
   );
   assert.match(
     constants,
-    /phase=\(1\\\+2\|4\\\+5\|3\)/,
-    "legacy raw phase=... diagnostics can still be normalized in the bugfix patch",
+    /phase=\(phase1\|phase2\|phase3\)/,
+    "canonical raw phase=... diagnostics should still be normalized",
   );
 });
 
@@ -1385,8 +1385,8 @@ test("batch prompt input uses TSV blocks and Phase 2/3 TSV output contracts", ()
   [
     "function normalizePromptTableCell(",
     "function formatBatchTbSummary(",
-    "function formatPhase12ResultTsv(",
-    "function formatPhase3ResultTsv(",
+    "function formatPhase1ResultTsv(",
+    "function formatPhase2ResultTsv(",
   ].forEach((snippet) => {
     assert.ok(compact.includes(snippet), `compact helpers should include ${snippet}`);
     assert.ok(hotkeys.includes(snippet.replace("function ", "").replace("(", "")), `${snippet} should be exposed for local tests`);
@@ -1396,15 +1396,15 @@ test("batch prompt input uses TSV blocks and Phase 2/3 TSV output contracts", ()
     "# SEGMENTS_TSV",
     "Columns: no, id, limit, src, tb, notes",
     "normalizePromptTableCell(seg.origin_string || '')",
-    "formatPhase12ResultTsv(run.phase12.parsed)",
-    "formatPhase3ResultTsv(run.phase3.parsed)",
+    "formatPhase1ResultTsv(run.phase1.parsed)",
+    "formatPhase2ResultTsv(run.phase2.parsed)",
   ].forEach((snippet) => {
     assert.ok(batchState.includes(snippet), `batch prompt builder should include ${snippet}`);
   });
 
   assert.ok(!batchState.includes("`- Context: ${seg.context}`"), "batch segment prompt should omit opaque Context values");
-  assert.ok(!batchState.includes("JSON.stringify(run.phase12.parsed, null, 2)"), "Phase 1 prior result should not use pretty JSON input");
-  assert.ok(!batchState.includes("JSON.stringify(run.phase3.parsed, null, 2)"), "Phase 2 prior result should not use pretty JSON input");
+  assert.ok(!batchState.includes("JSON.stringify(run.phase1.parsed, null, 2)"), "Phase 1 prior result should not use pretty JSON input");
+  assert.ok(!batchState.includes("JSON.stringify(run.phase2.parsed, null, 2)"), "Phase 2 prior result should not use pretty JSON input");
   assert.ok(batchState.includes("# Phase 2 TSV output contract"), "Phase 2 output contract should be TSV");
   assert.ok(batchState.includes("'id\\tt'"), "Phase 2 TSV example should include id/t header");
   assert.ok(batchState.includes("# Phase 3 TSV output contract"), "Phase 3 output contract should be TSV");
@@ -1555,14 +1555,14 @@ test("review UI exposes warn-only preservation warnings", () => {
     "warnPreserve",
     "warn-preserve",
     "tw-review-warn-preserve",
-    "usePhase45 && phase45Validation.warnings",
+    "usePhase3 && Phase3Validation.warnings",
   ].forEach((snippet) => {
     assert.ok(batchActions.includes(snippet), `review rows should include ${snippet}`);
   });
 
   assert.ok(
-    batchRender.includes("p45v?.ok && p45v?.warnings"),
-    "batch summary warnings should use phase45 warnings only when phase45 is valid",
+    batchRender.includes("phase3Validation?.ok && phase3Validation?.warnings"),
+    "batch summary warnings should use Phase3 warnings only when Phase3 is valid",
   );
 
   assert.ok(modalStyles.includes(".tw-review-warn-chip.tw-review-warn-preserve"));
@@ -1636,7 +1636,7 @@ test("review table render invalidates pending chunks before early returns", () =
   const renderSource = source.slice(renderStart, renderEnd);
   const modalEarlyReturnIndex = renderSource.indexOf("if (!modalEl) return;");
   assert.notEqual(modalEarlyReturnIndex, -1, "renderReviewTable should still guard missing modal");
-  const firstEarlyReturnIndex = renderSource.indexOf("if (!run?.phase3?.parsed)");
+  const firstEarlyReturnIndex = renderSource.indexOf("if (!run?.phase2?.parsed)");
   assert.notEqual(firstEarlyReturnIndex, -1, "renderReviewTable should still guard missing Phase 2 data");
   const beforeModalEarlyReturn = renderSource.slice(0, modalEarlyReturnIndex);
   const beforeFirstEarlyReturn = renderSource.slice(0, firstEarlyReturnIndex);
@@ -1940,21 +1940,21 @@ test("prompt config and category snapshots are migration backed", () => {
   );
 });
 
-test("phase12 category ids are collected from top-level and group cats", () => {
+test("Phase1 category ids are collected from top-level and group cats", () => {
   const compact = readCompactHelpersSource();
   const batchActions = readBatchActionsSource();
   const hotkeys = readHotkeysSource();
 
   assert.ok(
-    compact.includes("function collectPhase12CategoryIds("),
+    compact.includes("function collectPhase1CategoryIds("),
     "Phase 1 category collector should exist",
   );
   assert.ok(
-    compact.includes("const categoryIds = collectPhase12CategoryIds(phase12Compact);"),
+    compact.includes("const categoryIds = collectPhase1CategoryIds(Phase1Compact);"),
     "Phase 1 validation should use the shared category collector",
   );
   assert.ok(
-    compact.includes("const knownCategoryIds = collectKnownPhase12CategoryIds(categoryIds);"),
+    compact.includes("const knownCategoryIds = collectKnownPhase1CategoryIds(categoryIds);"),
     "Phase 1 validation should count catalog-valid category ids",
   );
   assert.ok(
@@ -1966,7 +1966,7 @@ test("phase12 category ids are collected from top-level and group cats", () => {
     "validation should report groups missing cats when top-level cats is absent",
   );
   assert.ok(
-    batchActions.includes("const rawCats = collectPhase12CategoryIds(parsed);"),
+    batchActions.includes("const rawCats = collectPhase1CategoryIds(parsed);"),
     "Phase 1 storage should use the shared category collector",
   );
   assert.ok(
@@ -1974,11 +1974,11 @@ test("phase12 category ids are collected from top-level and group cats", () => {
     "Phase 1 storage should not read only top-level cats",
   );
   assert.ok(
-    hotkeys.includes("validatePhase12Compact, validatePhase3Compact"),
+    hotkeys.includes("validatePhase1Compact, validatePhase2Compact"),
     "test hook should expose Phase 1 validation",
   );
   assert.ok(
-    hotkeys.includes("collectPhase12CategoryIds"),
+    hotkeys.includes("collectPhase1CategoryIds"),
     "test hook should expose the Phase 1 category collector",
   );
 });

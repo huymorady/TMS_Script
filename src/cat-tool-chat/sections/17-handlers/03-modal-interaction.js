@@ -138,9 +138,9 @@
         //   restoreActiveBatchRun의 stale 마킹도 같은 함수를 쓰므로 reload 후 stale
         //   처리도 함께 정상화된다.
         return status === 'collecting'
-            || status === 'phase12_running'
-            || status === 'phase3_running'
-            || status === 'phase45_running';
+            || status === 'phase1_running'
+            || status === 'phase2_running'
+            || status === 'phase3_running';
     }
 
     // batch 작업 전역 mutex.

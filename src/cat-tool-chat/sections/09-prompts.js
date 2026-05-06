@@ -69,13 +69,13 @@
     function saveVerbosePromptLogEnabled(enabled) {
         return lsSet(LS_KEYS.VERBOSE_PROMPT_LOG_ENABLED, !!enabled);
     }
-    // Phase별 프롬프트 슬롯. 내부 키 set은 phase12/phase3/phase45로 고정.
+    // Phase별 프롬프트 슬롯. 내부 키 set은 phase1/phase2/phase3로 고정.
     //   - 각 슬롯이 비어있거나 미설정이면 BATCH_PHASE_PROMPT_CONFIG의 default seed로 폴백.
-    const BATCH_PHASE_SLOT_KEYS = ['phase12', 'phase3', 'phase45'];
+    const BATCH_PHASE_SLOT_KEYS = ['phase1', 'phase2', 'phase3'];
     const BATCH_PHASE_SLOT_LABELS = {
-        phase12: 'Phase 1 — 분석',
-        phase3: 'Phase 2 — 번역',
-        phase45: 'Phase 3 — 검수',
+        phase1: 'Phase 1 — 분석',
+        phase2: 'Phase 2 — 번역',
+        phase3: 'Phase 3 — 검수',
     };
     // 모든 Phase 슬롯 위에 자동 prepend되는 frame의 안전 fallback.
     //   실제 런타임 값은 LS_KEYS.BATCH_PHASE_PROMPT_CONFIG에서 정규화해 읽는다.
@@ -95,7 +95,7 @@
     //   Frame과 builder의 extraBlocks(스키마/Allowed IDs/직전 raw)와 결합되어 최종 프롬프트가 된다.
     //   기존 monolith(~9.4k chars)와 달리 phase별로만 필요한 지시만 담는다.
     const BATCH_PHASE_PROMPT_DEFAULT_FALLBACKS = Object.freeze({
-        phase12: [
+        phase1: [
             '# Phase 1 — 세그먼트 분석 및 그룹화',
             '',
             '## 목표',
@@ -113,7 +113,7 @@
             '- 备注(col8/col9)에 placeholder 매핑이 있으면 group rules에 "preserve_placeholders" 추가.',
             '- 모든 Allowed IDs는 정확히 하나의 group.ids에 속해야 한다.',
         ].join('\n'),
-        phase3: [
+        phase2: [
             '# Phase 2 — 한국어 번역',
             '',
             '## 목표',
@@ -133,7 +133,7 @@
             '- 카테고리 재분류 또는 그룹 재구성.',
             '- 한 세그먼트에 여러 번역 후보 나열 (단일 t만 출력).',
         ].join('\n'),
-        phase45: [
+        phase3: [
             '# Phase 3 — 번역 검수',
             '',
             '## 목표',
@@ -165,10 +165,10 @@
     function isLegacyJsonOnlyPhaseDefault(slot, value) {
         const text = String(value || '');
         if (!text.trim()) return true;
-        if (slot === 'phase3') {
+        if (slot === 'phase2') {
             return /compact JSON|translations\[\]|JSON phase 필드|응답 JSON/.test(text);
         }
-        if (slot === 'phase45') {
+        if (slot === 'phase3') {
             return /revisions\[\]|\{"t": null, "r": \[\]\}|JSON/.test(text);
         }
         return false;
@@ -176,10 +176,10 @@
     function isLegacyJsonOnlyBatchPhasePrompt(slot, value) {
         const text = String(value || '');
         if (!text.trim()) return false;
-        if (slot === 'phase3') {
+        if (slot === 'phase2') {
             return /compact JSON|translations\[\]|JSON phase 필드|응답 JSON|attempt_id/.test(text);
         }
-        if (slot === 'phase45') {
+        if (slot === 'phase3') {
             return /compact JSON|revisions\[\]|\{"t": null, "r": \[\]\}|응답 JSON|attempt_id/.test(text);
         }
         return false;
@@ -268,11 +268,11 @@
         delete map[k];
         return saveBatchPhasePrompts(map);
     }
-    // phaseTag('1+2'/'3'/'4+5') → slot key.
+    // phaseTag(phase1/phase2/phase3) → slot key.
     function phaseTagToSlot(phaseTag) {
-        if (phaseTag === '1+2') return 'phase12';
-        if (phaseTag === '3') return 'phase3';
-        if (phaseTag === '4+5') return 'phase45';
+        if (phaseTag === PHASE_TAGS.PHASE1) return 'phase1';
+        if (phaseTag === PHASE_TAGS.PHASE2) return 'phase2';
+        if (phaseTag === PHASE_TAGS.PHASE3) return 'phase3';
         return null;
     }
     // phase당 최근 N건만 보관 + 총 크기 cap. 둘 다 넘으면 오래된 항목부터 prompt 본문을 [redacted]로 치환.
@@ -327,7 +327,7 @@
             droppedIds: cleanDropped,
         };
     }
-    // Phase 1+2 compact 결과의 cats 배열을 정규화.
+    // Phase 1 compact 결과의 cats 배열을 정규화.
     //   숫자 또는 {id:number}만 받고 카탈로그에 있는 것만 유지 + 중복 제거 + 0번은 항상 포함.
     //   0번 슬롯이 비어있어도 활성 표시는 한다 (사용자가 채워두면 자동 주입).
     //   알 수 없는 미래 ID는 droppedIds 메타로 남겨 silent drop을 피한다.
@@ -350,10 +350,10 @@
     function normalizeActiveCategoryIds(rawIds) {
         return normalizeActiveCategoryIdsWithMeta(rawIds).ids;
     }
-    // Phase 3/4+5 프롬프트에 끼울 카테고리 가이드라인 블록 빌드.
+    // Phase 2/3 프롬프트에 끼울 카테고리 가이드라인 블록 빌드.
     //   activeIds 중 content가 채워진 것만 포함. 모두 비어있으면 빈 문자열.
     //   전역 주입 스위치가 false면 조기 반환.
-    //   opts.checklistOnly=true면 각 카테고리 본문에서 "### ✅ ... 체크리스트" 섹션만 추출한다 (Phase 4+5 검수용).
+    //   opts.checklistOnly=true면 각 카테고리 본문에서 "### ✅ ... 체크리스트" 섹션만 추출한다 (Phase 3 검수용).
     function buildActiveCategoryGuidelinesBlock(activeIds, opts) {
         if (!loadCategoryGuidelinesEnabled()) return '';
         const checklistOnly = !!(opts && opts.checklistOnly);

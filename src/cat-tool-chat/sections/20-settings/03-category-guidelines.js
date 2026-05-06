@@ -274,8 +274,8 @@
                 try {
                     const base = getWorkflowBasePrompt(phaseTag) || '';
                     total = base.length;
-                    if (phaseTag === '3' || phaseTag === '4+5') {
-                        const block = buildActiveCategoryGuidelinesBlock(activeIds, { checklistOnly: phaseTag === '4+5' });
+                    if (phaseTag === PHASE_TAGS.PHASE2 || phaseTag === PHASE_TAGS.PHASE3) {
+                        const block = buildActiveCategoryGuidelinesBlock(activeIds, { checklistOnly: phaseTag === PHASE_TAGS.PHASE3 });
                         if (block) total += block.length + 5; // '\n\n---\n' 정도 여유
                     }
                 } catch (err) {

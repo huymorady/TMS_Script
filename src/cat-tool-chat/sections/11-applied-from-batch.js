@@ -54,7 +54,7 @@
             runId,
             runIdMissingReason: runId ? null : String(entry.runIdMissingReason || 'legacy_or_missing').slice(0, 80),
             appliedAt: typeof entry.appliedAt === 'string' ? entry.appliedAt : null,
-            phase: entry.phase ? String(entry.phase) : 'phase3',
+            phase: entry.phase ? String(entry.phase) : 'phase2',
             hash,
             textLength,
         };
@@ -65,7 +65,7 @@
             entry.runId !== record.runId ||
             entry.runIdMissingReason !== record.runIdMissingReason ||
             entry.appliedAt !== record.appliedAt ||
-            String(entry.phase || 'phase3') !== record.phase ||
+            String(entry.phase || 'phase2') !== record.phase ||
             entry.hash !== record.hash ||
             Number(entry.textLength) !== record.textLength ||
             Object.prototype.hasOwnProperty.call(entry, 'text');
@@ -128,7 +128,7 @@
             runId: rid,
             runIdMissingReason: rid ? null : 'missing_at_write',
             appliedAt: new Date().toISOString(),
-            phase: phase || 'phase3',
+            phase: phase || 'phase2',
             hash: hashTextShort(body),
             textLength: body.length,
         };

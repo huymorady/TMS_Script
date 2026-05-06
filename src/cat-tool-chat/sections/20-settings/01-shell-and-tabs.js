@@ -58,7 +58,7 @@
             <div class="tw-stat-title">📝 Phase 프롬프트 (3 슬롯)</div>
             <div class="tw-stat-hint" style="margin-bottom:6px;">
                 💡 각 Phase에 보낼 시스템 프롬프트 본문입니다. 슬롯이 비어 있으면 기존 시스템 프롬프트 탭의 활성 프롬프트로 폴백합니다.<br>
-                내부 데이터 키: <code>phase12 / phase3 / phase45</code> (run 데이터와 호환).
+                내부 데이터 키: <code>phase1 / phase2 / phase3</code>.
             </div>
             <div class="tw-phase-prompts-list"></div>
         </div>
@@ -80,9 +80,9 @@
         <!-- Phase별 토큰/글자수 라이브 미터 (현재 활성 카테고리 + 슬롯 본문 + Frame 합산 추정치) -->
         <div class="tw-category-token-meter">
             <span class="tw-token-meter-label">📊 다음 호출 추정치 (자):</span>
-            <span class="tw-token-meter-cell" data-phase="1+2">P1 <b class="tw-token-meter-val">–</b></span>
-            <span class="tw-token-meter-cell" data-phase="3">P2 <b class="tw-token-meter-val">–</b></span>
-            <span class="tw-token-meter-cell" data-phase="4+5">P3 <b class="tw-token-meter-val">–</b></span>
+            <span class="tw-token-meter-cell" data-phase="phase1">P1 <b class="tw-token-meter-val">–</b></span>
+            <span class="tw-token-meter-cell" data-phase="phase2">P2 <b class="tw-token-meter-val">–</b></span>
+            <span class="tw-token-meter-cell" data-phase="phase3">P3 <b class="tw-token-meter-val">–</b></span>
         </div>
         <div class="tw-stat-hint tw-category-disabled-banner" style="display:none;">
             ⚠ 카테고리 가이드라인 주입이 <b>꺼져 있습니다</b>. Phase 2/3 프롬프트에 본문이 추가되지 않습니다.
@@ -140,7 +140,7 @@
                 </div>
             </div>
             <div class="tw-ws-slots-body"></div>
-            <div class="tw-stat-hint">💡 ${BACKUP_SLOT_COUNT}칸 ring buffer. override ${OVERRIDE_BACKUP_THRESHOLD}회마다 / 세션 저장 ${storageTuning.sessionBackupThreshold}회마다 / phase45 완료 시 자동 저장됩니다.</div>
+            <div class="tw-stat-hint">💡 ${BACKUP_SLOT_COUNT}칸 ring buffer. override ${OVERRIDE_BACKUP_THRESHOLD}회마다 / 세션 저장 ${storageTuning.sessionBackupThreshold}회마다 / Phase 3 완료 시 자동 저장됩니다.</div>
         </div>
         <div class="tw-session-actions tw-ws-tuning-section">
             <div class="tw-ws-section-head">

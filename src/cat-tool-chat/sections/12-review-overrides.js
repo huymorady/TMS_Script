@@ -169,7 +169,7 @@
         };
     }
 
-    // 고아 override 정리 — 알려진 batch run 또는 활성 run 외 버킷 + 활성 run 내 phase3에 없는 ID 정리
+    // 고아 override 정리 — 알려진 batch run 또는 활성 run 외 버킷 + 활성 run 내 Phase2에 없는 ID 정리
     function gcOrphanReviewOverrides(options = {}) {
         const all = loadReviewOverrides();
         const allRunIds = Object.keys(all);
@@ -188,13 +188,13 @@
                 delete all[runId];
                 continue;
             }
-            // 활성 run의 경우 phase3에 더 이상 존재하지 않는 ID도 정리
+            // 활성 run의 경우 Phase2에 더 이상 존재하지 않는 ID도 정리
             if (options.pruneMissingIds !== false && runId === activeRunId) {
                 const run = knownRuns[runId];
-                const phase3Ids = new Set((run?.phase3?.parsed?.translations || []).map(it => normalizeId(it.id)));
-                if (phase3Ids.size === 0) continue; // phase3 없으면 정리 보류
+                const Phase2Ids = new Set((run?.phase2?.parsed?.translations || []).map(it => normalizeId(it.id)));
+                if (Phase2Ids.size === 0) continue; // Phase2 없으면 정리 보류
                 for (const itemId of Object.keys(bucket)) {
-                    if (!phase3Ids.has(normalizeId(itemId))) {
+                    if (!Phase2Ids.has(normalizeId(itemId))) {
                         removedItems.push({ runId, id: itemId });
                         delete bucket[itemId];
                     }
@@ -214,7 +214,7 @@
 
     // 같은 project/file/language 컨텍스트의 직전 run 후보 목록.
     // - currentRun을 제외하고 updatedAt 내림차순 정렬.
-    // - phase3 결과가 있는 run만 비교 의미가 있으므로 그것만 노출.
+    // - Phase2 결과가 있는 run만 비교 의미가 있으므로 그것만 노출.
     function findPriorRunsForCurrent(runs, currentRun) {
         if (!currentRun) return [];
         const list = Object.values(runs || {})
@@ -223,24 +223,24 @@
                 String(r.projectId) === String(currentRun.projectId) &&
                 String(r.fileId) === String(currentRun.fileId) &&
                 String(r.languageId) === String(currentRun.languageId))
-            .filter(r => Array.isArray(r.phase3?.parsed?.translations) && r.phase3.parsed.translations.length > 0)
+            .filter(r => Array.isArray(r.phase2?.parsed?.translations) && r.phase2.parsed.translations.length > 0)
             .sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
         return list;
     }
 
-    // 두 run 사이의 phase3/phase45 final 텍스트 diff 행 빌드.
+    // 두 run 사이의 Phase2/Phase3 final 텍스트 diff 행 빌드.
     // override는 의도적으로 무시 — "LLM 결과 자체"의 drift만 보기 위함.
     // includeOverrides=true는 override를 final에 덮어 실제 적용 결과 기준 drift를 비교하는 계약이다.
     function buildRunCompareRows(currentRun, priorRun, options = {}) {
         if (!currentRun || !priorRun) return [];
         const includeOverrides = !!options.includeOverrides;
         const overlay = (run, id) => {
-            const phase3 = (run.phase3?.parsed?.translations || []).find(t => normalizeId(t.id) === id);
-            const rev = (run.phase45?.parsed?.revisions || []).find(r => normalizeId(r.id) === id);
-            const phase45Ok = !!run.phase45?.validation?.ok;
-            let finalText = phase3?.t || '';
+            const Phase2 = (run.phase2?.parsed?.translations || []).find(t => normalizeId(t.id) === id);
+            const rev = (run.phase3?.parsed?.revisions || []).find(r => normalizeId(r.id) === id);
+            const Phase3Ok = !!run.phase3?.validation?.ok;
+            let finalText = Phase2?.t || '';
             let overrideText = null;
-            if (phase45Ok && rev) {
+            if (Phase3Ok && rev) {
                 if (rev.t !== null && rev.t !== undefined) finalText = String(rev.t);
             }
             if (includeOverrides) {
@@ -248,36 +248,36 @@
                 if (overrideText !== null && overrideText !== undefined) finalText = overrideText;
             }
             return {
-                phase3Text: phase3?.t || '',
+                phase2Text: Phase2?.t || '',
                 finalText,
                 overrideText,
-                src: phase3?.src || '',
-                gid: phase3?.gid || '',
+                src: Phase2?.src || '',
+                gid: Phase2?.gid || '',
             };
         };
         const ids = new Set();
-        (currentRun.phase3?.parsed?.translations || []).forEach(t => ids.add(normalizeId(t.id)));
-        (priorRun.phase3?.parsed?.translations || []).forEach(t => ids.add(normalizeId(t.id)));
+        (currentRun.phase2?.parsed?.translations || []).forEach(t => ids.add(normalizeId(t.id)));
+        (priorRun.phase2?.parsed?.translations || []).forEach(t => ids.add(normalizeId(t.id)));
         const rows = [];
         for (const id of ids) {
             const cur = overlay(currentRun, id);
             const prev = overlay(priorRun, id);
             const sameFinal = cur.finalText === prev.finalText;
-            const samePhase3 = cur.phase3Text === prev.phase3Text;
+            const samePhase2 = cur.phase2Text === prev.phase2Text;
             rows.push({
                 id,
                 gid: cur.gid || prev.gid,
                 src: cur.src || prev.src,
-                priorPhase3: prev.phase3Text,
+                priorPhase2: prev.phase2Text,
                 priorFinal: prev.finalText,
-                currentPhase3: cur.phase3Text,
+                currentPhase2: cur.phase2Text,
                 currentFinal: cur.finalText,
                 priorOverride: prev.overrideText || null,
                 currentOverride: cur.overrideText || null,
                 sameFinal,
-                samePhase3,
-                onlyInCurrent: !prev.phase3Text && !!cur.phase3Text,
-                onlyInPrior: !cur.phase3Text && !!prev.phase3Text,
+                samePhase2,
+                onlyInCurrent: !prev.phase2Text && !!cur.phase2Text,
+                onlyInPrior: !cur.phase2Text && !!prev.phase2Text,
             });
         }
         return rows.sort((a, b) => Number(a.id) - Number(b.id));
@@ -287,16 +287,16 @@
     function buildCsvFromRun(run) {
         if (!run) return '';
         const segById = new Map((run.segments || []).map(s => [normalizeId(s.id), s]));
-        const phase3ById = new Map((run.phase3?.parsed?.translations || []).map(t => [normalizeId(t.id), t]));
-        const revById = new Map((run.phase45?.parsed?.revisions || []).map(r => [normalizeId(r.id), r]));
-        const phase45Ok = !!run.phase45?.validation?.ok;
+        const Phase2ById = new Map((run.phase2?.parsed?.translations || []).map(t => [normalizeId(t.id), t]));
+        const revById = new Map((run.phase3?.parsed?.revisions || []).map(r => [normalizeId(r.id), r]));
+        const Phase3Ok = !!run.phase3?.validation?.ok;
         const overrides = lsGet(LS_KEYS.REVIEW_OVERRIDES, {})?.[run.runId] || {};
         const ids = new Set();
-        for (const id of phase3ById.keys()) ids.add(id);
+        for (const id of Phase2ById.keys()) ids.add(id);
         for (const id of segById.keys()) ids.add(id);
         const idList = Array.from(ids).sort((a, b) => Number(a) - Number(b));
 
-        const headers = ['id', 'gid', 'origin', 'phase3', 'phase45_revision', 'phase45_reasons', 'override', 'final', 'has_override'];
+        const headers = ['id', 'gid', 'origin', 'phase2', 'phase3_revision', 'phase3_reasons', 'override', 'final', 'has_override'];
         const esc = (v) => {
             const s = v == null ? '' : String(v);
             if (/[",\r\n]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
@@ -305,19 +305,19 @@
         const lines = [headers.join(',')];
         for (const id of idList) {
             const seg = segById.get(id);
-            const phase3 = phase3ById.get(id);
+            const Phase2 = Phase2ById.get(id);
             const rev = revById.get(id);
             const overrideEntry = overrides[id];
             const overrideText = overrideEntry == null ? ''
                 : (typeof overrideEntry === 'string' ? overrideEntry : (overrideEntry.text || ''));
-            let finalText = phase3?.t || '';
-            if (phase45Ok && rev && rev.t !== null && rev.t !== undefined) finalText = String(rev.t);
+            let finalText = Phase2?.t || '';
+            if (Phase3Ok && rev && rev.t !== null && rev.t !== undefined) finalText = String(rev.t);
             if (overrideText) finalText = overrideText;
             lines.push([
                 id,
-                phase3?.gid || '',
+                Phase2?.gid || '',
                 seg?.origin_string || '',
-                phase3?.t || '',
+                Phase2?.t || '',
                 rev ? (rev.t === null ? '<keep>' : (rev.t || '')) : '',
                 rev && Array.isArray(rev.r) ? rev.r.join('|') : '',
                 overrideText,
@@ -334,9 +334,9 @@
         const includeRaw = !!options.includeRaw;
         const cloned = JSON.parse(JSON.stringify(run));
         if (!includeRaw) {
-            if (cloned.phase12) delete cloned.phase12.raw;
+            if (cloned.phase1) delete cloned.phase1.raw;
+            if (cloned.phase2) delete cloned.phase2.raw;
             if (cloned.phase3) delete cloned.phase3.raw;
-            if (cloned.phase45) delete cloned.phase45.raw;
         }
         cloned.exportedAt = new Date().toISOString();
         cloned.exportedFromVersion = '0.6.9';

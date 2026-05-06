@@ -1,16 +1,17 @@
-# cat-tool-chat 상태 / 저장소 지도 (v0.8.21)
+# cat-tool-chat 상태 / 저장소 지도 (v0.8.41)
 
 이 문서는 `cat-tool-chat.user.js`가 쓰는 상태와 저장소를 한눈에 찾기 위한 지도다.
 
 대상:
 - 원본 소스: `src/cat-tool-chat/`
 - 배포 파일: `cat-tool-chat.user.js`
-- 기준 버전: `SCRIPT_VERSION = 0.8.21`
+- 기준 버전: `SCRIPT_VERSION = 0.8.41`
 
 중요 원칙:
 - `localStorage`가 주 저장소다.
 - `IndexedDB`는 복구용 ring backup이다. 주 저장소로 보지 않는다.
-- 배치 phase 이름은 화면상 `Phase 1/2/3`이지만, 내부 키는 이전 호환 때문에 `phase12`, `phase3`, `phase45`를 유지한다.
+- 배치 phase는 화면과 내부 계약 모두 `Phase 1/2/3`에 대응하며, 내부 tag와 run field는 `phase1`, `phase2`, `phase3`를 사용한다.
+- v0.8.40 이전에는 내부 tag/field가 `1+2 / 3 / 4+5`, `phase12 / phase3 / phase45`였지만, 현재 runtime은 새 phase contract만 사용한다.
 - 상태 구조를 바꾸면 렌더링, export/import, backup/restore, 테스트 문서를 같이 확인한다.
 
 ---
@@ -20,7 +21,7 @@
 | 상태 영역 | 저장 위치 / 키 | 주 소유 파일 | 주요 읽기/쓰기 흐름 | 주의점 |
 |---|---|---|---|---|
 | 시스템 프롬프트 | `LS_KEYS.SYSTEM_PROMPTS`, `LS_KEYS.ACTIVE_PROMPT_ID` | `sections/09-prompts.js`, `sections/20-settings/04-system-prompts.js` | 채팅 프롬프트 선택, 설정 UI 저장 | 배치 phase 프롬프트와 분리되어 있다. |
-| Phase 프롬프트 | `LS_KEYS.BATCH_PHASE_PROMPTS`, `LS_KEYS.BATCH_PHASE_PROMPT_CONFIG` | `sections/09-prompts.js`, `sections/20-settings/02-phase-prompts.js` | 배치 Phase 1/2/3 실행 prompt builder | 내부 슬롯명은 `phase12`, `phase3`, `phase45`이고 frame/default seed는 config를 거친다. |
+| Phase 프롬프트 | `LS_KEYS.BATCH_PHASE_PROMPTS`, `LS_KEYS.BATCH_PHASE_PROMPT_CONFIG` | `sections/09-prompts.js`, `sections/20-settings/02-phase-prompts.js` | 배치 Phase 1/2/3 실행 prompt builder | 슬롯명은 `phase1`, `phase2`, `phase3`이고 frame/default seed는 config를 거친다. |
 | 카테고리 가이드라인 | `LS_KEYS.CATEGORY_GUIDELINES`, `LS_KEYS.CATEGORY_GUIDELINES_ENABLED` | `sections/09-prompts.js`, `sections/20-settings/03-category-guidelines.js` | Phase 2/3 프롬프트 주입, 설정 UI | 0번 공통 카테고리는 항상 활성 후보에 포함된다. |
 | 채팅 세션 | `LS_KEYS.SESSIONS` | `sections/07-sessions.js` | 채팅 렌더/전송/가져오기/내보내기 | TTL 정리와 run 연결 정리가 함께 걸려 있다. |
 | 배치 run | `LS_KEYS.BATCH_RUNS`, `LS_KEYS.ACTIVE_BATCH_RUN` | `sections/15-batch-state.js` | 배치 수집, phase 실행, 결과/로그/리뷰 화면 | GC는 최근 run 10개와 활성 run 중심이다. |
@@ -114,7 +115,7 @@ snapshot 구조:
 백업에서 제외되는 항목:
 - `run.segments`: API에서 다시 받을 수 있고 용량이 크다.
 - `run.promptLog`: 디버깅용 verbose prompt log다.
-- `phase12.raw`, `phase3.raw`, `phase45.raw`: 원문 raw 응답이다. parsed 결과만 보존한다.
+- `phase1.raw`, `phase2.raw`, `phase3.raw`: 원문 raw 응답이다. parsed 결과만 보존한다.
 
 예외:
 - `buildBackupSnapshot(trigger, {includeRaw:true})`를 명시하면 위 raw 항목을 보존한다. 기본값은 항상 `false`다.
@@ -192,7 +193,15 @@ snapshot 구조:
   tbSummary,
   activeCategoryIds,
   activeCategoryMeta,
-  phase12: {
+  phase1: {
+    attemptId,
+    raw,
+    parsed,
+    validation,
+    startedAt,
+    finishedAt
+  },
+  phase2: {
     attemptId,
     raw,
     parsed,
@@ -201,14 +210,6 @@ snapshot 구조:
     finishedAt
   },
   phase3: {
-    attemptId,
-    raw,
-    parsed,
-    validation,
-    startedAt,
-    finishedAt
-  },
-  phase45: {
     attemptId,
     raw,
     parsed,
@@ -236,13 +237,13 @@ snapshot 구조:
 -> 리뷰/적용
 ```
 
-내부 키 대응:
+내부 계약:
 
-| 화면 단계 | 내부 키 | 대표 역할 |
+| 화면 단계 | 내부 tag / run field | validation key | 대표 역할 |
 |---|---|---|
-| Phase 1 | `phase12` | 세그먼트 분석, 카테고리 선정, 그룹화 |
-| Phase 2 | `phase3` | 한국어 번역 생성 |
-| Phase 3 | `phase45` | 번역 검수와 수정 제안 |
+| Phase 1 | `phase1` / `run.phase1` | `validations.phase1` | 세그먼트 분석, 카테고리 선정, 그룹화 |
+| Phase 2 | `phase2` / `run.phase2` | `validations.phase2` | 한국어 번역 생성 |
+| Phase 3 | `phase3` / `run.phase3` | `validations.phase3` | 번역 검수와 수정 제안 |
 
 관련 흐름:
 - 생성: `createBatchRunBase`, `ensureBatchRun`
@@ -254,7 +255,7 @@ snapshot 구조:
 
 주의:
 - `saveBatchRuns`는 기본적으로 최근 run 10개와 active run을 중심으로 정리한다.
-- `phase45_ready` 전환 시 백업이 트리거된다.
+- `phase3_ready` 전환 시 백업이 트리거된다.
 - `skipGc: true` 경로를 쓰면 별도의 orphan cleanup이 필요할 수 있다.
 - `activeCategoryMeta`는 `{catalogVersion, droppedIds}`로 Phase 1 출력의 unknown/future category ID를 추적한다.
 
@@ -397,9 +398,9 @@ snapshot 구조:
 
 ```js
 {
-  phase12: "...",
-  phase3: "...",
-  phase45: "..."
+  phase1: "...",
+  phase2: "...",
+  phase3: "..."
 }
 ```
 
@@ -443,9 +444,9 @@ snapshot 구조:
 현재 페이지 수집
 -> createBatchRunBase / ensureBatchRun
 -> BATCH_RUNS 저장
--> Phase 1 실행: phase12.parsed 저장
--> Phase 2 실행: phase3.parsed 저장
--> Phase 3 실행: phase45.parsed 저장
+-> Phase 1 실행: phase1.parsed 저장
+-> Phase 2 실행: phase2.parsed 저장
+-> Phase 3 실행: phase3.parsed 저장
 -> 리뷰 탭에서 최종 후보 계산
 -> textarea 적용
 -> APPLIED_FROM_BATCH 기록
@@ -459,8 +460,8 @@ snapshot 구조:
 ### 리뷰 최종 후보 흐름
 
 ```text
-phase3 번역
--> phase45 검수 결과가 있으면 덮어쓰기
+phase2 번역
+-> phase3 검수 결과가 있으면 덮어쓰기
 -> review override가 있으면 다시 덮어쓰기
 -> 최종 후보 표시
 -> 적용 시 TMS textarea에 주입

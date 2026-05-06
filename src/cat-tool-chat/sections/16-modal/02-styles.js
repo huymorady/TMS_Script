@@ -437,7 +437,7 @@ ${sharedThemeVars}
     background: #1a1a1a; color: #e0e0e0; border: 1px solid #3a3a3a;
     padding: 3px 6px; border-radius: 4px; font-size: 12px;
 }
-/* phase3 ↔ phase4+5 단어 단위 diff */
+/* Phase 2 ↔ Phase 3 단어 단위 diff */
 .tw-diff-add { background: rgba(74, 222, 128, 0.18); color: #86efac; border-radius: 2px; padding: 0 2px; }
 .tw-diff-del { background: rgba(248, 113, 113, 0.18); color: #fca5a5; text-decoration: line-through; border-radius: 2px; padding: 0 2px; opacity: 0.85; }
 /* warn-only chip (final 셀에 부착) — 클릭 시 행 스크롤/flash */

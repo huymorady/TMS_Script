@@ -128,8 +128,8 @@
         if (!_activeNow || _activeNow === run.runId) {
             setActiveBatchRunId(run.runId);
         }
-        // phase45 완료 전이(신규/재시도)에만 backup trigger.
-        if (run.status === 'phase45_ready' && prevStatus !== 'phase45_ready') {
+        // Phase 3 완료 전이(신규/재시도)에만 backup trigger.
+        if (run.status === 'phase3_ready' && prevStatus !== 'phase3_ready') {
             try { triggerBackupAsync('run-complete'); } catch (e) { dwarn('run-complete backup 실패', e); }
         }
     }
@@ -228,15 +228,15 @@
             storageStringId: null,
             initialStorageRaw: '',
             tbSummary: [],
-            phase12: null,
+            phase1: null,
+            phase2: null,
             phase3: null,
-            phase45: null,
             validations: {},
             logs: [],
             lastExpectedPhase: null,
             lastError: null,
-            // Phase 1+2 분석으로 채워질 활성 카테고리 ID 배열.
-            //   새 run 생성 시 빈 배열로 시작 → Phase 1+2 성공 직후 storePhaseResult가 채움.
+            // Phase 1 분석으로 채워질 활성 카테고리 ID 배열.
+            //   새 run 생성 시 빈 배열로 시작 → Phase 1 성공 직후 storePhaseResult가 채움.
             //   카탈로그 0번(공통 가이드)은 normalizeActiveCategoryIds가 항상 포함시킨다.
             activeCategoryIds: [],
             activeCategoryMeta: createCategorySnapshotMeta([]),
@@ -386,7 +386,7 @@
         // frame/default seed는 BATCH_PHASE_PROMPT_CONFIG를 통해 읽는다.
         const slot = phaseTagToSlot(phaseTag);
         if (!slot) {
-            throw new Error(`getWorkflowBasePrompt: 알 수 없는 phaseTag "${phaseTag}". '1+2'/'3'/'4+5' 중 하나여야 합니다.`);
+            throw new Error(`getWorkflowBasePrompt: 알 수 없는 phaseTag "${phaseTag}". phase1/phase2/phase3 중 하나여야 합니다.`);
         }
         const storedMap = loadBatchPhasePrompts();
         const stored = (storedMap[slot] || '').trim();
@@ -435,18 +435,18 @@
         const tbSummaryBlock = formatBatchTbSummary(run.tbSummary || buildBatchTbSummary(run.segments));
         // Phase 1 JSON만 attempt_id echo로 stale을 확인한다.
         // Phase 2/3 TSV는 스크립트가 readback 시 attempt_id를 내부 부착한다.
-        const shouldEchoAttemptId = phaseTag === '1+2' && !!attemptId;
+        const shouldEchoAttemptId = phaseTag === PHASE_TAGS.PHASE1 && !!attemptId;
         const attemptBlock = shouldEchoAttemptId ? [
             '',
             `# attempt_id 강제: 응답 JSON 최상위에 "attempt_id":"${attemptId}"를 그대로 복사하세요.`,
         ] : [];
-        // Phase 3/4+5에 한해 활성 카테고리 가이드라인을 주입.
-        //   Phase 1+2는 카테고리 자체를 결정하는 단계라 주입하지 않는다.
+        // Phase 2/3에 한해 활성 카테고리 가이드라인을 주입.
+        //   Phase 1은 카테고리 자체를 결정하는 단계라 주입하지 않는다.
         //   activeCategoryIds가 비어있거나 모든 슬롯이 비면 빈 문자열 → 블록 생략.
-        //   Phase 4+5(검수)에서는 최소한의 체크리스트만 추출해 토큰 절감 (Phase 3 번역은 전체 본문 유지).
-        const categoryBlocks = (phaseTag === '3' || phaseTag === '4+5')
+        //   Phase 3(검수)에서는 최소한의 체크리스트만 추출해 토큰 절감 (Phase 2 번역은 전체 본문 유지).
+        const categoryBlocks = (phaseTag === PHASE_TAGS.PHASE2 || phaseTag === PHASE_TAGS.PHASE3)
             ? (function () {
-                const checklistOnly = (phaseTag === '4+5');
+                const checklistOnly = (phaseTag === PHASE_TAGS.PHASE3);
                 const block = buildActiveCategoryGuidelinesBlock(run.activeCategoryIds || [], { checklistOnly });
                 return block ? ['---', block] : [];
             })()
@@ -479,12 +479,12 @@
     }
 
     function isTsvBatchOutputPhase(phaseTag) {
-        return phaseTag === '3' || phaseTag === '4+5';
+        return phaseTag === PHASE_TAGS.PHASE2 || phaseTag === PHASE_TAGS.PHASE3;
     }
 
     function getBatchPhaseOutputExpectedIds(run, phaseTag) {
-        if (phaseTag === '4+5') {
-            return (run.phase3?.parsed?.translations || []).map(item => normalizeId(item.id));
+        if (phaseTag === PHASE_TAGS.PHASE3) {
+            return (run.phase2?.parsed?.translations || []).map(item => normalizeId(item.id));
         }
         return getBatchExpectedIds(run);
     }
@@ -492,8 +492,8 @@
     function getBatchPhaseOutputParseContext(run, phaseTag, attemptId = '') {
         return {
             attemptId,
-            phase12: run.phase12?.parsed,
-            phase3: run.phase3?.parsed,
+            phase1: run.phase1?.parsed,
+            phase2: run.phase2?.parsed,
             expectedIds: getBatchPhaseOutputExpectedIds(run, phaseTag),
         };
     }
@@ -532,10 +532,10 @@
         return `${phaseLabel} TSV 해석 실패: malformed rows ${issue.malformedCount}, parsed rows ${issue.rowsCount}`;
     }
 
-    function buildPhase12CompactPrompt(run, attemptId) {
+    function buildPhase1CompactPrompt(run, attemptId) {
         const expectedIds = getBatchExpectedIds(run);
         return buildBatchPhasePrompt(
-            '1+2',
+            PHASE_TAGS.PHASE1,
             run,
             [
                 '---',
@@ -551,7 +551,7 @@
                 '',
                 '```json',
                 '{',
-                '  "phase": "1+2",',
+                '  "phase": "phase1",',
                 '  "cats": [13, 2],',
                 '  "note_schema": {"col8": "placeholder_zh", "col9": "placeholder_en"},',
                 '  "groups": [',
@@ -572,16 +572,16 @@
         );
     }
 
-    function buildPhase3CompactPrompt(run, attemptId) {
+    function buildPhase2CompactPrompt(run, attemptId) {
         const expectedIds = getBatchExpectedIds(run);
         return buildBatchPhasePrompt(
-            '3',
+            PHASE_TAGS.PHASE2,
             run,
             [
                 '---',
                 '# 확정된 Phase 1 compact 결과',
                 '아래 TSV는 직전 단계의 확정 결과입니다. gid, ids, cats, tone, rules를 그대로 사용하세요.',
-                formatPhase12ResultTsv(run.phase12.parsed),
+                formatPhase1ResultTsv(run.phase1.parsed),
                 '',
                 '# Phase 2 TSV output contract',
                 '아래 TSV만 출력하세요. JSON, markdown, 설명문, summary, notes는 출력하지 마세요.',
@@ -607,20 +607,20 @@
         );
     }
 
-    function buildPhase45CompactPrompt(run, attemptId) {
+    function buildPhase3CompactPrompt(run, attemptId) {
         const expectedIds = getBatchExpectedIds(run);
         return buildBatchPhasePrompt(
-            '4+5',
+            PHASE_TAGS.PHASE3,
             run,
             [
                 '---',
                 '# 확정된 Phase 1 compact 결과',
                 '아래 TSV는 확정된 그룹 전략입니다. 새 분석을 만들지 말고 그대로 따르세요.',
-                formatPhase12ResultTsv(run.phase12.parsed),
+                formatPhase1ResultTsv(run.phase1.parsed),
                 '',
                 '# 확정된 Phase 2 compact 결과',
                 '아래 TSV의 t 열을 기준으로 검수하세요.',
-                formatPhase3ResultTsv(run.phase3.parsed),
+                formatPhase2ResultTsv(run.phase2.parsed),
                 '',
                 '# Phase 3 TSV output contract',
                 '수정이 필요한 행만 TSV로 출력하세요. 수정하지 않는 ID는 생략하세요.',
@@ -680,7 +680,7 @@
             let parsed = null;
             let parsedResult = null;
             try {
-                if (expectedPhase === '1+2') {
+                if (expectedPhase === PHASE_TAGS.PHASE1) {
                     // expectedPhase를 넘겨 다중 JSON 후보 중 phase 일치 후보 우선 선택.
                     //   호출부가 expectedPhase를 넘겨야 phase 우선 분기가 실제로 동작한다.
                     parsed = parseWorkflowJson(raw, expectedPhase);

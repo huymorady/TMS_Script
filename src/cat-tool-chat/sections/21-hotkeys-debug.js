@@ -85,18 +85,18 @@
     if (typeof globalThis !== 'undefined' && globalThis.__TMS_TEST_HOOK__) {
         globalThis.__TMS_TEST_EXPORTS__ = {
             // validators
-            validatePhase12Compact, validatePhase3Compact, validatePhase45Compact, computeTranslationWarnings,
+            validatePhase1Compact, validatePhase2Compact, validatePhase3Compact, computeTranslationWarnings,
             parseBatchPhaseOutput,
             extractPlaceholders, analyzeIdCoverage, normalizeId,
             classifyCoverageRepair, repairParsedPhaseExtraIds, repairParsedEscapedControlTokens,
             summarizeSavedResultShape, formatSavedResultShapeSummary, classifySavedResultShapeIssue,
             extractStringIdFromItem,
-            collectPhase12CategoryIds,
+            collectPhase1CategoryIds,
             TOKEN_PATTERN_PARTS, buildTokenPattern, containsCjkIdeograph,
             listEscapedMarkupTags, listUrls, listNumberSequences,
             normalizeTbTermRow, extractVisibleTbTerms, extractBatchApiTerms, buildBatchTbSummary,
             normalizePromptTableCell, formatBatchTbSummary, formatBatchSegmentList,
-            formatPhase12ResultTsv, formatPhase3ResultTsv,
+            formatPhase1ResultTsv, formatPhase2ResultTsv,
             resolveFinalCandidate,
             // diff
             diffWords, tokenizeForDiff, renderDiffHtml,

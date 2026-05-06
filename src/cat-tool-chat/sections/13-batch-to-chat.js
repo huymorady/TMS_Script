@@ -6,21 +6,21 @@
     function importBatchResultToChat(stringId, run, options = {}) {
         const id = normalizeId(stringId);
         if (!run) throw new Error('활성 batch run이 없습니다.');
-        const phase45Ok = !!run.phase45?.validation?.ok;
+        const Phase3Ok = !!run.phase3?.validation?.ok;
         const requested = options.phase || 'auto';
         const allowFallback = options.allowFallback !== false;
-        const phase = (requested === 'phase45' || (requested === 'auto' && phase45Ok)) ? 'phase45' : 'phase3';
+        const phase = (requested === 'phase3' || (requested === 'auto' && Phase3Ok)) ? 'phase3' : 'phase2';
 
-        const phase3Item = (run.phase3?.parsed?.translations || []).find(t => normalizeId(t.id) === id);
-        const revisionItem = (run.phase45?.parsed?.revisions || []).find(r => normalizeId(r.id) === id);
+        const Phase2Item = (run.phase2?.parsed?.translations || []).find(t => normalizeId(t.id) === id);
+        const revisionItem = (run.phase3?.parsed?.revisions || []).find(r => normalizeId(r.id) === id);
         const segItem = (run.segments || []).find(s => normalizeId(s.id) === id);
 
         let candidateText = '';
         let fallbackUsed = false;
-        if (phase === 'phase45' && revisionItem && revisionItem.t !== null && revisionItem.t !== undefined) {
+        if (phase === 'phase3' && revisionItem && revisionItem.t !== null && revisionItem.t !== undefined) {
             candidateText = String(revisionItem.t);
-        } else if (phase3Item) {
-            candidateText = String(phase3Item.t || '');
+        } else if (Phase2Item) {
+            candidateText = String(Phase2Item.t || '');
         }
         if (!candidateText && allowFallback && typeof segItem?.active_result?.result === 'string') {
             candidateText = String(segItem.active_result.result || '');
@@ -31,7 +31,7 @@
         const sysLines = [];
         sysLines.push(`이 세션은 batch run ${run.runId || '?'} 의 ${phase} 결과로 시드되었습니다.`);
         if (segItem?.origin_string) sysLines.push(`원문: ${segItem.origin_string}`);
-        if (phase3Item?.t) sysLines.push(`Phase 2 후보: ${phase3Item.t}`);
+        if (Phase2Item?.t) sysLines.push(`Phase 2 후보: ${Phase2Item.t}`);
         if (revisionItem) {
             if (revisionItem.t === null) {
                 sysLines.push(`Phase 3: 유지 (Phase 2 그대로 사용)`);
@@ -45,11 +45,11 @@
         }
 
         // 같은 gid의 다른 세그먼트 샘플 (톤/스타일 일관성 참고용, 최대 5개)
-        if (phase3Item?.gid) {
+        if (Phase2Item?.gid) {
             const segById = new Map((run.segments || []).map(s => [normalizeId(s.id), s]));
-            const revById = new Map(((run.phase45?.parsed?.revisions) || []).map(r => [normalizeId(r.id), r]));
-            const siblings = (run.phase3?.parsed?.translations || [])
-                .filter(it => it.gid === phase3Item.gid && normalizeId(it.id) !== id)
+            const revById = new Map(((run.phase3?.parsed?.revisions) || []).map(r => [normalizeId(r.id), r]));
+            const siblings = (run.phase2?.parsed?.translations || [])
+                .filter(it => it.gid === Phase2Item.gid && normalizeId(it.id) !== id)
                 .slice(0, 5);
             if (siblings.length) {
                 const lines = siblings.map(it => {
@@ -59,7 +59,7 @@
                     const finalText = (rev && rev.t !== null && rev.t !== undefined) ? String(rev.t) : it.t;
                     return `- #${sid}: "${src}" → "${finalText}"`;
                 });
-                sysLines.push(`[같은 그룹 ${phase3Item.gid} 샘플 ${siblings.length}개 (톤/스타일 참고)]\n${lines.join('\n')}`);
+                sysLines.push(`[같은 그룹 ${Phase2Item.gid} 샘플 ${siblings.length}개 (톤/스타일 참고)]\n${lines.join('\n')}`);
             }
         }
 

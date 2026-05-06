@@ -107,9 +107,9 @@
             </div>
             <div class="tw-batch-actions">
                 <button class="tw-btn tw-btn-primary tw-btn-batch-collect">현재 페이지 수집</button>
-                <button class="tw-btn tw-btn-primary tw-btn-phase12" disabled>Phase 1 실행</button>
-                <button class="tw-btn tw-btn-primary tw-btn-phase3" disabled>Phase 2 실행</button>
-                <button class="tw-btn tw-btn-primary tw-btn-phase45" disabled>Phase 3 실행</button>
+                <button class="tw-btn tw-btn-primary tw-btn-phase1" disabled>Phase 1 실행</button>
+                <button class="tw-btn tw-btn-primary tw-btn-phase2" disabled>Phase 2 실행</button>
+                <button class="tw-btn tw-btn-primary tw-btn-phase3" disabled>Phase 3 실행</button>
                 <button class="tw-btn tw-btn-ghost tw-btn-batch-refetch" disabled>결과 다시 읽기</button>
                 <button class="tw-btn tw-btn-danger tw-btn-batch-reset">배치 초기화</button>
             </div>
@@ -137,7 +137,7 @@
             <label class="tw-review-filter-label">필터
                 <select class="tw-review-filter">
                     <option value="all">전체</option>
-                    <option value="edited">Phase4+5 수정만</option>
+                    <option value="edited">Phase 3 수정만</option>
                     <option value="kept">유지만</option>
                     <option value="overridden">직접 수정만</option>
                     <option value="placeholder">placeholder 누락</option>
@@ -169,7 +169,7 @@
             <span class="tw-history-panel-title">📚 Run history</span>
             <span class="tw-history-panel-actions">
                 <button class="tw-btn tw-btn-ghost tw-btn-review-export-json" title="현재 run 결과를 JSON으로 내려받기 (raw 제외)">📥 JSON</button>
-                <button class="tw-btn tw-btn-ghost tw-btn-review-export-csv" title="현재 run 결과를 CSV로 내려받기 (id/원문/phase3/45/override/final)">📥 CSV</button>
+                <button class="tw-btn tw-btn-ghost tw-btn-review-export-csv" title="현재 run 결과를 CSV로 내려받기 (id/원문/Phase 2/Phase 3/override/final)">📥 CSV</button>
                 <span class="tw-history-divider"></span>
                 <button class="tw-btn tw-btn-ghost tw-btn-review-export-overrides" title="모든 직접 수정(override)을 JSON 파일로 내보내기">⤴ override</button>
                 <button class="tw-btn tw-btn-ghost tw-btn-review-import-overrides" title="JSON 파일에서 직접 수정(override) 복원">⤵ override</button>

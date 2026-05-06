@@ -7,7 +7,7 @@
 - 버튼/탭/렌더 함수/상태 저장소의 연결고리를 한눈에 본다.
 - 새 패치 전에 어느 범위를 건드려야 하는지 빠르게 판단한다.
 
-기준 버전: `v0.8.22`
+기준 버전: `v0.8.41`
 
 주요 소스:
 - 모달 HTML: `src/cat-tool-chat/sections/16-modal/01-template.js`
@@ -181,9 +181,9 @@ flowchart LR
    └─ .tw-batch-input-wrap
       ├─ .tw-batch-model-select
       ├─ .tw-btn-batch-collect
-      ├─ .tw-btn-phase12
+      ├─ .tw-btn-phase1
+      ├─ .tw-btn-phase2
       ├─ .tw-btn-phase3
-      ├─ .tw-btn-phase45
       ├─ .tw-btn-batch-refetch
       └─ .tw-btn-batch-reset
 ```
@@ -207,9 +207,9 @@ flowchart TD
 | UI | handler/render | 상태/저장소 | 파일 |
 |---|---|---|---|
 | 현재 페이지 수집 | `onBatchCollect` | `batchRun`, `BATCH_RUNS` | `17-handlers/07-batch-actions.js` |
-| Phase 1 실행 | `onRunBatchPhase('1+2')` | `phase12`, `storageStringId`, task API | `17-handlers/07-batch-actions.js` |
-| Phase 2 실행 | `onRunBatchPhase('3')` | `phase3`, category block | `17-handlers/07-batch-actions.js` |
-| Phase 3 실행 | `onRunBatchPhase('4+5')` | `phase45`, checklist-only category block | `17-handlers/07-batch-actions.js` |
+| Phase 1 실행 | `onRunBatchPhase(PHASE_TAGS.PHASE1)` | `run.phase1`, `validations.phase1`, `storageStringId`, task API | `17-handlers/07-batch-actions.js` |
+| Phase 2 실행 | `onRunBatchPhase(PHASE_TAGS.PHASE2)` | `run.phase2`, `validations.phase2`, category block | `17-handlers/07-batch-actions.js` |
+| Phase 3 실행 | `onRunBatchPhase(PHASE_TAGS.PHASE3)` | `run.phase3`, `validations.phase3`, checklist-only category block | `17-handlers/07-batch-actions.js` |
 | 결과 다시 읽기 | `onBatchRefetchResult` | TMS saved result snapshot | `17-handlers/07-batch-actions.js` |
 | 배치 초기화 | `onBatchReset` | active batch run local record | `17-handlers/04-batch-render.js` |
 | 컴팩트 토글 | `toggleLsFlag` | `COMPACT_MODE` | `17-handlers/01-attach-handlers.js` |
@@ -265,7 +265,7 @@ flowchart TD
 | override export/import/gc | `onExportOverrides`, `onImportOverridesFile`, `onReviewOverrideGc` | `REVIEW_OVERRIDES` | `17-handlers/01-attach-handlers.js` |
 
 패치 팁:
-- Review 탭은 batch 결과를 읽는 화면이라, `phase3/phase45` schema 변경 시 가장 먼저 깨질 수 있다.
+- Review 탭은 batch 결과를 읽는 화면이라, `phase2/phase3` schema 변경 시 가장 먼저 깨질 수 있다.
 - Row action을 추가할 때는 `attachReviewTableHandlers` 아래 named helper로 넣는 흐름을 유지한다.
 - 일괄 입력은 실제 저장 버튼 클릭이 아니라 textarea 값 주입까지만 수행한다.
 
@@ -376,9 +376,9 @@ flowchart TD
 | token meter | `refreshCategoryTokenMeter` | Phase prompt + active category text | `20-settings/03-category-guidelines.js` |
 
 주의:
-- Phase 표시명은 UI에서 `Phase 1 / Phase 2 / Phase 3`로 보이지만, 내부 키는 `phase12 / phase3 / phase45`다.
+- Phase 표시명은 UI에서 `Phase 1 / Phase 2 / Phase 3`로 보이고, 내부 tag/run field도 `phase1 / phase2 / phase3`로 맞춘다.
 - 카테고리 0은 항상 활성 취급이다.
-- Phase 3 UI 버튼은 내부적으로 기존 `4+5` phase tag를 사용한다.
+- 과거 내부 tag에서 새 계약으로 넘어온 배경은 [state-data-map.md](state-data-map.md)의 migration note를 본다.
 
 ### 8.3 워크스페이스 탭
 

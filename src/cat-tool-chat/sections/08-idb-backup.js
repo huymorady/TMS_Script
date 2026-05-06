@@ -3,7 +3,7 @@
     // §8  IndexedDB ring 백업
     // - 5 slot ring buffer. nextSlot은 LS에 보관(IDB 실패 시에도 진행).
     // - snapshot 내용: sessions(전체) + overrides(전체) + runs(메타+parsed only, raw 제외)
-    // - trigger: override 누적 N회, 또는 phase45 완료, 또는 수동.
+    // - trigger: override 누적 N회, 또는 Phase3 완료, 또는 수동.
     // - restore: LS의 sessions/runs/overrides가 모두 비어 있을 때만 prompt.
     // ========================================================================
     let _backupDbPromise = null;
@@ -118,7 +118,7 @@
         // verbose prompt 로그는 디버깅 전용이므로 백업에서 제외.
         delete out.promptLog;
         // phase raw text도 제외 (parsed 만 보존)
-        for (const k of ['phase12', 'phase3', 'phase45']) {
+        for (const k of ['phase1', 'phase2', 'phase3']) {
             if (out[k] && typeof out[k] === 'object') {
                 const phase = { ...out[k] };
                 delete phase.raw;

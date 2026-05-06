@@ -35,24 +35,24 @@
     function getBatchValidationPhaseMeta(phaseKey) {
         const key = String(phaseKey || '');
         return {
-            phase12: { key: 'phase12', label: phaseKeyDisplayLabel('phase12'), listKey: 'groups' },
-            phase3: { key: 'phase3', label: phaseKeyDisplayLabel('phase3'), listKey: 'translations' },
-            phase45: { key: 'phase45', label: phaseKeyDisplayLabel('phase45'), listKey: 'revisions' },
+            phase1: { key: 'phase1', label: phaseKeyDisplayLabel('phase1'), listKey: 'groups' },
+            phase2: { key: 'phase2', label: phaseKeyDisplayLabel('phase2'), listKey: 'translations' },
+            phase3: { key: 'phase3', label: phaseKeyDisplayLabel('phase3'), listKey: 'revisions' },
         }[key] || { key, label: phaseKeyDisplayLabel(key), listKey: '' };
     }
 
     function phaseTagToValidationKey(phaseTag) {
-        if (phaseTag === '1+2') return 'phase12';
-        if (phaseTag === '3') return 'phase3';
-        if (phaseTag === '4+5') return 'phase45';
+        if (phaseTag === PHASE_TAGS.PHASE1) return 'phase1';
+        if (phaseTag === PHASE_TAGS.PHASE2) return 'phase2';
+        if (phaseTag === PHASE_TAGS.PHASE3) return 'phase3';
         return '';
     }
 
     function getPhaseResultForValidationKey(run, phaseKey) {
         if (!run) return null;
-        if (phaseKey === 'phase12') return run.phase12 || null;
+        if (phaseKey === 'phase1') return run.phase1 || null;
+        if (phaseKey === 'phase2') return run.phase2 || null;
         if (phaseKey === 'phase3') return run.phase3 || null;
-        if (phaseKey === 'phase45') return run.phase45 || null;
         return null;
     }
 
@@ -66,7 +66,7 @@
             locations.set(key, bucket);
         };
 
-        if (phaseKey === 'phase12') {
+        if (phaseKey === 'phase1') {
             const groups = Array.isArray(parsed?.groups) ? parsed.groups : [];
             groups.forEach((group, groupIndex) => {
                 const gid = String(group?.gid || `G${groupIndex + 1}`);
@@ -74,13 +74,13 @@
                     add(id, `${gid}#${idIndex + 1}`);
                 });
             });
-        } else if (phaseKey === 'phase3') {
+        } else if (phaseKey === 'phase2') {
             const rows = Array.isArray(parsed?.translations) ? parsed.translations : [];
             rows.forEach((item, index) => {
                 const base = item?.gid ? String(item.gid) : 'row';
                 add(item?.id, `${base}#${index + 1}`);
             });
-        } else if (phaseKey === 'phase45') {
+        } else if (phaseKey === 'phase3') {
             const rows = Array.isArray(parsed?.revisions) ? parsed.revisions : [];
             rows.forEach((item, index) => {
                 const base = item?.gid ? String(item.gid) : 'row';
@@ -232,7 +232,7 @@
 
     function buildBatchValidationDiagnosticsForRun(run) {
         if (!run) return [];
-        const validationDiagnostics = ['phase12', 'phase3', 'phase45']
+        const validationDiagnostics = ['phase1', 'phase2', 'phase3']
             .map(key => buildBatchValidationDiagnostics(key, getPhaseResultForValidationKey(run, key)))
             .filter(Boolean);
         const shapeDiagnostic = buildSavedResultShapeDiagnostic(run);
@@ -269,12 +269,12 @@
             if (c.extra?.length) tokens.push(`추가 ${c.extra.length}`);
             if (c.duplicates?.length) tokens.push(`중복 ${c.duplicates.length}`);
         }
-        // Phase 1+2 전용
+        // Phase 1 전용
         if (validation.invalidGroups?.length) {
             tokens.push(`그룹 스키마 ${validation.invalidGroups.length}`);
         }
         if (validation.groupsCount === 0) tokens.push('그룹 0');
-        // Phase 3 / 4+5 공용
+        // Phase 2 / 3 공용
         if (validation.wrongGroups?.length) tokens.push(`그룹ID 불일치 ${validation.wrongGroups.length}`);
         if (validation.invalidTranslationType?.length) tokens.push(`번역타입 ${validation.invalidTranslationType.length}`);
         if (validation.emptyTranslations?.length) tokens.push(`빈 번역 ${validation.emptyTranslations.length}`);
@@ -284,7 +284,7 @@
         if (validation.hanjaLike?.length) tokens.push(`한자 잔존 ${validation.hanjaLike.length}`);
         // TB 누락은 warn-only라 ok를 막지 않으므로 요약 칩으로 별도 노출한다.
         if (validation.tbMissing?.length) tokens.push(`TB 누락 ${validation.tbMissing.length}`);
-        // Phase 4+5 전용
+        // Phase 3 전용
         if (validation.missingTField?.length) tokens.push(`t 필드 ${validation.missingTField.length}`);
         if (validation.invalidTType?.length) tokens.push(`t 타입 ${validation.invalidTType.length}`);
         if (validation.invalidReasons?.length) tokens.push(`reason ${validation.invalidReasons.length}`);
@@ -306,31 +306,31 @@
 
     // 배치 패널 카드용 요약 통계 — 순수 함수, run만 보고 집계
     // 반환 구조:
-    //   { segments, phase3:{state,actual,expected}, phase45:{state,changed,kept,total},
+    //   { segments, phase2:{state,actual,expected}, phase3:{state,changed,kept,total},
     //     warns:{charLimit,order,tb,total}, applied:{count,drifted,unknown}, lastError }
     function buildBatchSummaryStats(run) {
         if (!run) return null;
         const segments = (run.segments || []).length;
-        // phase3
-        const p3v = run.phase3?.validation;
-        const p3 = { state: 'pending', actual: 0, expected: 0 };
-        if (p3v) {
-            const cov = p3v.coverage || {};
-            p3.actual = cov.actualCount || 0;
-            p3.expected = cov.expectedCount || 0;
-            p3.state = p3v.ok ? 'ok' : 'fail';
+        // Phase2
+        const phase2Validation = run.phase2?.validation;
+        const phase2Summary = { state: 'pending', actual: 0, expected: 0 };
+        if (phase2Validation) {
+            const cov = phase2Validation.coverage || {};
+            phase2Summary.actual = cov.actualCount || 0;
+            phase2Summary.expected = cov.expectedCount || 0;
+            phase2Summary.state = phase2Validation.ok ? 'ok' : 'fail';
         }
-        // phase45
-        const p45v = run.phase45?.validation;
-        const revisions = run.phase45?.parsed?.revisions || [];
+        // Phase3
+        const phase3Validation = run.phase3?.validation;
+        const revisions = run.phase3?.parsed?.revisions || [];
         const changed = revisions.filter(r => r.t !== null && r.t !== undefined).length;
         const kept = revisions.length - changed;
-        const p45 = {
-            state: p45v ? (p45v.ok ? 'ok' : 'fail') : 'pending',
+        const phase3Summary = {
+            state: phase3Validation ? (phase3Validation.ok ? 'ok' : 'fail') : 'pending',
             changed, kept, total: revisions.length,
         };
-        // warn-only (유효한 phase45만 우선, 실패한 phase45면 실제 렌더 기준인 phase3 폴백)
-        const warnSrc = (p45v?.ok && p45v?.warnings ? p45v : (run.phase3?.validation || {})).warnings || {};
+        // warn-only (유효한 Phase3만 우선, 실패한 Phase3면 실제 렌더 기준인 Phase2 폴백)
+        const warnSrc = (phase3Validation?.ok && phase3Validation?.warnings ? phase3Validation : (run.phase2?.validation || {})).warnings || {};
         const preserveWarningIds = collectPreservationWarningIds(warnSrc);
         const warns = {
             charLimit: (warnSrc.charLimitOver || []).length,
@@ -339,7 +339,7 @@
             preserve: preserveWarningIds.size,
         };
         warns.total = warns.charLimit + warns.order + warns.tb + warns.preserve;
-        return { segments, phase3: p3, phase45: p45, warns, lastError: run.lastError || null };
+        return { segments, phase2: phase2Summary, phase3: phase3Summary, warns, lastError: run.lastError || null };
     }
 
     function renderBatchRun() {
@@ -646,7 +646,7 @@
                 storageBadge = `<span class="tw-run-storage-mismatch" title="Phase 재실행 결과는 storageStringId=${escapeHtml(ssid)} 세그먼트의 번역 칸에 써집니다. 현재 보고 있는 세그먼트(${escapeHtml(csid)})가 아닙니다.">📝 쓰기 대상: ${escapeHtml(ssid)}</span>`;
             }
         } catch (_) { /* normalizeId 실패 — 배지 생략 */ }
-        // Phase 1+2가 결정한 활성 카테고리는 read-only 칩으로 표시한다.
+        // Phase 1이 결정한 활성 카테고리는 read-only 칩으로 표시한다.
         //   activeCategoryIds가 비어있으면 칩 자체를 숨김.
         let categoriesBadge = '';
         try {
@@ -690,30 +690,30 @@
                 detail: run.segments?.length ? `${run.segments.length}개` : '',
             },
             {
-                key: 'phase12', name: phaseKeyDisplayLabel('phase12'),
-                state: phaseStateFor(run.phase12),
-                detail: phaseStateDetail(run.phase12),
+                key: 'phase1', name: phaseKeyDisplayLabel('phase1'),
+                state: phaseStateFor(run.phase1),
+                detail: phaseStateDetail(run.phase1),
+            },
+            {
+                key: 'phase2', name: phaseKeyDisplayLabel('phase2'),
+                state: phaseStateFor(run.phase2),
+                detail: phaseStateDetail(run.phase2),
             },
             {
                 key: 'phase3', name: phaseKeyDisplayLabel('phase3'),
                 state: phaseStateFor(run.phase3),
                 detail: phaseStateDetail(run.phase3),
             },
-            {
-                key: 'phase45', name: phaseKeyDisplayLabel('phase45'),
-                state: phaseStateFor(run.phase45),
-                detail: phaseStateDetail(run.phase45),
-            },
         ];
         const ICON = { idle: '⭕', busy: '◐', done: '✅', warn: '⚠', fail: '❌' };
         // fail/warn step 클릭 시 로그 탭으로 이동하고 phase 이름으로 필터한다.
-        const PHASE_LOG_QUERY = { collect: '수집', phase12: phaseKeyDisplayLabel('phase12'), phase3: phaseKeyDisplayLabel('phase3'), phase45: phaseKeyDisplayLabel('phase45') };
+        const PHASE_LOG_QUERY = { collect: '수집', phase1: phaseKeyDisplayLabel('phase1'), phase2: phaseKeyDisplayLabel('phase2'), phase3: phaseKeyDisplayLabel('phase3') };
         // 현재 실행 중인 phase는 busy 상태로 표시해 중복 실행을 알아차리게 한다.
         const RUNNING_KEY_FOR_STATUS = {
             collecting: 'collect',
-            phase12_running: 'phase12',
+            phase1_running: 'phase1',
+            phase2_running: 'phase2',
             phase3_running: 'phase3',
-            phase45_running: 'phase45',
         };
         const runningKey = RUNNING_KEY_FOR_STATUS[run.status];
         el.innerHTML = steps.map(s => {
@@ -771,22 +771,22 @@
             sub: stats.segments ? '수집 OK' : '미수집',
         });
         // Phase 2
-        if (stats.phase3.state !== 'pending') {
-            const okCls = stats.phase3.state === 'ok' ? 'tw-summary-ok' : 'tw-summary-fail';
+        if (stats.phase2.state !== 'pending') {
+            const okCls = stats.phase2.state === 'ok' ? 'tw-summary-ok' : 'tw-summary-fail';
             cards.push({
                 cls: okCls,
-                label: phaseKeyDisplayLabel('phase3'),
-                value: `${stats.phase3.actual}/${stats.phase3.expected}`,
-                sub: stats.phase3.state === 'ok' ? '검증 통과' : '검증 실패',
+                label: phaseKeyDisplayLabel('phase2'),
+                value: `${stats.phase2.actual}/${stats.phase2.expected}`,
+                sub: stats.phase2.state === 'ok' ? '검증 통과' : '검증 실패',
             });
         }
         // Phase 3 — changed/kept 클릭 가능
-        if (stats.phase45.state !== 'pending') {
+        if (stats.phase3.state !== 'pending') {
             cards.push({
-                cls: stats.phase45.state === 'ok' ? 'tw-summary-ok' : 'tw-summary-warn',
-                label: `${phaseKeyDisplayLabel('phase45')} 변경`,
-                value: `${stats.phase45.changed}`,
-                sub: `유지 ${stats.phase45.kept} · 합 ${stats.phase45.total}`,
+                cls: stats.phase3.state === 'ok' ? 'tw-summary-ok' : 'tw-summary-warn',
+                label: `${phaseKeyDisplayLabel('phase3')} 변경`,
+                value: `${stats.phase3.changed}`,
+                sub: `유지 ${stats.phase3.kept} · 합 ${stats.phase3.total}`,
                 clickFilter: 'edited',
             });
         }
@@ -844,9 +844,9 @@
     // 헬퍼: applied/drift 집계 (renderReviewTable의 로직 발췌, 카드용 경량 버전)
     function computeAppliedStats(run) {
         const out = { count: 0, drifted: 0, unknown: 0 };
-        if (!run?.phase3?.parsed?.translations) return out;
+        if (!run?.phase2?.parsed?.translations) return out;
         const segmentById = new Map((run.segments || []).map(seg => [normalizeId(seg.id), seg]));
-        for (const tr of run.phase3.parsed.translations) {
+        for (const tr of run.phase2.parsed.translations) {
             const id = normalizeId(tr.id);
             const a = getAppliedFromBatch(id);
             if (!a || (run.runId && a.runId && a.runId !== run.runId)) continue;
@@ -920,15 +920,15 @@
         if (!modalEl) return;
         const busy = run ? isBatchBusy(run.status) : false;
         const collectBtn = $('.tw-btn-batch-collect', modalEl);
-        const phase12Btn = $('.tw-btn-phase12', modalEl);
-        const phase3Btn = $('.tw-btn-phase3', modalEl);
-        const phase45Btn = $('.tw-btn-phase45', modalEl);
+        const Phase1Btn = $('.tw-btn-phase1', modalEl);
+        const Phase2Btn = $('.tw-btn-phase2', modalEl);
+        const Phase3Btn = $('.tw-btn-phase3', modalEl);
         const refetchBtn = $('.tw-btn-batch-refetch', modalEl);
 
         if (collectBtn) collectBtn.disabled = busy;
-        if (phase12Btn) phase12Btn.disabled = busy || !run?.segments?.length;
-        if (phase3Btn) phase3Btn.disabled = busy || !run?.phase12?.validation?.ok;
-        if (phase45Btn) phase45Btn.disabled = busy || !run?.phase3?.validation?.ok;
+        if (Phase1Btn) Phase1Btn.disabled = busy || !run?.segments?.length;
+        if (Phase2Btn) Phase2Btn.disabled = busy || !run?.phase1?.validation?.ok;
+        if (Phase3Btn) Phase3Btn.disabled = busy || !run?.phase2?.validation?.ok;
         if (refetchBtn) refetchBtn.disabled = busy || !run?.storageStringId || !run?.lastExpectedPhase;
     }
 
@@ -969,9 +969,9 @@
         if (run.validations && Object.keys(run.validations).length) {
             jsonBlocks.push(`\n\n=== Validation object ===\n${JSON.stringify(run.validations, null, 2)}`);
         }
-        if (run.phase12?.raw) jsonBlocks.push(`\n\n=== ${phaseKeyDisplayLabel('phase12')} raw ===\n${run.phase12.raw}`);
+        if (run.phase1?.raw) jsonBlocks.push(`\n\n=== ${phaseKeyDisplayLabel('phase1')} raw ===\n${run.phase1.raw}`);
+        if (run.phase2?.raw) jsonBlocks.push(`\n\n=== ${phaseKeyDisplayLabel('phase2')} raw ===\n${run.phase2.raw}`);
         if (run.phase3?.raw) jsonBlocks.push(`\n\n=== ${phaseKeyDisplayLabel('phase3')} raw ===\n${run.phase3.raw}`);
-        if (run.phase45?.raw) jsonBlocks.push(`\n\n=== ${phaseKeyDisplayLabel('phase45')} raw ===\n${run.phase45.raw}`);
         // verbose prompt log는 LLM에 전달한 prompt 본문 또는 redact 안내를 시간순으로 dump한다.
         const promptLog = Array.isArray(run.promptLog) ? run.promptLog : [];
         if (promptLog.length) {

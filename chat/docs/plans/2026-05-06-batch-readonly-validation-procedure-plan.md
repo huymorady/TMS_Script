@@ -88,7 +88,7 @@ Suggested shape:
 
 ```js
 batchValidationView.procedure = {
-    phaseKey: 'phase12',
+    phaseKey: 'phase1',
     status: 'running',
     startedAt: '2026-05-06T...',
     completedAt: '',
@@ -108,9 +108,9 @@ The sidebar uses validation keys, while validators use internal phase tags.
 
 ```js
 function validationPhaseKeyToPhaseTag(phaseKey) {
-    if (phaseKey === 'phase12') return '1+2';
-    if (phaseKey === 'phase3') return '3';
-    if (phaseKey === 'phase45') return '4+5';
+    if (phaseKey === 'phase1') return PHASE_TAGS.PHASE1;
+    if (phaseKey === 'phase2') return PHASE_TAGS.PHASE2;
+    if (phaseKey === 'phase3') return PHASE_TAGS.PHASE3;
     return '';
 }
 ```

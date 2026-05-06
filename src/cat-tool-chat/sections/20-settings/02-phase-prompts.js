@@ -63,7 +63,11 @@
             });
             // 미리보기 버튼 — 클릭 시 getWorkflowBasePrompt(phaseTag) 결과를 인라인 패널에 토글 표시.
             //   슬롯 본문이 비어 있으면 디폴트 시드 또는 chat 폴백이 적용된 실제 결과를 그대로 보여준다.
-            const _slotToPhaseTag = { phase12: '1+2', phase3: '3', phase45: '4+5' };
+            const _slotToPhaseTag = {
+                phase1: PHASE_TAGS.PHASE1,
+                phase2: PHASE_TAGS.PHASE2,
+                phase3: PHASE_TAGS.PHASE3,
+            };
             $$('.tw-btn-phase-prompt-preview', listEl).forEach(btn => {
                 btn.addEventListener('click', () => {
                     const slot = btn.dataset.slot;

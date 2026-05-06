@@ -83,12 +83,12 @@
     }
 
     function hasBlockingRepairIssues(phaseTag, validation) {
-        if (phaseTag === '1+2') {
+        if (phaseTag === PHASE_TAGS.PHASE1) {
             return hasItems(validation?.invalidGroups) ||
                 (Number.isFinite(Number(validation?.groupsCount)) && Number(validation.groupsCount) <= 0) ||
                 (Number.isFinite(Number(validation?.knownCategoryIdsCount)) && Number(validation.knownCategoryIdsCount) <= 0);
         }
-        if (phaseTag === '3') {
+        if (phaseTag === PHASE_TAGS.PHASE2) {
             return hasItems(validation?.wrongGroups) ||
                 hasItems(validation?.invalidTranslationType) ||
                 hasItems(validation?.emptyTranslations) ||
@@ -96,7 +96,7 @@
                 hasItems(validation?.extraPlaceholders) ||
                 hasItems(validation?.hanjaLike);
         }
-        if (phaseTag === '4+5') {
+        if (phaseTag === PHASE_TAGS.PHASE3) {
             return hasItems(validation?.wrongGroups) ||
                 hasItems(validation?.missingTField) ||
                 hasItems(validation?.invalidTType) ||
@@ -136,7 +136,7 @@
         return JSON.parse(JSON.stringify(value));
     }
 
-    function repairPhase12ExtraIds(parsed, allowedIds) {
+    function repairPhase1ExtraIds(parsed, allowedIds) {
         const allowed = new Set((allowedIds || []).map(id => String(normalizeId(id))));
         const next = clonePlainJson(parsed);
         const removedIds = [];
@@ -157,7 +157,7 @@
         return { parsed: next, removedIds, removedGroups };
     }
 
-    function repairPhase3ExtraIds(parsed, allowedIds) {
+    function repairPhase2ExtraIds(parsed, allowedIds) {
         const allowed = new Set((allowedIds || []).map(id => String(normalizeId(id))));
         const next = clonePlainJson(parsed);
         const removedIds = [];
@@ -169,7 +169,7 @@
         return { parsed: next, removedIds, removedGroups: [] };
     }
 
-    function repairPhase45ExtraIds(parsed, allowedIds) {
+    function repairPhase3ExtraIds(parsed, allowedIds) {
         const allowed = new Set((allowedIds || []).map(id => String(normalizeId(id))));
         const next = clonePlainJson(parsed);
         const removedIds = [];
@@ -187,11 +187,11 @@
             return { applied: false, reason: classification.reason, threshold: classification.threshold };
         }
 
-        const result = phaseTag === '1+2'
-            ? repairPhase12ExtraIds(parsed, allowedIds)
-            : phaseTag === '3'
-                ? repairPhase3ExtraIds(parsed, allowedIds)
-                : repairPhase45ExtraIds(parsed, allowedIds);
+        const result = phaseTag === PHASE_TAGS.PHASE1
+            ? repairPhase1ExtraIds(parsed, allowedIds)
+            : phaseTag === PHASE_TAGS.PHASE2
+                ? repairPhase2ExtraIds(parsed, allowedIds)
+                : repairPhase3ExtraIds(parsed, allowedIds);
         const removedIds = Array.from(new Set(result.removedIds.map(normalizeId)));
         return {
             applied: removedIds.length > 0,
@@ -317,7 +317,7 @@
     }
 
     // 토큰 카운트 기반 missing 검사. src 카운트 > dst 카운트인 토큰만 반환.
-    // 반환 형식: [{ token, expected, actual }] — Phase3/45 검증의 missingPlaceholders로 그대로 쓸 수 있음.
+    // 반환 형식: [{ token, expected, actual }] — Phase 2/3 검증의 missingPlaceholders로 그대로 쓸 수 있음.
     function diffPlaceholderCounts(srcText, dstText) {
         const src = countPlaceholders(srcText);
         const dst = countPlaceholders(dstText);
@@ -380,7 +380,7 @@
 
     function repairParsedEscapedControlTokens(phaseTag, parsed, segmentSource) {
         const sourceById = new Map((segmentSource || []).map(seg => [normalizeId(seg.id), seg]));
-        const listKey = phaseTag === '3' ? 'translations' : phaseTag === '4+5' ? 'revisions' : null;
+        const listKey = phaseTag === PHASE_TAGS.PHASE2 ? 'translations' : phaseTag === PHASE_TAGS.PHASE3 ? 'revisions' : null;
         if (!listKey || !Array.isArray(parsed?.[listKey])) {
             return { applied: false, parsed, metadata: null };
         }
@@ -568,9 +568,9 @@
         return { rows, noChanges: false, malformedRows };
     }
 
-    function buildPhase12GroupById(phase12) {
+    function buildPhase1GroupById(phase1) {
         const out = new Map();
-        for (const group of (phase12?.groups || [])) {
+        for (const group of (phase1?.groups || [])) {
             for (const id of (group?.ids || [])) {
                 out.set(normalizeId(id), String(group?.gid ?? ''));
             }
@@ -578,27 +578,27 @@
         return out;
     }
 
-    function buildPhase3TranslationById(phase3) {
-        return new Map((phase3?.translations || []).map(item => [normalizeId(item?.id), item]));
+    function buildPhase2TranslationById(phase2) {
+        return new Map((phase2?.translations || []).map(item => [normalizeId(item?.id), item]));
     }
 
-    function getPhase12Ids(phase12) {
+    function getPhase1Ids(phase1) {
         const out = [];
-        for (const group of (phase12?.groups || [])) {
+        for (const group of (phase1?.groups || [])) {
             for (const id of (group?.ids || [])) out.push(normalizeId(id));
         }
         return out;
     }
 
-    function getPhase3Ids(phase3) {
-        return (phase3?.translations || []).map(item => normalizeId(item?.id));
+    function getPhase2Ids(phase2) {
+        return (phase2?.translations || []).map(item => normalizeId(item?.id));
     }
 
     function getBatchPhaseExpectedIds(phaseTag, context = {}) {
         const explicit = Array.isArray(context.expectedIds) ? context.expectedIds.map(normalizeId) : [];
         if (explicit.length) return explicit;
-        if (phaseTag === '3') return getPhase12Ids(context.phase12);
-        if (phaseTag === '4+5') return getPhase3Ids(context.phase3);
+        if (phaseTag === PHASE_TAGS.PHASE2) return getPhase1Ids(context.phase1);
+        if (phaseTag === PHASE_TAGS.PHASE3) return getPhase2Ids(context.phase2);
         return [];
     }
 
@@ -623,15 +623,15 @@
     }
 
     function getParsedBatchPhaseRowIds(phaseTag, parsed) {
-        if (phaseTag === '3') return (parsed?.translations || []).map(item => normalizeId(item?.id));
-        if (phaseTag === '4+5') return (parsed?.revisions || []).map(item => normalizeId(item?.id));
+        if (phaseTag === PHASE_TAGS.PHASE2) return (parsed?.translations || []).map(item => normalizeId(item?.id));
+        if (phaseTag === PHASE_TAGS.PHASE3) return (parsed?.revisions || []).map(item => normalizeId(item?.id));
         return [];
     }
 
     function wrapPhase2TsvOutput(rawText, context = {}) {
         const parsedTsv = parseSimpleTsvRows(rawText);
-        const expectedIds = getBatchPhaseExpectedIds('3', context);
-        const groupById = buildPhase12GroupById(context.phase12);
+        const expectedIds = getBatchPhaseExpectedIds(PHASE_TAGS.PHASE2, context);
+        const groupById = buildPhase1GroupById(context.phase1);
         const translations = parsedTsv.rows.map(row => ({
             id: row.id,
             gid: groupById.get(row.id) || '',
@@ -640,7 +640,7 @@
         return {
             parsed: {
                 attempt_id: String(context.attemptId ?? context.attempt_id ?? ''),
-                phase: '3',
+                phase: PHASE_TAGS.PHASE2,
                 translations,
             },
             sourceFormat: 'tsv',
@@ -652,8 +652,8 @@
         };
     }
 
-    function buildPhase3RevisionFromRow(row, phase3ById) {
-        const original = phase3ById.get(row.id);
+    function buildPhase2RevisionFromRow(row, phase2ById) {
+        const original = phase2ById.get(row.id);
         return {
             id: row.id,
             gid: String(original?.gid ?? ''),
@@ -664,8 +664,8 @@
 
     function wrapPhase3TsvOutput(rawText, context = {}) {
         const parsedTsv = parseSimpleTsvRows(rawText);
-        const expectedIds = getBatchPhaseExpectedIds('4+5', context);
-        const phase3ById = buildPhase3TranslationById(context.phase3);
+        const expectedIds = getBatchPhaseExpectedIds(PHASE_TAGS.PHASE3, context);
+        const phase2ById = buildPhase2TranslationById(context.phase2);
         const rowsById = new Map();
         for (const row of parsedTsv.rows) {
             const list = rowsById.get(row.id) || [];
@@ -678,9 +678,9 @@
             const rows = rowsById.get(id) || [];
             if (rows.length) {
                 consumed.set(id, 1);
-                return buildPhase3RevisionFromRow(rows[0], phase3ById);
+                return buildPhase2RevisionFromRow(rows[0], phase2ById);
             }
-            const original = phase3ById.get(id);
+            const original = phase2ById.get(id);
             return {
                 id,
                 gid: String(original?.gid ?? ''),
@@ -695,13 +695,13 @@
                 consumed.set(row.id, used - 1);
                 continue;
             }
-            revisions.push(buildPhase3RevisionFromRow(row, phase3ById));
+            revisions.push(buildPhase2RevisionFromRow(row, phase2ById));
         }
 
         return {
             parsed: {
                 attempt_id: String(context.attemptId ?? context.attempt_id ?? ''),
-                phase: '4+5',
+                phase: PHASE_TAGS.PHASE3,
                 revisions,
             },
             sourceFormat: 'tsv',
@@ -728,8 +728,8 @@
                 ),
             };
         } catch (jsonError) {
-            if (phaseTag === '3') return wrapPhase2TsvOutput(rawText, context);
-            if (phaseTag === '4+5') return wrapPhase3TsvOutput(rawText, context);
+            if (phaseTag === PHASE_TAGS.PHASE2) return wrapPhase2TsvOutput(rawText, context);
+            if (phaseTag === PHASE_TAGS.PHASE3) return wrapPhase3TsvOutput(rawText, context);
             throw jsonError;
         }
     }
@@ -905,19 +905,19 @@
         return error;
     }
 
-    function collectPhase12CategoryIds(phase12Compact) {
+    function collectPhase1CategoryIds(Phase1Compact) {
         const out = [];
-        if (Array.isArray(phase12Compact?.cats)) {
-            out.push(...phase12Compact.cats);
+        if (Array.isArray(Phase1Compact?.cats)) {
+            out.push(...Phase1Compact.cats);
         }
-        const groups = Array.isArray(phase12Compact?.groups) ? phase12Compact.groups : [];
+        const groups = Array.isArray(Phase1Compact?.groups) ? Phase1Compact.groups : [];
         for (const group of groups) {
             if (Array.isArray(group?.cats)) out.push(...group.cats);
         }
         return out;
     }
 
-    function collectKnownPhase12CategoryIds(categoryIds) {
+    function collectKnownPhase1CategoryIds(categoryIds) {
         const out = [];
         if (Array.isArray(categoryIds)) {
             for (const value of categoryIds) {
@@ -928,14 +928,14 @@
         return out;
     }
 
-    function validatePhase12Compact(phase12Compact, segmentSource) {
+    function validatePhase1Compact(Phase1Compact, segmentSource) {
         const expectedIds = segmentSource.map(seg => normalizeId(seg.id));
-        const groups = Array.isArray(phase12Compact?.groups) ? phase12Compact.groups : [];
+        const groups = Array.isArray(Phase1Compact?.groups) ? Phase1Compact.groups : [];
         const groupedIds = groups.flatMap(group => Array.isArray(group.ids) ? group.ids.map(normalizeId) : []);
         const coverage = analyzeIdCoverage(expectedIds, groupedIds);
-        const categoryIds = collectPhase12CategoryIds(phase12Compact);
-        const knownCategoryIds = collectKnownPhase12CategoryIds(categoryIds);
-        const hasTopLevelCats = Array.isArray(phase12Compact?.cats);
+        const categoryIds = collectPhase1CategoryIds(Phase1Compact);
+        const knownCategoryIds = collectKnownPhase1CategoryIds(categoryIds);
+        const hasTopLevelCats = Array.isArray(Phase1Compact?.cats);
         const groupsMissingCats = groups
             .map((group, index) => ({ group, index }))
             .filter(({ group }) => !Array.isArray(group?.cats))
@@ -951,7 +951,7 @@
             .map(({ group, index }) => ({ index, gid: group.gid || null }));
 
         return {
-            ok: phase12Compact?.phase === '1+2' &&
+            ok: Phase1Compact?.phase === PHASE_TAGS.PHASE1 &&
                 groups.length > 0 &&
                 coverage.ok &&
                 categoryContractOk &&
@@ -966,9 +966,9 @@
         };
     }
 
-    function buildExpectedGroupMap(phase12Compact) {
+    function buildExpectedGroupMap(Phase1Compact) {
         const expectedGroupById = new Map();
-        for (const group of (phase12Compact?.groups || [])) {
+        for (const group of (Phase1Compact?.groups || [])) {
             for (const id of (group.ids || [])) {
                 expectedGroupById.set(normalizeId(id), group.gid);
             }
@@ -1102,10 +1102,10 @@
         return { charLimitOver, placeholderOrderMismatch, tbTermsMissed, escapedTagMismatch, urlMismatch, numberSequenceMismatch };
     }
 
-    function validatePhase3Compact(phase12Compact, phase3Compact, segmentSource, options = {}) {
+    function validatePhase2Compact(Phase1Compact, Phase2Compact, segmentSource, options = {}) {
         const expectedIds = segmentSource.map(seg => normalizeId(seg.id));
-        const expectedGroupById = buildExpectedGroupMap(phase12Compact);
-        const translations = Array.isArray(phase3Compact?.translations) ? phase3Compact.translations : [];
+        const expectedGroupById = buildExpectedGroupMap(Phase1Compact);
+        const translations = Array.isArray(Phase2Compact?.translations) ? Phase2Compact.translations : [];
         const actualIds = translations.map(item => normalizeId(item.id));
         const coverage = analyzeIdCoverage(expectedIds, actualIds);
 
@@ -1160,7 +1160,7 @@
         const warnings = computeTranslationWarnings(translations, sourceById, options.tbTerms, options.tbMatch);
 
         return {
-            ok: phase3Compact?.phase === '3' &&
+            ok: Phase2Compact?.phase === PHASE_TAGS.PHASE2 &&
                 coverage.ok &&
                 wrongGroups.length === 0 &&
                 invalidTranslationType.length === 0 &&
@@ -1181,19 +1181,19 @@
         };
     }
 
-    function validatePhase45Compact(phase3Compact, phase45Compact, segmentSource, options = {}) {
-        const translations = Array.isArray(phase3Compact?.translations) ? phase3Compact.translations : [];
+    function validatePhase3Compact(Phase2Compact, Phase3Compact, segmentSource, options = {}) {
+        const translations = Array.isArray(Phase2Compact?.translations) ? Phase2Compact.translations : [];
         const expectedIds = translations.map(item => normalizeId(item.id));
-        const phase3ById = new Map(translations.map(item => [normalizeId(item.id), item]));
-        const revisions = Array.isArray(phase45Compact?.revisions) ? phase45Compact.revisions : [];
+        const Phase2ById = new Map(translations.map(item => [normalizeId(item.id), item]));
+        const revisions = Array.isArray(Phase3Compact?.revisions) ? Phase3Compact.revisions : [];
         const actualIds = revisions.map(item => normalizeId(item.id));
         const coverage = analyzeIdCoverage(expectedIds, actualIds);
 
         const wrongGroups = revisions
-            .filter(item => phase3ById.get(normalizeId(item.id))?.gid !== item.gid)
+            .filter(item => Phase2ById.get(normalizeId(item.id))?.gid !== item.gid)
             .map(item => ({
                 id: normalizeId(item.id),
-                expected: phase3ById.get(normalizeId(item.id))?.gid,
+                expected: Phase2ById.get(normalizeId(item.id))?.gid,
                 actual: item.gid,
             }));
 
@@ -1205,10 +1205,10 @@
             .filter(item => Object.prototype.hasOwnProperty.call(item, 't') && item.t !== null && typeof item.t !== 'string')
             .map(item => normalizeId(item.id));
 
-        // phase3와 동일한 텍스트가 들어온 revision은 사실상 no-op으로 간주 → reason 요구에서 제외
+        // Phase2와 동일한 텍스트가 들어온 revision은 사실상 no-op으로 간주 → reason 요구에서 제외
         const effectiveNoOpIds = new Set(
             revisions
-                .filter(item => typeof item.t === 'string' && item.t === (phase3ById.get(normalizeId(item.id))?.t ?? null))
+                .filter(item => typeof item.t === 'string' && item.t === (Phase2ById.get(normalizeId(item.id))?.t ?? null))
                 .map(item => normalizeId(item.id))
         );
 
@@ -1224,8 +1224,8 @@
         const emptyFinals = [];
         for (const item of revisions) {
             const id = normalizeId(item.id);
-            const phase3Text = phase3ById.get(id)?.t || '';
-            const finalText = item.t === null ? phase3Text : (typeof item.t === 'string' ? item.t : '');
+            const phase2Text = Phase2ById.get(id)?.t || '';
+            const finalText = item.t === null ? phase2Text : (typeof item.t === 'string' ? item.t : '');
             finalTextById.set(id, finalText);
             if (!finalText.trim()) emptyFinals.push(id);
         }
@@ -1269,7 +1269,7 @@
         const warnings = computeTranslationWarnings(warnInputs, sourceById, options.tbTerms, options.tbMatch);
 
         return {
-            ok: phase45Compact?.phase === '4+5' &&
+            ok: Phase3Compact?.phase === PHASE_TAGS.PHASE3 &&
                 coverage.ok &&
                 wrongGroups.length === 0 &&
                 missingTField.length === 0 &&
@@ -1371,7 +1371,7 @@
             .replace(/[ ]{2,}/g, ' ');
     }
 
-    function formatPhase12ResultTsv(parsed) {
+    function formatPhase1ResultTsv(parsed) {
         const rows = [
             `cats\t${normalizePromptTableCell((parsed?.cats || []).join(','))}`,
             `global_rules\t${normalizePromptTableCell((parsed?.global_rules || []).join(','))}`,
@@ -1394,7 +1394,7 @@
         ].join('\n');
     }
 
-    function formatPhase3ResultTsv(parsed) {
+    function formatPhase2ResultTsv(parsed) {
         const rows = ['id\tgid\tt'];
         for (const item of (parsed?.translations || [])) {
             rows.push([

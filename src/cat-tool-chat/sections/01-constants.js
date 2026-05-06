@@ -3,7 +3,13 @@
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.40';
+    const SCRIPT_VERSION = '0.8.41';
+
+    const PHASE_TAGS = Object.freeze({
+        PHASE1: 'phase1',
+        PHASE2: 'phase2',
+        PHASE3: 'phase3',
+    });
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -22,21 +28,21 @@
         OVERRIDE_WRITE_COUNTER: 'tms_workflow_override_write_counter', // override 쓰기 누적 카운터 (threshold마다 백업 트리거)
         SESSION_WRITE_COUNTER: 'tms_workflow_session_write_counter', // 세션 쓰기 누적 카운터
         ACTIVITY_LOG: 'tms_workflow_activity_log_v1', // Activity ring (감사 로그). 메모리 + LS 동기화.
-        // Phase 1+2 출력의 active_categories와 짝을 이루는 카테고리별 세부 가이드라인.
+        // Phase 1 출력의 active_categories와 짝을 이루는 카테고리별 세부 가이드라인.
         //   구조: { [id:number]: { name:string, content:string } }. id 0–21 (V3.1 프롬프트 명세).
         //   프로젝트 파일별로 동기화되지 않는 전역 설정.
         CATEGORY_GUIDELINES: 'tms_workflow_category_guidelines_v1',
         // 카테고리 가이드라인 주입 전역 활성화 스위치 (boolean, 기본 true).
-        //   중/한 게임 번역 외 프롬프트에서는 false로 두면 Phase 3/4+5 프롬프트에 카테고리 블록이 주입되지 않는다.
+        //   중/한 게임 번역 외 프롬프트에서는 false로 두면 Phase 2/3 프롬프트에 카테고리 블록이 주입되지 않는다.
         CATEGORY_GUIDELINES_ENABLED: 'tms_workflow_category_guidelines_enabled_v1',
         // 테스트/디버깅용. ON이면 phase 실행 시 LLM에 전달한 prompt 본문을
         //   run.promptLog에 누적 저장한다 (phase당 최근 3건 + 총 1MB cap).
         //   기본 false. 용량 압박이 있으면 즉시 OFF로 되돌리는 테스트/디버깅용 설정.
         VERBOSE_PROMPT_LOG_ENABLED: 'tms_workflow_verbose_prompt_log_enabled_v1',
-        // Phase별 프롬프트 슬롯 (3개). 구조: { phase12?:string, phase3?:string, phase45?:string }
+        // Phase별 프롬프트 슬롯 (3개). 구조: { phase1?:string, phase2?:string, phase3?:string }
         //   각 슬롯 본문은 사용자 편집 가능하며 비어 있거나 미설정 시 기존
         //   getWorkflowBasePrompt() (chat 프롬프트 목록 기반)로 폴백한다.
-        //   내부 키는 phase12 / phase3 / phase45 (run.phaseXX 데이터 호환), 표시명은
+        //   내부 키는 phase1 / phase2 / phase3, 표시명은
         //   설정 탭에서 Phase 1 / Phase 2 / Phase 3.
         BATCH_PHASE_PROMPTS: 'tms_workflow_batch_phase_prompts_v1',
         // Phase frame/default seed 설정. 코드 fallback을 LS 설정으로 감싸
@@ -60,7 +66,7 @@
 
     // IndexedDB ring 백업 설정. LS 손실(quota/수동 삭제/다른 유저스크립트 충돌) 시 복구용.
     // 대상: REVIEW_OVERRIDES 전체 + BATCH_RUNS (raw 제외) + SESSIONS 전체. raw segments/raw LLM 응답은 백업하지 않음 (크기 이유).
-    // trigger: override 수정 누적 OVERRIDE_BACKUP_THRESHOLD회 또는 phase45 완료.
+    // trigger: override 수정 누적 OVERRIDE_BACKUP_THRESHOLD회 또는 Phase 3 완료.
     const BACKUP_DB_NAME = 'tms-workflow-backup';
     const BACKUP_DB_VERSION = 1;
     const BACKUP_STORE = 'snapshots';
@@ -77,7 +83,7 @@
         content: '',
     };
 
-    // Phase 1+2 출력의 active_categories[].id와 일치하는 22개 카테고리 카탈로그.
+    // Phase 1 출력의 active_categories[].id와 일치하는 22개 카테고리 카탈로그.
     //   V3.1 워크플로우 프롬프트 명세 그대로. 0번은 항상 활성(공통 가이드라인).
     //   실제 가이드라인 텍스트는 LS_KEYS.CATEGORY_GUIDELINES에 사용자가 채워 넣음.
     const CATEGORY_CATALOG_VERSION = 1;
@@ -114,14 +120,14 @@
     const MODELS = ['claude-sonnet-4-6', 'gpt-5.2-chat', 'deepseek-v3'];
 
     const PHASE_DISPLAY_LABELS = Object.freeze({
-        '1+2': 'Phase 1',
-        '3': 'Phase 2',
-        '4+5': 'Phase 3',
+        [PHASE_TAGS.PHASE1]: 'Phase 1',
+        [PHASE_TAGS.PHASE2]: 'Phase 2',
+        [PHASE_TAGS.PHASE3]: 'Phase 3',
     });
     const PHASE_KEY_DISPLAY_LABELS = Object.freeze({
-        phase12: PHASE_DISPLAY_LABELS['1+2'],
-        phase3: PHASE_DISPLAY_LABELS['3'],
-        phase45: PHASE_DISPLAY_LABELS['4+5'],
+        phase1: PHASE_DISPLAY_LABELS[PHASE_TAGS.PHASE1],
+        phase2: PHASE_DISPLAY_LABELS[PHASE_TAGS.PHASE2],
+        phase3: PHASE_DISPLAY_LABELS[PHASE_TAGS.PHASE3],
     });
     function phaseDisplayLabel(phaseTag) {
         const key = String(phaseTag || '');
@@ -132,8 +138,8 @@
     }
     function phaseDisplayText(text) {
         return String(text == null ? '' : text)
-            .replace(/\bphase=(1\+2|4\+5|3)\b/g, (_, tag) => `phase=${phaseDisplayLabel(tag)}`)
-            .replace(/\[CURRENT_PHASE: (1\+2|4\+5|3)\]/g, (_, tag) => `[CURRENT_PHASE: ${phaseDisplayLabel(tag)}]`);
+            .replace(/\bphase=(phase1|phase2|phase3)\b/g, (_, tag) => `phase=${phaseDisplayLabel(tag)}`)
+            .replace(/\[CURRENT_PHASE: (phase1|phase2|phase3)\]/g, (_, tag) => `[CURRENT_PHASE: ${phaseDisplayLabel(tag)}]`);
     }
 
     const _pendingSettingsCommits = new Set();
@@ -186,18 +192,18 @@
     });
     // BATCH_STATUS_LABELS: 실제 사용되는 batchRun.status값 모음.
     // - idle / collecting / ready: 초기~수집 단계
-    // - phase12_ready / phase3_ready / phase45_ready: 각 Phase 완료 단계 (검증 ok=true)
+    // - phase1_ready / phase2_ready / phase3_ready: 각 Phase 완료 단계 (검증 ok=true)
     // - failed / stale: 오류행 혹은 저장본 불일치
     const BATCH_STATUS_LABELS = {
         idle: '대기 중',
         collecting: '수집 중',
         ready: '수집 완료',
-        phase12_running: 'Phase 1 실행 중',
-        phase12_ready: 'Phase 1 완료',
-        phase3_running: 'Phase 2 실행 중',
-        phase3_ready: 'Phase 2 완료',
-        phase45_running: 'Phase 3 실행 중',
-        phase45_ready: 'Phase 3 완료',
+        phase1_running: 'Phase 1 실행 중',
+        phase1_ready: 'Phase 1 완료',
+        phase2_running: 'Phase 2 실행 중',
+        phase2_ready: 'Phase 2 완료',
+        phase3_running: 'Phase 3 실행 중',
+        phase3_ready: 'Phase 3 완료',
         failed: '오류',
         stale: '저장본 불일치',
     };

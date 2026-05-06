@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.39)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.41)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -45,7 +45,7 @@
 - v0.8.19: `migrateTo3()`가 `migrateBatchPhasePromptConfigStorage`를 호출해 phase frame/default seed config를 writeback한다
 - v0.7.7 #12: ring 5 슬롯 round-robin (modulo)
 - v0.7.38 #D12: 카테고리 0–21 V3.1 spec 고정. 변경 시 LS 마이그 필요
-- v0.7.43: phase 슬롯 키 하드코드 `phase12 / phase3 / phase45`
+- v0.7.43: 당시 phase 슬롯 키를 legacy 구조로 하드코드했다. v0.8.41 현재 runtime 슬롯은 `phase1 / phase2 / phase3`다.
 - v0.8.14: `SESSION_TTL_DAYS`, `BATCH_RUNS_LIMIT`, `SESSION_CHECK_INTERVAL`, `SESSION_BACKUP_THRESHOLD`는 기본값이며 실제 런타임 값은 `LS_KEYS.STORAGE_TUNING`으로 조정 가능
 - v0.8.15: batch note 조회와 stale 결과 확인 한도는 상수로 분리했다. `string_notes` 기본 청크는 100, retryable 실패 시 최소 10까지 줄인다
 
@@ -151,16 +151,16 @@
 - `extractOrderedPlaceholders(text)` → Array (순서·중복 보존)
 - `findUnmatchedPlaceholders(src, dst)`
 - `containsCjkIdeograph(text)` — 보호 토큰 제거 후 Han ideograph 존재 여부 판정
-- `collectPhase12CategoryIds(phase12Compact)` — Phase 1 top-level `cats`와 `groups[].cats`를 같은 저장/검증 입력으로 수집
-- `collectKnownPhase12CategoryIds(categoryIds)` — 수집된 cats 중 `CATEGORY_CATALOG`에 있는 유효 ID만 Phase 1 검증용으로 계산
+- `collectPhase1CategoryIds(phase1Compact)` — Phase 1 top-level `cats`와 `groups[].cats`를 같은 저장/검증 입력으로 수집
+- `collectKnownPhase1CategoryIds(categoryIds)` — 수집된 cats 중 `CATEGORY_CATALOG`에 있는 유효 ID만 Phase 1 검증용으로 계산
 - `normalizeTbTermRow()`, `extractVisibleTbTerms()`, `extractBatchApiTerms()`, `buildBatchTbSummary()` — TB 원자료는 row 배열로 수집하고, merge/de-dup/sort는 summary 단계에서 수행
 - `expandTbTargetTerms(dstTerms)` — `장비/장착`처럼 slash로 들어온 TB target을 대체 후보로 분리
 - `formatBatchTbSummary(tbSummary)` — 배치 TB 요약을 `BATCH_TB_TSV` 입력 블록으로 렌더링
 - `normalizePromptTableCell(value)` — TSV 셀의 탭/줄바꿈/공백/빈 값을 안정적으로 정규화
-- `formatPhase12ResultTsv(parsed)`, `formatPhase3ResultTsv(parsed)` — 직전 Phase 확정 결과를 다음 Phase prompt용 TSV 입력 블록으로 축약
-- `parseBatchPhaseOutput(rawText, phaseTag, context)` — Phase 2/3 저장본을 legacy JSON 또는 TSV로 읽고 내부 canonical JSON으로 감싼다
-- `wrapPhase2TsvOutput(rawText, context)` — `id<TAB>t` TSV를 `{phase:"3", translations[]}`로 변환하며 `gid`는 Phase 1 group map에서 채운다
-- `wrapPhase3TsvOutput(rawText, context)` — changed-only `id<TAB>t<TAB>r` TSV 또는 `NO_CHANGES`를 `{phase:"4+5", revisions[]}`로 변환하며 누락 ID는 keep revision으로 채운다
+- `formatPhase1ResultTsv(parsed)`, `formatPhase2ResultTsv(parsed)` — 직전 Phase 확정 결과를 다음 Phase prompt용 TSV 입력 블록으로 축약
+- `parseBatchPhaseOutput(rawText, phaseTag, context)` — Phase 2/3 저장본을 TSV로 읽고 내부 canonical JSON으로 감싼다
+- `wrapPhase2TsvOutput(rawText, context)` — `id<TAB>t` TSV를 `{phase:"phase2", translations[]}`로 변환하며 `gid`는 Phase 1 group map에서 채운다
+- `wrapPhase3TsvOutput(rawText, context)` — changed-only `id<TAB>t<TAB>r` TSV 또는 `NO_CHANGES`를 `{phase:"phase3", revisions[]}`로 변환하며 누락 ID는 keep revision으로 채운다
 - `buildBatchPhaseOutputDiagnostics(rowIds, expectedIds, malformedRows, opts)` — TSV/JSON readback의 rows/missing/extra/duplicate/malformed 요약을 만든다
 - `repairParsedEscapedControlTokens(phaseTag, parsed, segmentSource)` — Phase 2/3 parsed 결과의 실제 줄바꿈/탭을 원문 리터럴 escape token 기준으로 정규화
 - `summarizeSavedResultShape(rawText, expectedPhase)` — 저장본 raw를 노출하지 않고 JSON type/keys/phase/attempt/compact 개수/parse error만 요약
@@ -177,7 +177,7 @@
 - v0.8.12: duplicate placeholder order는 `listPlaceholders` 기반 회귀 테스트로 고정
 - v0.8.16: 보호 토큰 패턴은 `TOKEN_PATTERN_PARTS` 조각과 `buildTokenPattern`으로 구성한다. `containsCjkIdeograph`는 Hangul/Hiragana/Katakana false positive를 테스트로 막는다
 - v0.8.27: Phase 1 category ids는 top-level `cats`와 `groups[].cats` union으로 수집한다. 카탈로그상 유효한 category source가 없으면 Phase 1 validation은 실패한다
-- v0.8.29: escaped HTML/XML tag, URL, 숫자 sequence는 `TOKEN_PATTERN_PARTS` hard gate에 넣지 않는다. `computeTranslationWarnings()`의 `escapedTagMismatch`/`urlMismatch`/`numberSequenceMismatch`로만 노출해 `ok` 판정은 막지 않는다. 실패한 Phase 4+5가 있으면 review warning source는 실제 렌더 기준인 Phase 3로 폴백한다
+- v0.8.29: escaped HTML/XML tag, URL, 숫자 sequence는 `TOKEN_PATTERN_PARTS` hard gate에 넣지 않는다. `computeTranslationWarnings()`의 `escapedTagMismatch`/`urlMismatch`/`numberSequenceMismatch`로만 노출해 `ok` 판정은 막지 않는다. 실패한 Phase 3이 있으면 review warning source는 실제 렌더 기준인 Phase 2로 폴백한다
 - v0.8.30: TB extractor는 `Map<src,target>`가 아니라 raw `{source,target}` row 배열을 반환한다. 같은 source의 다중 target은 extractor에서 접지 않고, `buildBatchTbSummary()`가 최종 중복 제거와 정렬을 담당한다
 - v0.8.32: saved-result 진단 helper는 `cleaned`, context preview, 번역문 값 같은 raw 내용을 로그에 넣지 않는다. keys/개수/phase/attempt_id와 parse error 요약만 허용한다
 - v0.8.33: extra-only coverage 보정은 parse/freshness가 이미 통과한 결과에만 적용한다. missing, duplicate, wrong phase, 다른 validation 실패가 있으면 자동 보정하지 않는다
@@ -310,8 +310,8 @@
   ```
 
 **주의사항.**
-- finalCandidate 우선순위: phase45 revision (t≠null) → phase45 keep(phase3 유지) → phase3 → chat AI message
-- v0.8.16: `resolveFinalCandidate`가 `phase45_revision|phase45_keep|phase3|chat|none` 상태와 source를 함께 반환한다. 기존 `status`는 채팅/배치 존재 여부 의미로 유지
+- finalCandidate 우선순위: `phase3` revision (t≠null) → `phase3` keep(`phase2` 유지) → `phase2` → chat AI message
+- v0.8.16: `resolveFinalCandidate`가 batch revision/keep/chat/none 상태와 source를 함께 반환하기 시작했다. v0.8.41 현재 batch phase source는 `phase3_revision|phase3_keep|phase2|chat|none` 기준으로 읽는다.
 - v0.8.17: 스크롤 fallback은 grid-like layout에서도 안정적이도록 visible item 후보를 top/left 기준으로 고른다
 - 스크롤 fallback (`rect.top < window.innerHeight/2`) 가정 깨지면 fragile
 - v0.8.12: 임의 tail number fallback 제거. `data-key`에 `stringItemNNN`이 없으면 ID를 알 수 없는 것으로 처리
@@ -390,13 +390,13 @@
 
 ## §13 batch → chat 시드 (L3236–3319)
 
-**목적.** 배치 결과(Phase 3 또는 4+5) + 형제 세그먼트(최대 5) + TB + 글자수로 채팅 시드.
+**목적.** 배치 결과(Phase 2 번역 또는 Phase 3 검수) + 형제 세그먼트(최대 5) + TB + 글자수로 채팅 시드.
 
 **주요 entry point.**
 - `importBatchResultToChat(stringId, run, options = {phase: 'auto', allowFallback: true})`
 
 **주의사항.**
-- auto: phase45.validation.ok이면 phase45, 아니면 phase3
+- auto: `run.phase3.validation.ok`이면 Phase 3 검수 결과, 아니면 `run.phase2` 번역 결과
 - v0.8.19: `allowFallback !== false`이면 phase 결과 텍스트가 없어도 active_result fallback 또는 빈 세션 생성으로 이어가며, 빈 AI 메시지는 만들지 않는다
 - v0.7.8 #3: 같은 gid 형제 5개 reference (revision changed 시 revision, 아니면 phase3)
 - system 메시지에 runId 클릭 가능 태그 (review jump)
@@ -438,8 +438,8 @@
 - `waitForExpectedBatchResult`, `waitForExpectedBatchResultWithStaleConfirm` — phase 결과 readback, `fetchOk` fail-closed, stale 확인 루프, raw-free shape diagnostics, validation 이전 구조 오류 분류
 - `onBatchCollect()`, `onRunBatchPhase(phase)`, `onBatchRefetchResult()`, `onBatchReset()`
 - `getWorkflowBasePrompt(phaseTag)` — slot → chat 폴백
-- `getActiveCategories()` — Phase1+2 결과 파싱
-- `buildActiveCategoryGuidelinesBlock(activeIds, {checklistOnly})` — Phase 3/4+5 주입 (v0.7.46 checklistOnly)
+- `getActiveCategories()` — Phase 1 결과 파싱
+- `buildActiveCategoryGuidelinesBlock(activeIds, {checklistOnly})` — Phase 2/3 주입 (v0.7.46부터 Phase 3는 checklistOnly)
 - `withBatchLock(fn)` — 전역 mutex
 - `refreshCategoryTokenMeter()` — 토큰 미터 (v0.7.47)
 
@@ -447,12 +447,12 @@
 ```
 run = {
   runId, projectId, fileId, languageId, page, pageSize, model, scope: 'current_page',
-  status: 'idle'|'segment_fetching'|'phase{12|3|45}_{running|ready}'|'stale',
+  status: 'idle'|'segment_fetching'|'phase{1|2|3}_{running|ready}'|'stale',
   segments, notesByStringId, storageStringId, initialStorageRaw, tbSummary,
-  phase12: {raw, parsed, validation, repair?} | null,
-  phase3:  {raw, parsed: {translations: [{id, t, gid}]}, validation, repair?} | null,
-  phase45: {raw, parsed: {revisions:    [{id, t|null, r, gid}]}, validation, repair?} | null,
-  validations, logs: [{at, type, message}], lastExpectedPhase, lastError,
+  phase1: {raw, parsed: {groups: [...]}, validation, repair?} | null,
+  phase2: {raw, parsed: {translations: [{id, t, gid}]}, validation, repair?} | null,
+  phase3: {raw, parsed: {revisions: [{id, t|null, r, gid}]}, validation, repair?} | null,
+  validations: {phase1?, phase2?, phase3?}, logs: [{at, type, message}], lastExpectedPhase, lastError,
   activeCategoryIds, activeCategoryMeta, createdAt, updatedAt,
   promptLog?: [...]  // verbose toggle ON 시 phase당 최근 3건
 }
@@ -471,15 +471,16 @@ run = {
 - v0.7.42: verbose prompt log
 - v0.7.43/44: phase 슬롯 + Frame
 - v0.8.19: `getWorkflowBasePrompt`는 `getBatchPhaseFrame()`과 `getBatchPhasePromptDefault(slot)`을 통해 config-backed frame/default seed를 읽는다
-- v0.7.46: Phase 4+5는 체크리스트만 주입 (`checklistOnly:true`)
+- v0.7.46: 최종 검수 phase는 체크리스트만 주입하는 흐름이 들어왔다. v0.8.41 현재 이 흐름은 Phase 3 `checklistOnly:true`로 이어진다
 - v0.8.15: `fetchBatchNotes`는 414/431/502/503/504 계열 실패에서 청크를 절반으로 줄여 같은 offset을 재시도한다. phase 결과 polling은 매 snapshot의 `fetchOk`를 검사하고, stale 판정은 짧은 확인 루프를 한 번 더 실행한다
-- v0.8.32: 결과 polling 로그는 `phase=미확인`만 남기지 않고 `json=object`, `keys=...`, `translations=...`, `parse=...` 같은 구조 요약을 함께 남긴다. 당시 Phase 2 prompt 예시는 내부 JSON `phase:"3"` 계약을 명시했다
+- v0.8.32: 결과 polling 로그는 `phase=미확인`만 남기지 않고 `json=object`, `keys=...`, `translations=...`, `parse=...` 같은 구조 요약을 함께 남긴다. 현재 Phase 2 parsed 결과는 내부 JSON `phase:"phase2"` 계약을 따른다
 - v0.8.33: `fetchBatchNotes`는 현재 페이지 expected ID만 저장하고 외부 연결 note ID 수를 로그에 남긴다. Phase 결과가 parse/freshness는 통과했지만 coverage extra-only로만 실패하면 작은 extra ID만 로컬 제거 후 같은 validator로 재검증한다
-- v0.8.37: readback 결과가 `json=array`처럼 Phase JSON 객체가 아니면 `SAVED_RESULT_SHAPE_ERROR`로 빠르게 실패시키고, 사용자 표시 로그는 내부 `1+2/3/4+5` 대신 `Phase 1/2/3` 라벨을 사용한다
+- v0.8.37: readback 결과가 `json=array`처럼 Phase JSON 객체가 아니면 `SAVED_RESULT_SHAPE_ERROR`로 빠르게 실패시키고, 사용자 표시 로그는 항상 `Phase 1/2/3` 라벨을 사용한다
 - v0.8.34: `buildPhase*CompactPrompt()`의 입력 섹션은 `SEGMENTS_TSV`, `BATCH_TB_TSV`, `PHASE1_GROUPS_TSV`, `PHASE2_TRANSLATIONS_TSV`를 사용한다
 - v0.8.38: Phase 결과를 저장하기 전 `tryNormalizeParsedEscapedControlTokens()`가 로컬 보정 가능한 escaped control token 문제를 먼저 정규화하고, 이후 기존 validator와 extra-only repair를 적용한다
 - v0.8.35: 자동 보정으로 해결되지 않은 검증 실패는 batch sidebar의 진단 패널에서 Phase별 문제 ID/위치를 확인하고 리포트로 복사한다. 이 패널은 자동 수정이나 LLM 재호출을 수행하지 않는다
-- v0.8.39: Phase 2/3 prompt 출력 계약은 strict JSON wrapper가 아니라 TSV다. `waitForExpectedBatchResult()`는 TSV readback의 `attempt_id` echo를 요구하지 않고, `parseBatchPhaseOutput()`이 만든 canonical JSON을 기존 validator에 전달한다. Phase 1은 기존 compact JSON 계약을 유지한다
+- v0.8.39: Phase 2/3 prompt 출력 계약은 strict JSON wrapper가 아니라 TSV다. `waitForExpectedBatchResult()`는 TSV readback의 `attempt_id` echo를 요구하지 않고, `parseBatchPhaseOutput()`이 만든 canonical JSON을 validator에 전달한다. Phase 1은 compact JSON 계약을 유지한다
+- v0.8.41: 내부 tag/run field/validation key는 `phase1 / phase2 / phase3`, `run.phase1 / run.phase2 / run.phase3`, `validations.phase1 / validations.phase2 / validations.phase3`로 통일한다. legacy phase contract는 runtime 설명으로 사용하지 않는다.
 
 ---
 
@@ -563,7 +564,7 @@ run = {
 - v0.8.3: 선택/전체/수정만 적용 버튼은 `applyBatchAndRender`를 통해 공통 후처리를 공유한다.
 - v0.8.4: `attachHandlers`는 review table 세부 액션을 직접 알지 않고 `attachReviewTableHandlers`에 위임한다.
 - v0.8.23: `invalidateReviewTablePendingChunks()`가 `renderReviewTable()` 시작 시 token과 `_pendingFlush`를 먼저 무효화해 early return 뒤 남은 async chunk가 stale row를 붙이지 못하게 한다.
-- v0.8.27: `storePhaseResult()`는 Phase 1 성공 시 `collectPhase12CategoryIds(parsed)`를 사용해 group-only cats 출력도 활성 카테고리에 반영한다.
+- v0.8.27: `storePhaseResult()`는 Phase 1 성공 시 Phase 1 category collector를 사용해 group-only cats 출력도 활성 카테고리에 반영한다.
 - v0.8.35: `renderBatchValidationPanel()`은 실패 validation이 있을 때 진단 카드와 `문제 ID 보기` / `검증 리포트 복사` / `로그에서 보기` 버튼을 표시한다. `buildBatchValidationDiagnostics()`는 Phase별 parsed output에서 ID 위치를 수집하고, `formatBatchValidationDiagnosticReport()`는 작업자 공유용 텍스트를 만든다.
 - v0.8.36: `검증 절차 시작` 액션은 실패 Phase의 문제 ID를 펼치고, 진단 카드 안에 확인 절차를 표시하며, batch log에 절차 시작 기록을 남긴다. 이 액션은 자동 수정이나 LLM 재호출을 수행하지 않는다.
 - v0.8.37: `buildBatchValidationDiagnosticsForRun()`은 validation 객체가 없어도 `run.lastPhaseIssue.kind === "saved_result_shape"`이면 저장본 구조 오류 카드를 만든다. 이 카드에도 같은 버튼들이 표시된다.
@@ -702,7 +703,7 @@ run = {
 - v0.7.40: enable toggle UI
 - v0.7.42: verbose prompt log toggle + 설명 toast
 - v0.7.43: phase 슬롯 preview 버튼
-- v0.7.47: 토큰 미터 (Phase 1+2 / 3 / 4+5 셀, 30k warn / 60k danger)
+- v0.7.47: 토큰 미터 (Phase 1/2/3 셀, 30k warn / 60k danger)
 - v0.7.48: 단일 💬 배지 (chat/batch 분리 폐기)
 - v0.8.6: 카테고리 카드/편집/툴바 handler는 `attachCategoryGuidelineHandlers`와 named helper로 분리
 - v0.8.7: 시스템 프롬프트 목록/편집 버튼 handler는 `attachSystemPromptHandlers`와 named helper로 분리

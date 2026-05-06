@@ -347,7 +347,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             try {
                 const runs = loadBatchRuns();
                 const run = runs[runId];
-                const translations = run?.phase3?.parsed?.translations || [];
+                const translations = run?.phase2?.parsed?.translations || [];
                 const targetId = normalizeId(actionStringId);
                 const has = Array.isArray(translations) && translations.some(it => normalizeId(it?.id) === targetId);
                 if (!has) {

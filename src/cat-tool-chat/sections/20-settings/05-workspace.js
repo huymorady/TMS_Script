@@ -64,7 +64,7 @@
                 const isActive = id === activeId;
                 const created = String(r.createdAt || '').slice(0, 19).replace('T', ' ');
                 const status = escapeHtml(String(r.status || '?'));
-                const segCount = Array.isArray(r.segments) ? r.segments.length : (r.phase45?.parsed?.length || r.phase3?.parsed?.length || 0);
+                const segCount = Array.isArray(r.segments) ? r.segments.length : (r.phase3?.parsed?.length || r.phase2?.parsed?.length || 0);
                 const ovCount = overrides[id] ? Object.keys(overrides[id]).length : 0;
                 const sessCount = (() => { try { return findSessionsForRun(id).length; } catch { return 0; } })();
                 const sizeKb = (() => {

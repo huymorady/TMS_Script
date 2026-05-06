@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.39 기준)
+# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.41 기준)
 
 대상 파일: `cat-tool-chat.user.js` (배포용 단일 IIFE), `src/cat-tool-chat/` (manifest 기반 원본), `src/shared/ui-theme.js` (chat UI token bridge).
 관련 문서:
@@ -33,16 +33,16 @@
 | §5 | Batch helpers | L1226 | 응답 정규화, ID coverage, token pattern builder, prompt/output TSV formatter/parser, placeholder/한자 검증, warn-only 보존 검증, Phase 1 category union, saved-result shape diagnostics, extra-only repair |
 | §6 | textarea 탐색·주입 | L2637 | selector/depth 기반 `findTranslationTextarea(Strict)`, native setter + Vue 이벤트 |
 | §7 | 세션 관리 | L2779 | 세션 CRUD, 30일 TTL 자동 정리, workspace stats 집계, 오래된 run 수동 정리 |
-| §8 | IndexedDB ring 백업 | L3445 | 5-슬롯 round-robin, threshold/phase45 trigger, 복원 |
+| §8 | IndexedDB ring 백업 | L3445 | 5-슬롯 round-robin, threshold/final phase trigger, 복원 |
 | §9 | 시스템 프롬프트 | L3839 | chat 프롬프트, Phase 슬롯 3종, config-backed Frame/default seed, 카테고리 가이드라인 |
 | §10/10b/10c | 활성 세그먼트 | L4254 | DOM 기반 ID 추출, visible item fallback, 채팅·배치 통합 상태 |
 | §11 | applied-from-batch | L4431 | 배치 자동 적용 추적(djb2 해시), drift 감지 |
 | §12 | 리뷰 override | L4635 | (runId, stringId) 키 override + 백업 카운터 |
 | §13 | batch → chat 시드 | L5006 | 배치 결과 + 형제 세그먼트 + TB 용어로 채팅 시드 |
 | §14a/14b | 컨텍스트·프롬프트 조립 | L5100 | 세그먼트 메타 → 텍스트, 최종 prefix_prompt 생성 |
-| §15 | Batch workflow state | L5173 | run 객체 lifecycle, Phase 1 / 2 / 3 실행기 (internal `1+2 / 3 / 4+5`), TSV prompt blocks/output parser context, readback diagnostics |
-| §16 | 모달 UI | L5993 | HTML 템플릿 + CSS, 4개 메인 탭, shared UI token bridge |
-| §17 | 이벤트 핸들러 | L7484 | `attachHandlers` — 버튼/탭/입력 전부 |
+| §15 | Batch workflow state | L5190 | run 객체 lifecycle, Phase 1 / 2 / 3 실행기 (internal `phase1 / phase2 / phase3`), TSV prompt blocks/output parser context, readback diagnostics |
+| §16 | 모달 UI | L6015 | HTML 템플릿 + CSS, 4개 메인 탭, shared UI token bridge |
+| §17 | 이벤트 핸들러 | L7506 | `attachHandlers` — 버튼/탭/입력 전부 |
 | §18 | Show/Hide + 자동 감지 | L10882 | `showModal`, `loadSegmentInfo`(BigInt token+epoch), segment context renderer, 0.5s polling watcher |
 | §19 | 채팅 흐름 | L11097 | `onSend` (snapshot + detached DOM + session save-failure 가드), DOM 기반 batch seed tag, 인라인 액션/adopt stringId snapshot |
 | §20 | 설정 패널 | L11542 | 3-tab overlay: 시스템 프롬프트 / 카테고리 / 워크스페이스. stats cache, verified reset backup, handler helper 경유 |
@@ -61,19 +61,19 @@ happy path 한 번을 함수 체인으로 따라가면:
 4. → `fetchBatchNotes(expectedIds)` (§15, 기본 100개 adaptive chunking)
 
 ### 3.2 Phase 1 / 2 / 3 실행
-모든 phase는 같은 `onRunBatchPhase(phase)` (§17) 골격을 쓰고, 실제 단계는 헬퍼로 분리되어 있다:
+모든 phase는 같은 `onRunBatchPhase(phaseTag)` (§17) 골격을 쓰고, 내부 tag는 `phase1 / phase2 / phase3`만 사용한다. 실제 단계는 헬퍼로 분리되어 있다:
 1. `validateBatchPhaseStart()` — 실행 가능 상태 확인
 2. `confirmBatchStorageOverwrite()` — storage cell overwrite 보호
 3. `confirmBatchOverridePreservation()` — 직접 수정 override 보존 확인
 4. `prepareBatchPhaseRun()` — status/model/lastError 갱신 후 persist
-5. `executeBatchPhaseTask()` — TSV 기반 prompt 생성, Phase 1 attempt_id 주입, API 호출, poll, `fetchOk` 기반 결과 readback, Phase 2/3 TSV 또는 legacy JSON parse, raw-free 진단, validation 이전 구조 오류 분류, stale 확인, 검증, small extra-only local repair
-6. `handleBatchPhaseSuccess()` — `run.phaseXX = {raw, parsed, validation}` 저장
+5. `executeBatchPhaseTask()` — TSV 기반 prompt 생성, Phase 1 attempt_id 주입, API 호출, poll, `fetchOk` 기반 결과 readback, Phase 2/3 TSV parse, raw-free 진단, validation 이전 구조 오류 분류, stale 확인, 검증, small extra-only local repair
+6. `handleBatchPhaseSuccess()` — `run.phase1 / run.phase2 / run.phase3 = {raw, parsed, validation}` 저장
 7. `handleBatchPhaseFailure()` — workflowCode별 상태 매핑과 사용자 알림
 
-Phase 1 결과의 활성 카테고리는 `collectPhase12CategoryIds()`가 top-level `cats`와 `groups[].cats`를 함께 수집한 뒤 저장한다. 카탈로그상 유효한 category source가 전혀 없으면 검증 실패로 처리해 기본 `[0]`만 남는 축소를 막는다. 일부 group에 `cats`가 없더라도 다른 source에서 유효 category를 찾으면 통과하고, 누락 group은 validation metadata에 남긴다.
+Phase 1 결과의 활성 카테고리는 Phase 1 category collector가 top-level `cats`와 `groups[].cats`를 함께 수집한 뒤 저장한다. 카탈로그상 유효한 category source가 전혀 없으면 검증 실패로 처리해 기본 `[0]`만 남는 축소를 막는다. 일부 group에 `cats`가 없더라도 다른 source에서 유효 category를 찾으면 통과하고, 누락 group은 validation metadata에 남긴다.
 
 ### 3.3 검토 → 적용
-1. `renderReviewTable()` (§17/§20) — phase3 + phase45 revision + override + applied 배지 통합. 시작 시 render token을 갱신해 이전 async chunk를 무효화한다.
+1. `renderReviewTable()` (§17/§20) — `phase2` 번역 + `phase3` revision + override + applied 배지 통합. 시작 시 render token을 갱신해 이전 async chunk를 무효화한다.
 2. 사용자 인라인 편집 → `setReviewOverride(runId, stringId, text)` (§12) → 저장 성공 시 카운터 bump → 임계 도달 시 `triggerBackupAsync()` (§8)
 3. 일괄 적용 버튼 → `applyBatchAndRender()` (§17) → `applyBatchTranslationsByIds()` (§17) →
    - `findStringItemByStringId` (§6) → `findTranslationTextarea` (§6)

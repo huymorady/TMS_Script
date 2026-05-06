@@ -155,13 +155,13 @@
 
         // 배치 정보 (있을 때만 표시)
         const workState = getSegmentWorkState(stringId);
-        if (workState.batch.hasPhase3 || workState.batch.hasRevision) {
+        if (workState.batch.hasPhase2 || workState.batch.hasRevision) {
             const lines = [];
             if (workState.batch.groupId) {
                 lines.push(`<div><b>그룹:</b> ${escapeHtml(workState.batch.groupId)}</div>`);
             }
-            if (workState.batch.phase3Text) {
-                lines.push(`<div><b>Phase 2:</b> ${escapeHtml(workState.batch.phase3Text)}</div>`);
+            if (workState.batch.phase2Text) {
+                lines.push(`<div><b>Phase 2:</b> ${escapeHtml(workState.batch.phase2Text)}</div>`);
             }
             if (workState.batch.hasRevision) {
                 if (workState.batch.changed && workState.batch.revisionText) {

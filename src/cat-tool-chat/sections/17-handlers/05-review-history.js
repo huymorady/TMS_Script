@@ -296,7 +296,7 @@
 </div>`;
         const body = sameFile.map(r => {
             const stamp = (r.updatedAt || r.createdAt || '').slice(0, 19).replace('T', ' ');
-            const itemCount = r.phase3?.parsed?.translations?.length || 0;
+            const itemCount = r.phase2?.parsed?.translations?.length || 0;
             const statusLabel = (typeof BATCH_STATUS_LABELS === 'object' && BATCH_STATUS_LABELS[r.status]) || r.status || '-';
             const isActive = r.runId === activeId;
             const isComparing = compareId && r.runId === compareId;

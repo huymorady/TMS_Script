@@ -195,7 +195,7 @@
             keepRecent = getBatchRunRetentionPolicy().keepRecent,
             maxAgeDays = getBatchRunRetentionPolicy().maxAgeDays,
             protectActive = true,
-            protectStatuses = ['running', 'phase45_ready'],
+            protectStatuses = ['running', 'phase3_ready'],
             dryRun = true,
         } = opts;
         const runs = loadBatchRuns();

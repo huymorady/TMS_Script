@@ -96,8 +96,8 @@
      *   },
      *   batch: {
      *     runId: string|null,
-     *     hasPhase3: boolean,
-     *     phase3Text: string|null,
+     *     hasPhase2: boolean,
+     *     phase2Text: string|null,
      *     groupId: string|null,
      *     hasRevision: boolean,
      *     revisionText: string|null,
@@ -105,20 +105,20 @@
      *     reasons: string[]
      *   },
      *   finalCandidate: string|null,
-     *   finalCandidateStatus: 'phase45_revision'|'phase45_keep'|'phase3'|'chat'|'none',
-     *   finalCandidateSource: 'phase45'|'phase3'|'chat'|'none',
+     *   finalCandidateStatus: 'phase3_revision'|'phase3_keep'|'phase2'|'chat'|'none',
+     *   finalCandidateSource: 'phase3'|'phase2'|'chat'|'none',
      *   status: 'fresh'|'chat_only'|'batch_only'|'both'
      * }}
      */
     function resolveFinalCandidate({ chat = {}, batch = {} } = {}) {
         if (batch.revisionText) {
-            return { text: batch.revisionText, status: 'phase45_revision', source: 'phase45' };
+            return { text: batch.revisionText, status: 'phase3_revision', source: 'phase3' };
         }
-        if (batch.hasRevision && batch.hasPhase3 && batch.phase3Text) {
-            return { text: batch.phase3Text, status: 'phase45_keep', source: 'phase3' };
+        if (batch.hasRevision && batch.hasPhase2 && batch.phase2Text) {
+            return { text: batch.phase2Text, status: 'phase3_keep', source: 'phase2' };
         }
-        if (batch.hasPhase3 && batch.phase3Text) {
-            return { text: batch.phase3Text, status: 'phase3', source: 'phase3' };
+        if (batch.hasPhase2 && batch.phase2Text) {
+            return { text: batch.phase2Text, status: 'phase2', source: 'phase2' };
         }
         if (chat.lastTranslation) {
             return { text: chat.lastTranslation, status: 'chat', source: 'chat' };
@@ -143,16 +143,16 @@
 
         // 배치 측 (활성 런만 참조 — 일관성 유지)
         const run = batchRun || restoreActiveBatchRun();
-        const phase3Item = run?.phase3?.parsed?.translations
+        const phase2Item = run?.phase2?.parsed?.translations
             ?.find(t => normalizeId(t.id) === id) || null;
-        const revisionItem = run?.phase45?.parsed?.revisions
+        const revisionItem = run?.phase3?.parsed?.revisions
             ?.find(r => normalizeId(r.id) === id) || null;
 
         const batch = {
             runId: run?.runId || null,
-            hasPhase3: !!phase3Item,
-            phase3Text: phase3Item?.t || null,
-            groupId: phase3Item?.gid || revisionItem?.gid || null,
+            hasPhase2: !!phase2Item,
+            phase2Text: phase2Item?.t || null,
+            groupId: phase2Item?.gid || revisionItem?.gid || null,
             hasRevision: !!revisionItem,
             // revisionItem.t === null 의미: Phase 3 그대로 사용 (변경 없음)
             revisionText: (revisionItem && revisionItem.t !== null && typeof revisionItem.t === 'string')
@@ -162,16 +162,16 @@
             reasons: Array.isArray(revisionItem?.r) ? revisionItem.r : [],
         };
 
-        // 최종 후보: revision 수정문 → phase45 keep(phase3 유지) → phase3 → 채팅 마지막 AI 답변 순
+        // 최종 후보: revision 수정문 → Phase 3 keep(Phase 2 유지) → Phase 2 → 채팅 마지막 AI 답변 순
         const resolvedFinal = resolveFinalCandidate({ chat, batch });
         const finalCandidate = resolvedFinal.text;
         const finalCandidateStatus = resolvedFinal.status;
         const finalCandidateSource = resolvedFinal.source;
 
         let status = 'fresh';
-        if (chat.hasSession && (batch.hasPhase3 || batch.hasRevision)) status = 'both';
+        if (chat.hasSession && (batch.hasPhase2 || batch.hasRevision)) status = 'both';
         else if (chat.hasSession) status = 'chat_only';
-        else if (batch.hasPhase3 || batch.hasRevision) status = 'batch_only';
+        else if (batch.hasPhase2 || batch.hasRevision) status = 'batch_only';
 
         return { id, chat, batch, finalCandidate, finalCandidateStatus, finalCandidateSource, status };
     }
