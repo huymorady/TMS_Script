@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.25)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.26)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -190,6 +190,8 @@
 - `getSession(stringId)`, `setSession(stringId, session)`
 - `clearSession(stringId)`, `clearAllSessions()`
 - `pruneExpiredSessions()` (modal open 시 호출)
+- `pruneOldRuns(opts)` — 워크스페이스 수동 run 정리. 저장 성공 뒤 관련 기록 정리
+- `cleanupPrunedBatchRunReferences(runId)` — 정리된 run의 override/session/applied 부속 기록 삭제
 - `getSessionStats()`, `getWorkspaceStats()` — 집계. `getWorkspaceStats()`는 부분 실패를 `hasErrors/errors[]`로 함께 반환
 
 **데이터 구조.**
@@ -201,6 +203,7 @@
 - v0.7.23 #C2-P1-28: load 시 object 가드 (Array면 `{}` 폴백, 그러나 silent)
 - v0.8.13: workspace stats에서 sessions/prompts/runs/overrides/LS 크기 계산 중 일부가 실패해도 나머지 값을 표시하고, 실패 소스는 워크스페이스 카드에 경고로 노출
 - v0.8.14: 세션 TTL과 run 수동 prune 정책은 `getStorageTuningValue` / `getBatchRunRetentionPolicy`를 통해 읽는다
+- v0.8.26: `pruneOldRuns()`는 `saveBatchRuns(remaining, {skipGc:true})` 성공 후에만 override/session/applied cleanup을 수행한다. 실패 시 `saveFailed:true`를 반환하고 부속 기록은 보존한다
 - TTL은 modal open 시에만 prune
 
 ---

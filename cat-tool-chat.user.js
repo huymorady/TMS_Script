@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.25
+// @version      0.8.26
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,7 +14,7 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.25)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.26)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~307
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............  ~529
@@ -23,20 +23,20 @@
     //   §5  Batch compact workflow helpers                     ............ ~1217
     //   §6  번역 입력창 탐색 & 값 주입                         ............ ~1899
     //   §7  세션 관리 (TTL 자동 정리)                          ............ ~2041
-    //   §8  IndexedDB ring 백업 (snapshots)                    ............ ~2671
-    //   §9  시스템 프롬프트 관리                               ............ ~3065
-    //   §10 활성 세그먼트 식별 / 통합 상태                     ............ ~3463
-    //   §11 applied-from-batch 추적                            ............ ~3640
-    //   §12 리뷰 override (run+id 키)                          ............ ~3844
-    //   §13 batch → chat 시드 (importBatchResultToChat)        ............ ~4215
-    //   §14 컨텍스트 수집 / 프롬프트 조립 (§14a/§14b)         ............ ~4305
-    //   §15 Batch workflow state + prompt builders             ............ ~4382
-    //   §16 모달 UI (HTML 템플릿 + CSS)                        ............ ~5068
-    //   §17 이벤트 핸들러 (배치/리뷰/세션/워크스페이스)        ............ ~6532
-    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ............ ~9365
-    //   §19 채팅 흐름                                          ............ ~9580
-    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ........... ~10025
-    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ............ ~11793
+    //   §8  IndexedDB ring 백업 (snapshots)                    ............ ~2707
+    //   §9  시스템 프롬프트 관리                               ............ ~3101
+    //   §10 활성 세그먼트 식별 / 통합 상태                     ............ ~3499
+    //   §11 applied-from-batch 추적                            ............ ~3676
+    //   §12 리뷰 override (run+id 키)                          ............ ~3880
+    //   §13 batch → chat 시드 (importBatchResultToChat)        ............ ~4251
+    //   §14 컨텍스트 수집 / 프롬프트 조립 (§14a/§14b)         ............ ~4345
+    //   §15 Batch workflow state + prompt builders             ............ ~4418
+    //   §16 모달 UI (HTML 템플릿 + CSS)                        ............ ~5104
+    //   §17 이벤트 핸들러 (배치/리뷰/세션/워크스페이스)        ............ ~6568
+    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ............ ~9401
+    //   §19 채팅 흐름                                          ............ ~9616
+    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ........... ~10061
+    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ............ ~11840
     // ========================================================================
     // 버전 주석 정책 (v0.7.15~):
     //   - v0.7.x : 변경 맥락이 살아있을 동안 inline 유지
@@ -307,7 +307,7 @@ ${buildTmsUiThemeVars(rootSelector)}
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.25';
+    const SCRIPT_VERSION = '0.8.26';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -2211,8 +2211,23 @@ ${buildTmsUiThemeVars(rootSelector)}
         return { removedRuns, removedEntries };
     }
 
+    function cleanupPrunedBatchRunReferences(runId) {
+        const out = { removedOverrideRuns: 0, nullifiedSessions: 0, removedAppliedEntries: 0 };
+        try {
+            const n = clearOverridesForRun(runId);
+            if (n > 0) out.removedOverrideRuns = 1;
+        } catch (e) { dwarn(`pruneOldRuns override cleanup 실패 ${runId}`, e); }
+        try {
+            out.nullifiedSessions += nullifyDanglingImportedFromRunId(runId) || 0;
+        } catch (e) { dwarn(`pruneOldRuns importedFromRunId cleanup 실패 ${runId}`, e); }
+        try {
+            out.removedAppliedEntries += clearAppliedFromBatchByRunId(runId) || 0;
+        } catch (e) { dwarn(`pruneOldRuns appliedFromBatch cleanup 실패 ${runId}`, e); }
+        return out;
+    }
+
     // run GC 정책 = (가장 최근 keepRecent개는 무조건 유지) AND (활성 run 보호) AND (보호 상태 보호) AND (maxAgeDays 초과만 삭제 후보).
-    // dryRun=true면 candidates만 반환. dryRun=false면 실제 삭제 + 짝 override + dangling import 정리.
+    // dryRun=true면 candidates만 반환. dryRun=false면 실제 삭제 저장 성공 후 짝 override + dangling import + applied 기록 정리.
     function pruneOldRuns(opts = {}) {
         const {
             keepRecent = getBatchRunRetentionPolicy().keepRecent,
@@ -2248,27 +2263,48 @@ ${buildTmsUiThemeVars(rootSelector)}
             });
         }
         if (dryRun) {
-            return { candidates, removed: 0, removedOverrideRuns: 0, nullifiedSessions: 0 };
+            return {
+                candidates,
+                removed: 0,
+                removedOverrideRuns: 0,
+                nullifiedSessions: 0,
+                removedAppliedEntries: 0,
+                saveFailed: false,
+            };
         }
         let removedOverrideRuns = 0;
         let nullifiedSessions = 0;
+        let removedAppliedEntries = 0;
         const remaining = { ...runs };
         for (const c of candidates) {
             delete remaining[c.id];
-            try {
-                const n = clearOverridesForRun(c.id);
-                if (n > 0) removedOverrideRuns++;
-            } catch {}
-            try {
-                nullifiedSessions += nullifyDanglingImportedFromRunId(c.id) || 0;
-            } catch {}
         }
-        if (candidates.length > 0) saveBatchRuns(remaining);
+        if (candidates.length > 0) {
+            const saved = saveBatchRuns(remaining, { skipGc: true });
+            if (!saved) {
+                return {
+                    candidates,
+                    removed: 0,
+                    removedOverrideRuns: 0,
+                    nullifiedSessions: 0,
+                    removedAppliedEntries: 0,
+                    saveFailed: true,
+                };
+            }
+        }
+        for (const c of candidates) {
+            const cleanup = cleanupPrunedBatchRunReferences(c.id);
+            removedOverrideRuns += cleanup.removedOverrideRuns;
+            nullifiedSessions += cleanup.nullifiedSessions;
+            removedAppliedEntries += cleanup.removedAppliedEntries;
+        }
         return {
             candidates,
             removed: candidates.length,
             removedOverrideRuns,
             nullifiedSessions,
+            removedAppliedEntries,
+            saveFailed: false,
         };
     }
 
@@ -11103,8 +11139,19 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 });
                 if (!ok) return;
                 const r = pruneOldRuns({ ...policy, dryRun: false });
-                logActivity('prune', `오래된 run 정리`, { runs: r.removed, overrideRuns: r.removedOverrideRuns, nullifiedSessions: r.nullifiedSessions });
-                toast(`정리 완료: run ${r.removed} / override run ${r.removedOverrideRuns} / 세션 nullify ${r.nullifiedSessions}`, 'success');
+                if (r.saveFailed) {
+                    logActivity('error', '오래된 run 정리 실패', { candidates: r.candidates.length, reason: 'saveBatchRuns failed' });
+                    toast('정리 실패: batch run 저장에 실패해 관련 override/session/applied 정리를 건너뛰었습니다.', 'error');
+                    refreshWorkspaceUi({ force: true, reason: 'runs-prune-failed' });
+                    return;
+                }
+                logActivity('prune', `오래된 run 정리`, {
+                    runs: r.removed,
+                    overrideRuns: r.removedOverrideRuns,
+                    nullifiedSessions: r.nullifiedSessions,
+                    appliedEntries: r.removedAppliedEntries,
+                });
+                toast(`정리 완료: run ${r.removed} / override run ${r.removedOverrideRuns} / 세션 nullify ${r.nullifiedSessions} / applied ${r.removedAppliedEntries}`, 'success');
                 invalidateWorkspaceStatsCache('runs-prune');
                 refreshWorkspaceUi({ force: true, reason: 'runs-prune' });
                 return;

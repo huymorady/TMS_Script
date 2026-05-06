@@ -1456,6 +1456,45 @@ test("applied and override storage migrations are explicit", () => {
   });
 });
 
+test("pruneOldRuns saves remaining runs before related cleanup", () => {
+  const sessions = readSessionsSource();
+  const helperIndex = sessions.indexOf("    function cleanupPrunedBatchRunReferences(");
+  const pruneStart = sessions.indexOf("    function pruneOldRuns(");
+  assert.notEqual(helperIndex, -1, "pruned run cleanup helper should be defined");
+  assert.notEqual(pruneStart, -1, "pruneOldRuns should exist");
+  assert.ok(helperIndex < pruneStart, "cleanup helper should be defined before pruneOldRuns");
+  const pruneEnd = sessions.indexOf("    // import diff/preview", pruneStart);
+  assert.notEqual(pruneEnd, -1, "pruneOldRuns should end before import diff preview");
+  const pruneSource = sessions.slice(pruneStart, pruneEnd);
+
+  const saveIndex = pruneSource.indexOf("const saved = saveBatchRuns(remaining, { skipGc: true });");
+  const cleanupIndex = pruneSource.indexOf("cleanupPrunedBatchRunReferences(c.id)");
+  assert.ok(saveIndex > -1, "pruneOldRuns should save with skipGc:true");
+  assert.ok(cleanupIndex > saveIndex, "related cleanup should happen after saveBatchRuns succeeds");
+  assert.match(
+    pruneSource.slice(saveIndex, cleanupIndex),
+    /if\s*\(!saved\)[\s\S]{0,420}saveFailed:\s*true/,
+    "save failure should return before related cleanup",
+  );
+  assert.ok(
+    !pruneSource.slice(0, saveIndex).includes("clearOverridesForRun("),
+    "pruneOldRuns should not clear overrides before the run map is saved",
+  );
+  assert.ok(
+    !pruneSource.slice(0, saveIndex).includes("nullifyDanglingImportedFromRunId("),
+    "pruneOldRuns should not nullify sessions before the run map is saved",
+  );
+  assert.ok(
+    !pruneSource.slice(0, saveIndex).includes("clearAppliedFromBatchByRunId("),
+    "pruneOldRuns should not clear applied records before the run map is saved",
+  );
+
+  const helperSource = sessions.slice(helperIndex, pruneStart);
+  assert.ok(helperSource.includes("clearOverridesForRun(runId)"), "cleanup helper should clear related overrides");
+  assert.ok(helperSource.includes("nullifyDanglingImportedFromRunId(runId)"), "cleanup helper should clear dangling importedFromRunId");
+  assert.ok(helperSource.includes("clearAppliedFromBatchByRunId(runId)"), "cleanup helper should clear applied-from-batch records");
+});
+
 test("review override save failures block success paths", () => {
   const reviewOverrides = readReviewOverridesSource();
   const reviewApply = readReviewApplySource();

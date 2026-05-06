@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.25 기준)
+# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.26 기준)
 
 대상 파일: `cat-tool-chat.user.js` (배포용 단일 IIFE), `src/cat-tool-chat/` (manifest 기반 원본), `src/shared/ui-theme.js` (chat UI token bridge).
 관련 문서:
@@ -32,7 +32,7 @@
 | §4 | API 래퍼 | L567 | `apiJson`, `callPrefixPromptTran`, `pollTask`, stale 응답 가드 |
 | §5 | Batch helpers | L736 | 응답 정규화, ID coverage, token pattern builder, placeholder/한자 검증 |
 | §6 | textarea 탐색·주입 | L1406 | selector/depth 기반 `findTranslationTextarea(Strict)`, native setter + Vue 이벤트 |
-| §7 | 세션 관리 | L1496 | 세션 CRUD, 30일 TTL 자동 정리, workspace stats 집계 |
+| §7 | 세션 관리 | L1496 | 세션 CRUD, 30일 TTL 자동 정리, workspace stats 집계, 오래된 run 수동 정리 |
 | §8 | IndexedDB ring 백업 | L2098 | 5-슬롯 round-robin, threshold/phase45 trigger, 복원 |
 | §9 | 시스템 프롬프트 | L2444 | chat 프롬프트, Phase 슬롯 3종, config-backed Frame/default seed, 카테고리 가이드라인 |
 | §10/10b/10c | 활성 세그먼트 | L2765 | DOM 기반 ID 추출, visible item fallback, 채팅·배치 통합 상태 |
@@ -128,10 +128,11 @@ happy path 한 번을 함수 체인으로 따라가면:
 | 트리거 | 동작 | 잔여 위험 |
 |---|---|---|
 | `pruneExpiredSessions()` (modal maintenance) | tuning TTL 경과 세션 삭제. v0.8.13부터 하루 1회 cadence | 모달 안 열면 누적 |
-| `saveBatchRuns(skipGc=false)` | createdAt/updatedAt 기준 상위 10개 + active 유지 | 8/D11에서 일부 경로는 `skipGc=true` |
+| `saveBatchRuns(skipGc=false)` | createdAt/updatedAt 기준 상위 10개 + active 유지. 수동 prune은 자체 후보 계산 후 `skipGc:true`로 저장 | restore/import도 `skipGc=true` |
 | `gcOrphanReviewOverrides()` | run 없는 override 정리. 실제 `BATCH_RUNS` 키만 known으로 보고 stale activeRunId는 confirmed GC에서 null 처리 | TTL 없음 → 명시 호출 필요 |
 | `clearAppliedFromBatchByRunId()` (run 삭제 시) | 자동 호출 | restore/import의 skipGc 경로는 `pruneAppliedFromBatchOrphans(new Set(...))` 별도 |
 | `nullifyDanglingImportedFromRunId()` | session.importedFromRunId 정리 | 자동 (v0.7.32) |
+| `pruneOldRuns()` 수동 정리 | `BATCH_RUNS` 저장 성공 뒤 override/session/applied cleanup 수행 | 저장 실패 시 부속 기록 보존 |
 
 ### 4.4 동시성·정합성 가드 (도입 시점)
 
@@ -160,6 +161,7 @@ happy path 한 번을 함수 체인으로 따라가면:
 | Lifecycle BigInt tokens + context renderer | §18 | v0.8.21 |
 | DOM batch seed tag + chat action snapshots | §19 | v0.8.21 |
 | Chat session save-failure guard | §19 | v0.8.25 |
+| Manual run prune save-before-cleanup | §7 | v0.8.26 |
 
 ---
 

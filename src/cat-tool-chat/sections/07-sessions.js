@@ -173,8 +173,23 @@
         return { removedRuns, removedEntries };
     }
 
+    function cleanupPrunedBatchRunReferences(runId) {
+        const out = { removedOverrideRuns: 0, nullifiedSessions: 0, removedAppliedEntries: 0 };
+        try {
+            const n = clearOverridesForRun(runId);
+            if (n > 0) out.removedOverrideRuns = 1;
+        } catch (e) { dwarn(`pruneOldRuns override cleanup 실패 ${runId}`, e); }
+        try {
+            out.nullifiedSessions += nullifyDanglingImportedFromRunId(runId) || 0;
+        } catch (e) { dwarn(`pruneOldRuns importedFromRunId cleanup 실패 ${runId}`, e); }
+        try {
+            out.removedAppliedEntries += clearAppliedFromBatchByRunId(runId) || 0;
+        } catch (e) { dwarn(`pruneOldRuns appliedFromBatch cleanup 실패 ${runId}`, e); }
+        return out;
+    }
+
     // run GC 정책 = (가장 최근 keepRecent개는 무조건 유지) AND (활성 run 보호) AND (보호 상태 보호) AND (maxAgeDays 초과만 삭제 후보).
-    // dryRun=true면 candidates만 반환. dryRun=false면 실제 삭제 + 짝 override + dangling import 정리.
+    // dryRun=true면 candidates만 반환. dryRun=false면 실제 삭제 저장 성공 후 짝 override + dangling import + applied 기록 정리.
     function pruneOldRuns(opts = {}) {
         const {
             keepRecent = getBatchRunRetentionPolicy().keepRecent,
@@ -210,27 +225,48 @@
             });
         }
         if (dryRun) {
-            return { candidates, removed: 0, removedOverrideRuns: 0, nullifiedSessions: 0 };
+            return {
+                candidates,
+                removed: 0,
+                removedOverrideRuns: 0,
+                nullifiedSessions: 0,
+                removedAppliedEntries: 0,
+                saveFailed: false,
+            };
         }
         let removedOverrideRuns = 0;
         let nullifiedSessions = 0;
+        let removedAppliedEntries = 0;
         const remaining = { ...runs };
         for (const c of candidates) {
             delete remaining[c.id];
-            try {
-                const n = clearOverridesForRun(c.id);
-                if (n > 0) removedOverrideRuns++;
-            } catch {}
-            try {
-                nullifiedSessions += nullifyDanglingImportedFromRunId(c.id) || 0;
-            } catch {}
         }
-        if (candidates.length > 0) saveBatchRuns(remaining);
+        if (candidates.length > 0) {
+            const saved = saveBatchRuns(remaining, { skipGc: true });
+            if (!saved) {
+                return {
+                    candidates,
+                    removed: 0,
+                    removedOverrideRuns: 0,
+                    nullifiedSessions: 0,
+                    removedAppliedEntries: 0,
+                    saveFailed: true,
+                };
+            }
+        }
+        for (const c of candidates) {
+            const cleanup = cleanupPrunedBatchRunReferences(c.id);
+            removedOverrideRuns += cleanup.removedOverrideRuns;
+            nullifiedSessions += cleanup.nullifiedSessions;
+            removedAppliedEntries += cleanup.removedAppliedEntries;
+        }
         return {
             candidates,
             removed: candidates.length,
             removedOverrideRuns,
             nullifiedSessions,
+            removedAppliedEntries,
+            saveFailed: false,
         };
     }
 

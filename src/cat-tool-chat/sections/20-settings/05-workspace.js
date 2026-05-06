@@ -296,8 +296,19 @@
                 });
                 if (!ok) return;
                 const r = pruneOldRuns({ ...policy, dryRun: false });
-                logActivity('prune', `오래된 run 정리`, { runs: r.removed, overrideRuns: r.removedOverrideRuns, nullifiedSessions: r.nullifiedSessions });
-                toast(`정리 완료: run ${r.removed} / override run ${r.removedOverrideRuns} / 세션 nullify ${r.nullifiedSessions}`, 'success');
+                if (r.saveFailed) {
+                    logActivity('error', '오래된 run 정리 실패', { candidates: r.candidates.length, reason: 'saveBatchRuns failed' });
+                    toast('정리 실패: batch run 저장에 실패해 관련 override/session/applied 정리를 건너뛰었습니다.', 'error');
+                    refreshWorkspaceUi({ force: true, reason: 'runs-prune-failed' });
+                    return;
+                }
+                logActivity('prune', `오래된 run 정리`, {
+                    runs: r.removed,
+                    overrideRuns: r.removedOverrideRuns,
+                    nullifiedSessions: r.nullifiedSessions,
+                    appliedEntries: r.removedAppliedEntries,
+                });
+                toast(`정리 완료: run ${r.removed} / override run ${r.removedOverrideRuns} / 세션 nullify ${r.nullifiedSessions} / applied ${r.removedAppliedEntries}`, 'success');
                 invalidateWorkspaceStatsCache('runs-prune');
                 refreshWorkspaceUi({ force: true, reason: 'runs-prune' });
                 return;

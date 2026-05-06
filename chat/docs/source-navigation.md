@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.25)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.26)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -450,6 +450,42 @@ onSend
 주의:
 - user message 저장 실패는 요청 자체를 보내지 않는다. 보내고 나서 이력이 사라지는 상태가 더 위험하기 때문이다.
 - AI 응답 저장 실패는 이미 비용과 시간이 든 응답이므로 화면에 남기되, 새로고침 후 사라질 수 있음을 표시한다.
+
+---
+
+## v0.8.26 prune old runs atomic cleanup 지도
+
+위치:
+- `src/cat-tool-chat/sections/07-sessions.js`
+- `src/cat-tool-chat/sections/20-settings/05-workspace.js`
+- `tools/source-layout.tests.js`
+
+| 함수/상태 | 현재 위치 | 역할 |
+|---|---:|---|
+| `cleanupPrunedBatchRunReferences` | `07-sessions.js` | 삭제 저장이 끝난 run의 override, importedFromRunId, applied 기록을 후보 run 단위로 정리 |
+| `saveBatchRuns(remaining, { skipGc: true })` | `07-sessions.js :: pruneOldRuns` | `pruneOldRuns`가 계산한 `remaining` 집합을 추가 GC 없이 그대로 저장 |
+| `saveFailed` | `07-sessions.js :: pruneOldRuns` | `BATCH_RUNS` 저장 실패 시 cleanup을 건너뛰었음을 Workspace UI에 전달 |
+| `removedAppliedEntries` | `07-sessions.js :: pruneOldRuns` | 정리된 applied-from-batch 항목 수를 Workspace UI와 로그에 전달 |
+| `runs-prune-failed` branch | `20-settings/05-workspace.js` | 저장 실패 시 성공 toast 대신 error toast를 표시하고 관련 cleanup이 건너뛰어진 사실을 알림 |
+
+현재 연결:
+
+```text
+Workspace > 오래된 run 정리
+-> pruneOldRuns({ dryRun: false })
+   -> candidates 계산
+   -> remaining에서 후보 run 제거
+   -> saveBatchRuns(remaining, { skipGc: true })
+      -> false면 saveFailed=true 반환, cleanup 없음
+   -> cleanupPrunedBatchRunReferences(runId)
+      -> clearOverridesForRun
+      -> nullifyDanglingImportedFromRunId
+      -> clearAppliedFromBatchByRunId
+```
+
+주의:
+- `pruneOldRuns`는 자체 정책으로 삭제 후보를 이미 계산하므로 저장 단계에서 §15 자동 GC가 다시 돌면 안 된다.
+- 저장 실패 시 부속 기록을 지우지 않는다. 그래야 run은 남아 있는데 override/session/applied만 사라지는 부분 손실을 피할 수 있다.
 
 ---
 
