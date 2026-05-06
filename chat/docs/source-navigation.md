@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.23)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.24)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -384,6 +384,35 @@ renderReviewTable
 주의:
 - `requestIdleCallback` 자체를 취소하지 않고 token guard로 stale chunk를 막는다.
 - `renderNextChunk`와 `_pendingFlush`의 `myToken` 비교를 제거하면 race 방어가 깨진다.
+
+---
+
+## v0.8.24 review override save-failure 지도
+
+위치:
+- `src/cat-tool-chat/sections/12-review-overrides.js`
+- `src/cat-tool-chat/sections/17-handlers/06-final-edit-and-review-apply.js`
+- `src/cat-tool-chat/sections/17-handlers/02-review-controls.js`
+- `src/cat-tool-chat/sections/17-handlers/05-review-history.js`
+- `src/cat-tool-chat/sections/19-chat-flow.js`
+- `tools/source-layout.tests.js`
+
+| 함수/호출부 | 현재 위치 | 역할 |
+|---|---:|---|
+| `setReviewOverride` / `clearReviewOverride` | `12-review-overrides.js` | `saveReviewOverrides()` 실패 시 `false`를 반환하고 backup counter를 올리지 않는다 |
+| `reportReviewOverrideSaveFailure` | `06-final-edit-and-review-apply.js` | final edit 저장/삭제 실패를 toast + batch log로 보고하고 성공 흐름을 중단 |
+| `handleReviewRevertFinal` | `02-review-controls.js` | 되돌리기 삭제 실패 시 성공 로그와 table render를 실행하지 않는다 |
+| `onImportOverridesFile` | `05-review-history.js` | override import 저장 실패 시 완료 toast/log/render를 실행하지 않는다 |
+| `onChatMessageAction` override 분기 | `19-chat-flow.js` | chat 결과 override 저장 실패를 catch 경로로 보내 성공 toast를 막는다 |
+
+현재 연결:
+
+```text
+final edit / revert / chat override / override import
+-> setReviewOverride 또는 clearReviewOverride 또는 saveReviewOverrides
+-> false면 성공 toast/log/render 중단
+-> true면 기존 성공 경로 유지
+```
 
 ---
 

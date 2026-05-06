@@ -20,6 +20,13 @@
         return openFinalEditModal(stringId);
     }
 
+    function reportReviewOverrideSaveFailure(id, actionLabel) {
+        const message = `#${id} override ${actionLabel} 실패 — localStorage 용량 또는 권한을 확인하세요.`;
+        toast(message, 'error');
+        appendBatchLog(message, 'error');
+        return false;
+    }
+
     function openFinalEditModal(stringId) {
         const id = normalizeId(stringId);
         if (!id) return;
@@ -89,8 +96,7 @@
             counter.style.color = (charLimit && len > charLimit) ? '#f87171' : '';
         };
         const save = () => {
-            commitFinalEditModal(id, ta ? ta.value : '');
-            close();
+            if (commitFinalEditModal(id, ta ? ta.value : '')) close();
         };
         overlay.addEventListener('click', (ev) => { if (ev.target === overlay) close(); });
         overlay.querySelector('.tw-final-edit-close').addEventListener('click', close);
@@ -119,7 +125,7 @@
         const run = batchRun || restoreActiveBatchRun();
         if (!run?.runId) {
             toast('활성 batch run이 없어 저장할 수 없습니다.', 'error');
-            return;
+            return false;
         }
         const text = String(newText == null ? '' : newText);
         const phase3 = (run.phase3?.parsed?.translations || []).find(it => normalizeId(it.id) === id);
@@ -129,13 +135,18 @@
         const original = revision && revision.t !== null ? String(revision.t || '') : String(phase3?.t || '');
         const override = getReviewOverride(run.runId, id);
         if (text === original) {
-            if (override !== null) clearReviewOverride(run.runId, id);
+            if (override !== null && !clearReviewOverride(run.runId, id)) {
+                return reportReviewOverrideSaveFailure(id, '삭제');
+            }
             appendBatchLog(`#${id} 직접 수정이 원본과 같아 override 제거`, 'info');
         } else {
-            setReviewOverride(run.runId, id, text);
+            if (!setReviewOverride(run.runId, id, text)) {
+                return reportReviewOverrideSaveFailure(id, '저장');
+            }
             appendBatchLog(`#${id} 직접 수정 저장 (${text.length}자)`, 'success');
         }
         renderReviewTable();
+        return true;
     }
 
     // 구버전 호환 — 직접 호출되는 일은 없지만 export 등 외부 참조 안전망
@@ -178,7 +189,7 @@
         const run = batchRun || restoreActiveBatchRun();
         if (!run?.runId) {
             toast('활성 batch run이 없어 저장할 수 없습니다.', 'error');
-            return;
+            return false;
         }
         const newText = ta.value;
         // 배치 원본과 동일하면 override 제거 (의미 없는 빈 override 누적 방지)
@@ -190,13 +201,18 @@
             : null;
         const original = revision && revision.t !== null ? String(revision.t || '') : String(phase3?.t || '');
         if (newText === original) {
-            if (override !== null) clearReviewOverride(run.runId, id);
+            if (override !== null && !clearReviewOverride(run.runId, id)) {
+                return reportReviewOverrideSaveFailure(id, '삭제');
+            }
             appendBatchLog(`#${id} 직접 수정이 원본과 같아 override 제거`, 'info');
         } else {
-            setReviewOverride(run.runId, id, newText);
+            if (!setReviewOverride(run.runId, id, newText)) {
+                return reportReviewOverrideSaveFailure(id, '저장');
+            }
             appendBatchLog(`#${id} 직접 수정 저장 (${newText.length}자)`, 'success');
         }
         renderReviewTable();
+        return true;
     }
 
     function getReviewTranslationIds() {

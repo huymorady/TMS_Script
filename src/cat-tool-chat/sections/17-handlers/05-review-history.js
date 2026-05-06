@@ -242,7 +242,8 @@
                         target[sid] = norm;
                     }
                 }
-                saveReviewOverrides(current);
+                const saved = saveReviewOverrides(current);
+                if (!saved) throw new Error('override 저장 실패 — localStorage 용량 또는 권한을 확인하세요.');
                 toast(`override 가져오기 완료 — 신규 ${appliedAdded} / 덮어쓰기 ${appliedChanged} / 동일 ${same}`, 'success');
                 appendBatchLog(`override 가져오기 (신규 ${appliedAdded}, 덮어쓰기 ${appliedChanged}, 동일 ${same}, schemaVersion=${schemaVersion ?? 'raw'})`, 'info');
                 renderReviewTable();

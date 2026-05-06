@@ -56,6 +56,14 @@ const reviewControlsPath = path.join(
   "17-handlers",
   "02-review-controls.js",
 );
+const reviewHistoryPath = path.join(
+  repoRoot,
+  "src",
+  "cat-tool-chat",
+  "sections",
+  "17-handlers",
+  "05-review-history.js",
+);
 const settingsShellPath = path.join(
   repoRoot,
   "src",
@@ -306,6 +314,10 @@ function readReviewApplySource() {
 
 function readReviewControlsSource() {
   return fs.readFileSync(reviewControlsPath, "utf8");
+}
+
+function readReviewHistorySource() {
+  return fs.readFileSync(reviewHistoryPath, "utf8");
 }
 
 function readSettingsShellSource() {
@@ -1414,6 +1426,71 @@ test("applied and override storage migrations are explicit", () => {
     const haystack = `${sessions}\n${backup}`;
     assert.ok(haystack.includes(snippet), `restore/import callers should pass Set contract: ${snippet}`);
   });
+});
+
+test("review override save failures block success paths", () => {
+  const reviewOverrides = readReviewOverridesSource();
+  const reviewApply = readReviewApplySource();
+  const reviewControls = readReviewControlsSource();
+  const reviewHistory = readReviewHistorySource();
+  const chatFlow = readChatFlowSource();
+
+  const setStart = reviewOverrides.indexOf("    function setReviewOverride(");
+  const clearStart = reviewOverrides.indexOf("    function clearReviewOverride(");
+  assert.notEqual(setStart, -1, "setReviewOverride should exist");
+  assert.notEqual(clearStart, -1, "clearReviewOverride should exist");
+  const setSource = reviewOverrides.slice(setStart, clearStart);
+  const clearEnd = reviewOverrides.indexOf("    // 활성 run의 override 개수 계산", clearStart);
+  assert.notEqual(clearEnd, -1, "clearReviewOverride should end before count helper");
+  const clearSource = reviewOverrides.slice(clearStart, clearEnd);
+
+  assert.match(
+    setSource,
+    /const\s+ok\s*=\s*saveReviewOverrides\(all\);[\s\S]{0,140}if\s*\(!ok\)\s*return\s+false;/,
+    "setReviewOverride should stop on saveReviewOverrides failure",
+  );
+  assert.match(
+    clearSource,
+    /const\s+ok\s*=\s*saveReviewOverrides\(all\);[\s\S]{0,140}if\s*\(!ok\)\s*return\s+false;/,
+    "clearReviewOverride should stop on saveReviewOverrides failure",
+  );
+  assert.match(
+    setSource,
+    /_bumpOverrideWriteCounter\(\);[\s\S]{0,140}return\s+true;/,
+    "setReviewOverride should bump backup counter only after successful save",
+  );
+  assert.match(
+    clearSource,
+    /_bumpOverrideWriteCounter\(\);[\s\S]{0,140}return\s+true;/,
+    "clearReviewOverride should bump backup counter only after successful save",
+  );
+
+  assert.ok(
+    reviewApply.includes("function reportReviewOverrideSaveFailure("),
+    "final edit handlers should share an override save failure reporter",
+  );
+  assert.ok(
+    reviewApply.includes("return reportReviewOverrideSaveFailure(id, '저장');") &&
+      reviewApply.includes("return reportReviewOverrideSaveFailure(id, '삭제');"),
+    "final edit handlers should stop success logs when override save/delete fails",
+  );
+  assert.ok(
+    reviewApply.includes("if (commitFinalEditModal(id, ta ? ta.value : '')) close();"),
+    "final edit modal should remain open when override save fails",
+  );
+  assert.ok(
+    reviewControls.includes("if (!clearReviewOverride(run.runId, normalizedId))"),
+    "revert handler should check clearReviewOverride failure",
+  );
+  assert.ok(
+    reviewHistory.includes("const saved = saveReviewOverrides(current);") &&
+      reviewHistory.includes("if (!saved) throw new Error('override 저장 실패"),
+    "override import should not report success when saveReviewOverrides fails",
+  );
+  assert.ok(
+    chatFlow.includes("if (!setReviewOverride(runId, actionStringId, text))"),
+    "chat override action should check setReviewOverride failure",
+  );
 });
 
 test("prompt config and category snapshots are migration backed", () => {

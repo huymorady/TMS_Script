@@ -329,7 +329,9 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 }
             } catch (e) { dwarn('override gate 검증 실패', e); }
             try {
-                setReviewOverride(runId, actionStringId, text);
+                if (!setReviewOverride(runId, actionStringId, text)) {
+                    throw new Error('localStorage 저장 실패 — 용량 또는 권한을 확인하세요.');
+                }
                 toast(`override로 굳혔습니다 (run ${runId})`, 'success');
                 // review 탭이 열려 있으면 즉시 갱신
                 if (currentMainTab === 'review') {

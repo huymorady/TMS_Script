@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.23
+// @version      0.8.24
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,7 +14,7 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.23)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.24)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~307
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............  ~529
@@ -28,15 +28,15 @@
     //   §10 활성 세그먼트 식별 / 통합 상태                     ............ ~3463
     //   §11 applied-from-batch 추적                            ............ ~3640
     //   §12 리뷰 override (run+id 키)                          ............ ~3844
-    //   §13 batch → chat 시드 (importBatchResultToChat)        ............ ~4211
+    //   §13 batch → chat 시드 (importBatchResultToChat)        ............ ~4215
     //   §14 컨텍스트 수집 / 프롬프트 조립 (§14a/§14b)         ............ ~4305
-    //   §15 Batch workflow state + prompt builders             ............ ~4378
-    //   §16 모달 UI (HTML 템플릿 + CSS)                        ............ ~5064
-    //   §17 이벤트 핸들러 (배치/리뷰/세션/워크스페이스)        ............ ~6526
-    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ............ ~9333
-    //   §19 채팅 흐름                                          ............ ~9548
-    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ............ ~9964
-    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ............ ~11732
+    //   §15 Batch workflow state + prompt builders             ............ ~4382
+    //   §16 모달 UI (HTML 템플릿 + CSS)                        ............ ~5068
+    //   §17 이벤트 핸들러 (배치/리뷰/세션/워크스페이스)        ............ ~6530
+    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ............ ~9363
+    //   §19 채팅 흐름                                          ............ ~9578
+    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ............ ~9996
+    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ............ ~11764
     // ========================================================================
     // 버전 주석 정책 (v0.7.15~):
     //   - v0.7.x : 변경 맥락이 살아있을 동안 inline 유지
@@ -307,7 +307,7 @@ ${buildTmsUiThemeVars(rootSelector)}
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.23';
+    const SCRIPT_VERSION = '0.8.24';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -3949,7 +3949,7 @@ ${buildTmsUiThemeVars(rootSelector)}
         return null;
     }
     function setReviewOverride(runId, stringId, text) {
-        if (!runId) return;
+        if (!runId) return false;
         const all = loadReviewOverrides();
         const bucket = all[runId] || (all[runId] = {});
         bucket[normalizeId(stringId)] = {
@@ -3957,18 +3957,22 @@ ${buildTmsUiThemeVars(rootSelector)}
             text: String(text ?? ''),
             updatedAt: Date.now(),
         };
-        saveReviewOverrides(all);
+        const ok = saveReviewOverrides(all);
+        if (!ok) return false;
         try { _bumpOverrideWriteCounter(); } catch (e) { dwarn('backup counter bump 실패', e); }
+        return true;
     }
     function clearReviewOverride(runId, stringId) {
-        if (!runId) return;
+        if (!runId) return false;
         const all = loadReviewOverrides();
         const bucket = all[runId];
-        if (!bucket) return;
+        if (!bucket) return true;
         delete bucket[normalizeId(stringId)];
         if (!Object.keys(bucket).length) delete all[runId];
-        saveReviewOverrides(all);
+        const ok = saveReviewOverrides(all);
+        if (!ok) return false;
         try { _bumpOverrideWriteCounter(); } catch (e) { dwarn('backup counter bump 실패', e); }
+        return true;
     }
     // 활성 run의 override 개수 계산 (phase 재실행 가드용)
     function countReviewOverridesForRun(runId) {
@@ -6798,7 +6802,11 @@ ${sharedThemeVars}
             danger: true,
         });
         if (!ok) return;
-        clearReviewOverride(run.runId, normalizedId);
+        if (!clearReviewOverride(run.runId, normalizedId)) {
+            toast(`#${normalizedId} override 삭제 실패 — localStorage 용량 또는 권한을 확인하세요.`, 'error');
+            appendBatchLog(`#${normalizedId} 직접 수정 되돌리기 실패`, 'error');
+            return;
+        }
         appendBatchLog(`#${normalizedId} 직접 수정 되돌림`, 'info');
         renderReviewTable();
     }
@@ -7975,7 +7983,8 @@ ${sharedThemeVars}
                         target[sid] = norm;
                     }
                 }
-                saveReviewOverrides(current);
+                const saved = saveReviewOverrides(current);
+                if (!saved) throw new Error('override 저장 실패 — localStorage 용량 또는 권한을 확인하세요.');
                 toast(`override 가져오기 완료 — 신규 ${appliedAdded} / 덮어쓰기 ${appliedChanged} / 동일 ${same}`, 'success');
                 appendBatchLog(`override 가져오기 (신규 ${appliedAdded}, 덮어쓰기 ${appliedChanged}, 동일 ${same}, schemaVersion=${schemaVersion ?? 'raw'})`, 'info');
                 renderReviewTable();
@@ -8174,6 +8183,13 @@ ${sharedThemeVars}
         return openFinalEditModal(stringId);
     }
 
+    function reportReviewOverrideSaveFailure(id, actionLabel) {
+        const message = `#${id} override ${actionLabel} 실패 — localStorage 용량 또는 권한을 확인하세요.`;
+        toast(message, 'error');
+        appendBatchLog(message, 'error');
+        return false;
+    }
+
     function openFinalEditModal(stringId) {
         const id = normalizeId(stringId);
         if (!id) return;
@@ -8243,8 +8259,7 @@ ${sharedThemeVars}
             counter.style.color = (charLimit && len > charLimit) ? '#f87171' : '';
         };
         const save = () => {
-            commitFinalEditModal(id, ta ? ta.value : '');
-            close();
+            if (commitFinalEditModal(id, ta ? ta.value : '')) close();
         };
         overlay.addEventListener('click', (ev) => { if (ev.target === overlay) close(); });
         overlay.querySelector('.tw-final-edit-close').addEventListener('click', close);
@@ -8273,7 +8288,7 @@ ${sharedThemeVars}
         const run = batchRun || restoreActiveBatchRun();
         if (!run?.runId) {
             toast('활성 batch run이 없어 저장할 수 없습니다.', 'error');
-            return;
+            return false;
         }
         const text = String(newText == null ? '' : newText);
         const phase3 = (run.phase3?.parsed?.translations || []).find(it => normalizeId(it.id) === id);
@@ -8283,13 +8298,18 @@ ${sharedThemeVars}
         const original = revision && revision.t !== null ? String(revision.t || '') : String(phase3?.t || '');
         const override = getReviewOverride(run.runId, id);
         if (text === original) {
-            if (override !== null) clearReviewOverride(run.runId, id);
+            if (override !== null && !clearReviewOverride(run.runId, id)) {
+                return reportReviewOverrideSaveFailure(id, '삭제');
+            }
             appendBatchLog(`#${id} 직접 수정이 원본과 같아 override 제거`, 'info');
         } else {
-            setReviewOverride(run.runId, id, text);
+            if (!setReviewOverride(run.runId, id, text)) {
+                return reportReviewOverrideSaveFailure(id, '저장');
+            }
             appendBatchLog(`#${id} 직접 수정 저장 (${text.length}자)`, 'success');
         }
         renderReviewTable();
+        return true;
     }
 
     // 구버전 호환 — 직접 호출되는 일은 없지만 export 등 외부 참조 안전망
@@ -8332,7 +8352,7 @@ ${sharedThemeVars}
         const run = batchRun || restoreActiveBatchRun();
         if (!run?.runId) {
             toast('활성 batch run이 없어 저장할 수 없습니다.', 'error');
-            return;
+            return false;
         }
         const newText = ta.value;
         // 배치 원본과 동일하면 override 제거 (의미 없는 빈 override 누적 방지)
@@ -8344,13 +8364,18 @@ ${sharedThemeVars}
             : null;
         const original = revision && revision.t !== null ? String(revision.t || '') : String(phase3?.t || '');
         if (newText === original) {
-            if (override !== null) clearReviewOverride(run.runId, id);
+            if (override !== null && !clearReviewOverride(run.runId, id)) {
+                return reportReviewOverrideSaveFailure(id, '삭제');
+            }
             appendBatchLog(`#${id} 직접 수정이 원본과 같아 override 제거`, 'info');
         } else {
-            setReviewOverride(run.runId, id, newText);
+            if (!setReviewOverride(run.runId, id, newText)) {
+                return reportReviewOverrideSaveFailure(id, '저장');
+            }
             appendBatchLog(`#${id} 직접 수정 저장 (${newText.length}자)`, 'success');
         }
         renderReviewTable();
+        return true;
     }
 
     function getReviewTranslationIds() {
@@ -9879,7 +9904,9 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
                 }
             } catch (e) { dwarn('override gate 검증 실패', e); }
             try {
-                setReviewOverride(runId, actionStringId, text);
+                if (!setReviewOverride(runId, actionStringId, text)) {
+                    throw new Error('localStorage 저장 실패 — 용량 또는 권한을 확인하세요.');
+                }
                 toast(`override로 굳혔습니다 (run ${runId})`, 'success');
                 // review 탭이 열려 있으면 즉시 갱신
                 if (currentMainTab === 'review') {

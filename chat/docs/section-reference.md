@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.23)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.24)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -334,8 +334,8 @@
 **주요 entry point.**
 - `loadReviewOverrides()`, `saveReviewOverrides(map)` (boolean 반환)
 - `normalizeReviewOverrideEntry(entry)`, `migrateReviewOverridesStorage()` — 레거시 string → v2 entry writeback
-- `getReviewOverride(runId, stringId)`, `setReviewOverride(runId, stringId, text)`
-- `clearReviewOverride(runId, stringId)`, `clearOverridesForRun(runId)`
+- `getReviewOverride(runId, stringId)`, `setReviewOverride(runId, stringId, text)` (`setReviewOverride`는 boolean 반환)
+- `clearReviewOverride(runId, stringId)`, `clearOverridesForRun(runId)` (`clearReviewOverride`는 boolean 반환)
 - `countReviewOverridesForRun(runId)` — phase re-run 가드용
 - `buildReviewOverrideGcIndex({clearStaleActive})`, `normalizeActiveRunIdForKnownRuns()` — known run/stale active 판정
 - `gcOrphanReviewOverrides()` → `{removedRunIds, removedItems, totalItemsRemoved, runIdsKept}`
@@ -352,6 +352,7 @@
 - v0.7.32 #D6-P2-11: GC 시 dangling override + importedFromRunId 정리
 - v0.8.18: `gcOrphanReviewOverrides`는 실제 `BATCH_RUNS` 키만 known run으로 인정한다. stale activeRunId는 preview에서 표시하고 confirmed GC에서 `ACTIVE_BATCH_RUN=null`로 정리한다
 - v0.8.18: phase 재실행 confirm은 `getOverridePreservationPromptMeta`가 담당한다. Phase 2/3처럼 final 후보에 영향 주는 rerun에서만 override 보존 경고를 띄운다
+- v0.8.24: `setReviewOverride`/`clearReviewOverride`는 저장 성공 여부를 boolean으로 반환한다. final edit, revert, chat override, override import 호출부는 실패 시 성공 로그·토스트·렌더 갱신을 중단한다.
 
 ---
 

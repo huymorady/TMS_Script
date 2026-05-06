@@ -69,7 +69,11 @@
             danger: true,
         });
         if (!ok) return;
-        clearReviewOverride(run.runId, normalizedId);
+        if (!clearReviewOverride(run.runId, normalizedId)) {
+            toast(`#${normalizedId} override 삭제 실패 — localStorage 용량 또는 권한을 확인하세요.`, 'error');
+            appendBatchLog(`#${normalizedId} 직접 수정 되돌리기 실패`, 'error');
+            return;
+        }
         appendBatchLog(`#${normalizedId} 직접 수정 되돌림`, 'info');
         renderReviewTable();
     }

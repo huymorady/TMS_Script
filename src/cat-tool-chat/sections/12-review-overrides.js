@@ -108,7 +108,7 @@
         return null;
     }
     function setReviewOverride(runId, stringId, text) {
-        if (!runId) return;
+        if (!runId) return false;
         const all = loadReviewOverrides();
         const bucket = all[runId] || (all[runId] = {});
         bucket[normalizeId(stringId)] = {
@@ -116,18 +116,22 @@
             text: String(text ?? ''),
             updatedAt: Date.now(),
         };
-        saveReviewOverrides(all);
+        const ok = saveReviewOverrides(all);
+        if (!ok) return false;
         try { _bumpOverrideWriteCounter(); } catch (e) { dwarn('backup counter bump 실패', e); }
+        return true;
     }
     function clearReviewOverride(runId, stringId) {
-        if (!runId) return;
+        if (!runId) return false;
         const all = loadReviewOverrides();
         const bucket = all[runId];
-        if (!bucket) return;
+        if (!bucket) return true;
         delete bucket[normalizeId(stringId)];
         if (!Object.keys(bucket).length) delete all[runId];
-        saveReviewOverrides(all);
+        const ok = saveReviewOverrides(all);
+        if (!ok) return false;
         try { _bumpOverrideWriteCounter(); } catch (e) { dwarn('backup counter bump 실패', e); }
+        return true;
     }
     // 활성 run의 override 개수 계산 (phase 재실행 가드용)
     function countReviewOverridesForRun(runId) {
