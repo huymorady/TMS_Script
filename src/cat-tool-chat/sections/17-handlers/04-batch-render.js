@@ -41,6 +41,13 @@
         }[key] || { key, label: phaseKeyDisplayLabel(key), listKey: '' };
     }
 
+    function phaseTagToValidationKey(phaseTag) {
+        if (phaseTag === '1+2') return 'phase12';
+        if (phaseTag === '3') return 'phase3';
+        if (phaseTag === '4+5') return 'phase45';
+        return '';
+    }
+
     function getPhaseResultForValidationKey(run, phaseKey) {
         if (!run) return null;
         if (phaseKey === 'phase12') return run.phase12 || null;
@@ -196,11 +203,43 @@
         };
     }
 
+    function buildSavedResultShapeDiagnostic(run) {
+        const issue = run?.lastPhaseIssue;
+        if (!issue || issue.kind !== 'saved_result_shape') return null;
+        const phaseKey = phaseTagToValidationKey(issue.phaseTag);
+        if (!phaseKey) return null;
+        const meta = getBatchValidationPhaseMeta(phaseKey);
+        const sections = [];
+        const structureItems = [];
+        if (issue.message) structureItems.push({ text: issue.message });
+        for (const detail of (issue.details || [])) {
+            structureItems.push({ text: String(detail) });
+        }
+        if (issue.shapeSummary) structureItems.push({ text: `저장본 요약: ${issue.shapeSummary}` });
+        pushDiagnosticSection(sections, 'structure', '저장본 구조', structureItems);
+        pushDiagnosticSection(sections, 'next', '권장 조치', [
+            { text: issue.recommendation || '같은 Phase를 재실행하고, 큰 배치라면 더 작은 범위로 나누어 재시도하세요.' },
+        ]);
+        return {
+            ok: false,
+            kind: 'saved_result_shape',
+            phaseKey: meta.key,
+            label: meta.label,
+            summary: `${meta.label} 저장본 구조 오류${issue.details?.length ? ` - ${issue.details.join(', ')}` : ''}`,
+            sections,
+        };
+    }
+
     function buildBatchValidationDiagnosticsForRun(run) {
         if (!run) return [];
-        return ['phase12', 'phase3', 'phase45']
+        const validationDiagnostics = ['phase12', 'phase3', 'phase45']
             .map(key => buildBatchValidationDiagnostics(key, getPhaseResultForValidationKey(run, key)))
             .filter(Boolean);
+        const shapeDiagnostic = buildSavedResultShapeDiagnostic(run);
+        if (!shapeDiagnostic) return validationDiagnostics;
+        return validationDiagnostics.some(item => item.phaseKey === shapeDiagnostic.phaseKey)
+            ? validationDiagnostics
+            : validationDiagnostics.concat(shapeDiagnostic);
     }
 
     function formatBatchValidationDiagnosticReport(diagnostic) {
@@ -426,6 +465,15 @@
     function renderBatchValidationProcedureHtml(diagnostic) {
         const label = diagnostic?.label || 'Phase';
         const summary = diagnostic?.summary || `${label} 검증 실패`;
+        if (diagnostic?.kind === 'saved_result_shape') {
+            return `<div class="tw-batch-validation-procedure">
+                <div class="tw-batch-validation-procedure-title">${escapeHtml(label)} 저장본 구조 확인 중</div>
+                <div class="tw-batch-validation-procedure-step">1. 저장본이 Phase JSON 객체인지 확인합니다. 현재 진단: ${escapeHtml(summary)}</div>
+                <div class="tw-batch-validation-procedure-step">2. JSON/로그 탭에서 같은 Phase의 결과 조회 로그와 저장본 구조 요약을 확인합니다.</div>
+                <div class="tw-batch-validation-procedure-step">3. 큰 배치에서 JSON 계약이 깨졌다면 같은 Phase 재실행 또는 작은 배치 분할을 검토합니다.</div>
+                <div class="tw-batch-validation-note">이 버튼은 자동 수정이나 LLM 재호출을 하지 않습니다. 구조 오류 확인 절차를 시작했다는 기록만 남깁니다.</div>
+            </div>`;
+        }
         return `<div class="tw-batch-validation-procedure">
             <div class="tw-batch-validation-procedure-title">${escapeHtml(label)} 검증 절차 진행 중</div>
             <div class="tw-batch-validation-procedure-step">1. 문제 ID와 위치를 확인합니다. 현재 진단: ${escapeHtml(summary)}</div>

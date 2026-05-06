@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.36
+// @version      0.8.37
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,29 +14,29 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.36)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.37)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~307
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............  ~529
     //   §3  Activity ring (감사 로그)                          ............  ~836
     //   §4  API 래퍼 (apiJson, maskSensitive)                  ............ ~1034
     //   §5  Batch compact workflow helpers                     ............ ~1226
-    //   §6  번역 입력창 탐색 & 값 주입                         ............ ~2286
-    //   §7  세션 관리 (TTL 자동 정리)                          ............ ~2428
-    //   §8  IndexedDB ring 백업 (snapshots)                    ............ ~3094
-    //   §9  시스템 프롬프트 관리                               ............ ~3488
-    //   §10 활성 세그먼트 식별 / 통합 상태                     ............ ~3886
-    //   §11 applied-from-batch 추적                            ............ ~4063
-    //   §12 리뷰 override (run+id 키)                          ............ ~4267
-    //   §13 batch → chat 시드 (importBatchResultToChat)        ............ ~4638
-    //   §14 컨텍스트 수집 / 프롬프트 조립 (§14a/§14b)         ............ ~4732
-    //   §15 Batch workflow state + prompt builders             ............ ~4805
-    //   §16 모달 UI (HTML 템플릿 + CSS)                        ............ ~5517
-    //   §17 이벤트 핸들러 (배치/리뷰/세션/워크스페이스)        ............ ~7002
-    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ........... ~10265
-    //   §19 채팅 흐름                                          ........... ~10480
-    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ........... ~10925
-    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ........... ~12704
+    //   §6  번역 입력창 탐색 & 값 주입                         ............ ~2329
+    //   §7  세션 관리 (TTL 자동 정리)                          ............ ~2471
+    //   §8  IndexedDB ring 백업 (snapshots)                    ............ ~3137
+    //   §9  시스템 프롬프트 관리                               ............ ~3531
+    //   §10 활성 세그먼트 식별 / 통합 상태                     ............ ~3929
+    //   §11 applied-from-batch 추적                            ............ ~4106
+    //   §12 리뷰 override (run+id 키)                          ............ ~4310
+    //   §13 batch → chat 시드 (importBatchResultToChat)        ............ ~4681
+    //   §14 컨텍스트 수집 / 프롬프트 조립 (§14a/§14b)         ............ ~4775
+    //   §15 Batch workflow state + prompt builders             ............ ~4848
+    //   §16 모달 UI (HTML 템플릿 + CSS)                        ............ ~5591
+    //   §17 이벤트 핸들러 (배치/리뷰/세션/워크스페이스)        ............ ~7082
+    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ........... ~10421
+    //   §19 채팅 흐름                                          ........... ~10636
+    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ........... ~11081
+    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ........... ~12860
     // ========================================================================
     // 버전 주석 정책 (v0.7.15~):
     //   - v0.7.x : 변경 맥락이 살아있을 동안 inline 유지
@@ -307,7 +307,7 @@ ${buildTmsUiThemeVars(rootSelector)}
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.36';
+    const SCRIPT_VERSION = '0.8.37';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -1766,6 +1766,46 @@ ${buildTmsUiThemeVars(rootSelector)}
         return parts.join(', ');
     }
 
+    function classifySavedResultShapeIssue(summary, opts = {}) {
+        if (!summary) return null;
+        const details = [];
+        const topLevelType = summary.topLevelType || 'unknown';
+        const expectedPhase = summary.expectedPhase || '';
+        const requireAttemptId = !!opts.requireAttemptId;
+
+        if (topLevelType !== 'object') {
+            details.push(`json=${topLevelType}`);
+        }
+        if (expectedPhase && !summary.phase) {
+            details.push('phase 없음');
+        } else if (expectedPhase && !summary.matchesExpectedPhase) {
+            details.push(`phase 불일치: 기대=${expectedPhase}, 실제=${summary.phase || '없음'}`);
+        }
+        if (requireAttemptId && !summary.attemptId) {
+            details.push('attempt 없음');
+        }
+        if (topLevelType === 'text' && summary.parseError) {
+            details.push(`parse=${summary.parseError}`);
+        }
+
+        if (!details.length) return null;
+
+        const messageParts = [];
+        if (topLevelType !== 'object') messageParts.push('JSON 객체가 아닙니다');
+        if (expectedPhase && !summary.phase) messageParts.push('phase 필드가 없습니다');
+        else if (expectedPhase && !summary.matchesExpectedPhase) messageParts.push('phase가 기대값과 다릅니다');
+        if (requireAttemptId && !summary.attemptId) messageParts.push('attempt_id가 없습니다');
+        if (!messageParts.length && summary.parseError) messageParts.push('JSON 해석에 실패했습니다');
+
+        return {
+            type: 'SAVED_RESULT_SHAPE_ERROR',
+            expectedPhase,
+            details,
+            message: messageParts.join(', '),
+            recommendation: '저장본 구조가 Phase 출력 계약과 맞지 않습니다. 같은 Phase를 재실행하거나 큰 배치라면 더 작은 범위로 나누어 재시도하세요.',
+        };
+    }
+
     function classifySavedResult(rawText) {
         const text = String(rawText || '');
         if (/Read timeout/i.test(text) && /bedrock-runtime/i.test(text)) {
@@ -1783,9 +1823,12 @@ ${buildTmsUiThemeVars(rootSelector)}
         return null;
     }
 
-    function makeWorkflowError(message, code) {
+    function makeWorkflowError(message, code, meta = null) {
         const error = new Error(message);
         error.workflowCode = code;
+        if (meta && typeof meta === 'object') {
+            Object.assign(error, meta);
+        }
         return error;
     }
 
@@ -5413,9 +5456,12 @@ ${buildTmsUiThemeVars(rootSelector)}
         const maxAttempts = Math.max(1, Number(opts.maxAttempts) || BATCH_RESULT_RETRY_ATTEMPTS);
         const intervalMs = Math.max(0, Number(opts.intervalMs) || BATCH_RESULT_RETRY_INTERVAL_MS);
         const logLabel = opts.logLabel || '결과 조회';
+        const expectedPhaseLabel = phaseDisplayLabel(expectedPhase);
         let lastRaw = '';
         let lastParsed = null;
         let lastInspection = null;
+        let lastShapeSummary = '';
+        let lastShapeIssue = null;
         // attempt_id mismatch 추적용. loop를 빠져나간 뒤
         //   "phase는 맞지만 attempt_id가 다른" 케이스를 STALE로 분류한다.
         let lastAttemptMismatch = null;
@@ -5429,7 +5475,7 @@ ${buildTmsUiThemeVars(rootSelector)}
                     await sleep(intervalMs);
                     continue;
                 }
-                throw makeWorkflowError(`${expectedPhase} 결과 조회 중 storage cell snapshot 조회가 끝까지 실패했습니다. 페이지 새로고침 후 재시도하세요.`, 'SNAPSHOT_FAIL');
+                throw makeWorkflowError(`${expectedPhaseLabel} 결과 조회 중 storage cell snapshot 조회가 끝까지 실패했습니다. 페이지 새로고침 후 재시도하세요.`, 'SNAPSHOT_FAIL');
             }
             const raw = snapshot.raw;
             lastRaw = raw;
@@ -5446,11 +5492,27 @@ ${buildTmsUiThemeVars(rootSelector)}
 
             const changed = raw !== previousRaw;
             const savedIssue = parsed ? null : classifySavedResult(raw);
-            const shapeSummary = formatSavedResultShapeSummary(summarizeSavedResultShape(raw, expectedPhase));
+            const shape = summarizeSavedResultShape(raw, expectedPhase);
+            const shapeSummary = formatSavedResultShapeSummary(shape);
+            const shapeIssue = classifySavedResultShapeIssue(shape, { requireAttemptId: !!expectedAttemptId });
+            lastShapeSummary = shapeSummary;
+            lastShapeIssue = shapeIssue;
             appendBatchLog(`${logLabel} ${attempt}차: changed=${changed}, phase=${parsed?.phase ? phaseDisplayLabel(parsed.phase) : '미확인'}, length=${raw.length}, issue=${savedIssue?.type || '-'}, ${shapeSummary}`);
 
             if (savedIssue) {
-                throw makeWorkflowError(`${expectedPhase} 저장 결과가 ${savedIssue.type}입니다. ${savedIssue.message}`, savedIssue.type);
+                throw makeWorkflowError(`${expectedPhaseLabel} 저장 결과가 ${savedIssue.type}입니다. ${savedIssue.message}`, savedIssue.type);
+            }
+
+            if (changed && shapeIssue) {
+                throw makeWorkflowError(
+                    `${expectedPhaseLabel} 저장본 구조 오류: ${shapeIssue.message} (${shapeSummary})`,
+                    'SAVED_RESULT_SHAPE_ERROR',
+                    {
+                        expectedPhase,
+                        savedResultShapeSummary: shapeSummary,
+                        savedResultShapeIssue: shapeIssue,
+                    }
+                );
             }
 
             if (parsed?.phase === expectedPhase && changed) {
@@ -5474,29 +5536,41 @@ ${buildTmsUiThemeVars(rootSelector)}
 
         // phase는 맞지만 attempt_id가 끝까지 mismatch면 stale로 명시.
         if (expectedAttemptId && lastParsed?.phase === expectedPhase && lastAttemptMismatch !== null) {
-            throw makeWorkflowError(`${expectedPhase} 응답의 attempt_id가 일치하지 않습니다 (expected=${expectedAttemptId}, got=${lastAttemptMismatch || '없음'}). 이전 실행 결과가 그대로 남아 있을 가능성이 큽니다.`, 'STALE_RESULT');
+            throw makeWorkflowError(`${expectedPhaseLabel} 응답의 attempt_id가 일치하지 않습니다 (expected=${expectedAttemptId}, got=${lastAttemptMismatch || '없음'}). 이전 실행 결과가 그대로 남아 있을 가능성이 큽니다.`, 'STALE_RESULT');
         }
 
         if (lastParsed?.phase === expectedPhase) {
-            throw makeWorkflowError(`${expectedPhase} 결과가 기존 저장본과 같아 새 결과 반영 여부를 확인할 수 없습니다. storage string을 정리하거나 결과 다시 읽기를 사용하세요.`, 'STALE_RESULT');
+            throw makeWorkflowError(`${expectedPhaseLabel} 결과가 기존 저장본과 같아 새 결과 반영 여부를 확인할 수 없습니다. storage string을 정리하거나 결과 다시 읽기를 사용하세요.`, 'STALE_RESULT');
         }
 
         if (lastParsed?.phase && lastParsed.phase !== expectedPhase) {
-            throw makeWorkflowError(`${expectedPhase} 대신 ${lastParsed.phase} 저장본이 확인되었습니다.`, 'STALE_RESULT');
+            throw makeWorkflowError(`${expectedPhaseLabel} 대신 ${phaseDisplayLabel(lastParsed.phase)} 저장본이 확인되었습니다.`, 'STALE_RESULT');
         }
 
         if (lastRaw === previousRaw) {
-            throw makeWorkflowError(`${expectedPhase} 결과가 저장본에 반영되지 않았습니다. storage string 기존 번역이 유지된 상태일 수 있습니다.`, 'STALE_RESULT');
+            throw makeWorkflowError(`${expectedPhaseLabel} 결과가 저장본에 반영되지 않았습니다. storage string 기존 번역이 유지된 상태일 수 있습니다.`, 'STALE_RESULT');
+        }
+
+        if (lastShapeIssue) {
+            throw makeWorkflowError(
+                `${expectedPhaseLabel} 저장본 구조 오류: ${lastShapeIssue.message} (${lastShapeSummary})`,
+                'SAVED_RESULT_SHAPE_ERROR',
+                {
+                    expectedPhase,
+                    savedResultShapeSummary: lastShapeSummary,
+                    savedResultShapeIssue: lastShapeIssue,
+                }
+            );
         }
 
         if (lastInspection && !lastInspection.ok) {
             const context = lastInspection.context?.position != null
                 ? ` 위치=${lastInspection.context.position}`
                 : '';
-            throw makeWorkflowError(`${expectedPhase} 결과 JSON 파싱 실패:${context} ${lastInspection.error.message}`, 'PARSE_ERROR');
+            throw makeWorkflowError(`${expectedPhaseLabel} 결과 JSON 파싱 실패:${context} ${lastInspection.error.message}`, 'PARSE_ERROR');
         }
 
-        throw new Error(`${expectedPhase} 결과가 저장본에서 확인되지 않았습니다.`);
+        throw new Error(`${expectedPhaseLabel} 결과가 저장본에서 확인되지 않았습니다.`);
     }
 
     async function waitForExpectedBatchResultWithStaleConfirm(run, expectedPhase, previousRaw, expectedAttemptId) {
@@ -7692,6 +7766,13 @@ ${sharedThemeVars}
         }[key] || { key, label: phaseKeyDisplayLabel(key), listKey: '' };
     }
 
+    function phaseTagToValidationKey(phaseTag) {
+        if (phaseTag === '1+2') return 'phase12';
+        if (phaseTag === '3') return 'phase3';
+        if (phaseTag === '4+5') return 'phase45';
+        return '';
+    }
+
     function getPhaseResultForValidationKey(run, phaseKey) {
         if (!run) return null;
         if (phaseKey === 'phase12') return run.phase12 || null;
@@ -7847,11 +7928,43 @@ ${sharedThemeVars}
         };
     }
 
+    function buildSavedResultShapeDiagnostic(run) {
+        const issue = run?.lastPhaseIssue;
+        if (!issue || issue.kind !== 'saved_result_shape') return null;
+        const phaseKey = phaseTagToValidationKey(issue.phaseTag);
+        if (!phaseKey) return null;
+        const meta = getBatchValidationPhaseMeta(phaseKey);
+        const sections = [];
+        const structureItems = [];
+        if (issue.message) structureItems.push({ text: issue.message });
+        for (const detail of (issue.details || [])) {
+            structureItems.push({ text: String(detail) });
+        }
+        if (issue.shapeSummary) structureItems.push({ text: `저장본 요약: ${issue.shapeSummary}` });
+        pushDiagnosticSection(sections, 'structure', '저장본 구조', structureItems);
+        pushDiagnosticSection(sections, 'next', '권장 조치', [
+            { text: issue.recommendation || '같은 Phase를 재실행하고, 큰 배치라면 더 작은 범위로 나누어 재시도하세요.' },
+        ]);
+        return {
+            ok: false,
+            kind: 'saved_result_shape',
+            phaseKey: meta.key,
+            label: meta.label,
+            summary: `${meta.label} 저장본 구조 오류${issue.details?.length ? ` - ${issue.details.join(', ')}` : ''}`,
+            sections,
+        };
+    }
+
     function buildBatchValidationDiagnosticsForRun(run) {
         if (!run) return [];
-        return ['phase12', 'phase3', 'phase45']
+        const validationDiagnostics = ['phase12', 'phase3', 'phase45']
             .map(key => buildBatchValidationDiagnostics(key, getPhaseResultForValidationKey(run, key)))
             .filter(Boolean);
+        const shapeDiagnostic = buildSavedResultShapeDiagnostic(run);
+        if (!shapeDiagnostic) return validationDiagnostics;
+        return validationDiagnostics.some(item => item.phaseKey === shapeDiagnostic.phaseKey)
+            ? validationDiagnostics
+            : validationDiagnostics.concat(shapeDiagnostic);
     }
 
     function formatBatchValidationDiagnosticReport(diagnostic) {
@@ -8077,6 +8190,15 @@ ${sharedThemeVars}
     function renderBatchValidationProcedureHtml(diagnostic) {
         const label = diagnostic?.label || 'Phase';
         const summary = diagnostic?.summary || `${label} 검증 실패`;
+        if (diagnostic?.kind === 'saved_result_shape') {
+            return `<div class="tw-batch-validation-procedure">
+                <div class="tw-batch-validation-procedure-title">${escapeHtml(label)} 저장본 구조 확인 중</div>
+                <div class="tw-batch-validation-procedure-step">1. 저장본이 Phase JSON 객체인지 확인합니다. 현재 진단: ${escapeHtml(summary)}</div>
+                <div class="tw-batch-validation-procedure-step">2. JSON/로그 탭에서 같은 Phase의 결과 조회 로그와 저장본 구조 요약을 확인합니다.</div>
+                <div class="tw-batch-validation-procedure-step">3. 큰 배치에서 JSON 계약이 깨졌다면 같은 Phase 재실행 또는 작은 배치 분할을 검토합니다.</div>
+                <div class="tw-batch-validation-note">이 버튼은 자동 수정이나 LLM 재호출을 하지 않습니다. 구조 오류 확인 절차를 시작했다는 기록만 남깁니다.</div>
+            </div>`;
+        }
         return `<div class="tw-batch-validation-procedure">
             <div class="tw-batch-validation-procedure-title">${escapeHtml(label)} 검증 절차 진행 중</div>
             <div class="tw-batch-validation-procedure-step">1. 문제 ID와 위치를 확인합니다. 현재 진단: ${escapeHtml(summary)}</div>
@@ -9859,6 +9981,7 @@ ${sharedThemeVars}
                 phase3: null,
                 phase45: null,
                 validations: {},
+                lastPhaseIssue: null,
                 // 새 수집은 새 분석 사이클이므로 이전 활성 카테고리를 초기화한다.
                 activeCategoryIds: [],
                 activeCategoryMeta: createCategorySnapshotMeta([]),
@@ -9993,6 +10116,7 @@ ${sharedThemeVars}
             run.status = validation.ok ? 'phase45_ready' : 'failed';
         }
         run.validations[phaseTag] = validation;
+        run.lastPhaseIssue = null;
         if (validation.ok) run.lastError = null;
     }
 
@@ -10099,6 +10223,7 @@ ${sharedThemeVars}
         run.status = statusMap[phaseTag];
         run.lastExpectedPhase = phaseTag;
         run.lastError = null;
+        run.lastPhaseIssue = null;
         persistBatchRun(run);
         renderBatchRun();
     }
@@ -10173,14 +10298,45 @@ ${sharedThemeVars}
         if (validation.ok) toast(`${phaseLabel} 완료`, 'success');
     }
 
-    function handleBatchPhaseFailure(run, phaseLabel, error) {
+    function buildBatchPhaseFailureIssue(phaseTag, error) {
+        if (!error) return null;
+        if (error.workflowCode === 'SAVED_RESULT_SHAPE_ERROR') {
+            const issue = error.savedResultShapeIssue || {};
+            return {
+                kind: 'saved_result_shape',
+                phaseTag,
+                message: issue.message || error.message,
+                details: Array.isArray(issue.details) ? issue.details : [],
+                shapeSummary: error.savedResultShapeSummary || '',
+                recommendation: issue.recommendation || '저장본 구조가 Phase 출력 계약과 맞지 않습니다. 같은 Phase를 재실행하거나 큰 배치라면 더 작은 범위로 나누어 재시도하세요.',
+                updatedAt: new Date().toISOString(),
+            };
+        }
+        if (error.workflowCode === 'PARSE_ERROR') {
+            return {
+                kind: 'saved_result_shape',
+                phaseTag,
+                message: '저장본 JSON 파싱에 실패했습니다.',
+                details: [error.message],
+                shapeSummary: '',
+                recommendation: 'JSON/로그 탭에서 저장본 구조를 확인한 뒤 같은 Phase를 재실행하세요.',
+                updatedAt: new Date().toISOString(),
+            };
+        }
+        return null;
+    }
+
+    function handleBatchPhaseFailure(run, phaseTag, phaseLabel, error) {
         const statusByCode = {
             STALE_RESULT: 'stale',
             BEDROCK_READ_TIMEOUT: 'bedrock_timeout',
             MODEL_ENDPOINT_ERROR: 'model_endpoint_error',
+            SAVED_RESULT_SHAPE_ERROR: 'failed',
+            PARSE_ERROR: 'failed',
         };
         run.status = statusByCode[error.workflowCode] || 'failed';
         run.lastError = error.message;
+        run.lastPhaseIssue = buildBatchPhaseFailureIssue(phaseTag, error);
         appendBatchLog(`${phaseLabel} 실패: ${error.message}`, 'error');
         persistBatchRun(run);
         renderBatchRun();
@@ -10200,7 +10356,7 @@ ${sharedThemeVars}
                 const execution = await executeBatchPhaseTask(run, phaseTag, phaseLabel);
                 handleBatchPhaseSuccess(run, phaseTag, phaseLabel, execution);
             } catch (error) {
-                handleBatchPhaseFailure(run, phaseLabel, error);
+                handleBatchPhaseFailure(run, phaseTag, phaseLabel, error);
             }
         }); // withBatchLock
     }
@@ -12789,7 +12945,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             validatePhase12Compact, validatePhase3Compact, validatePhase45Compact, computeTranslationWarnings,
             extractPlaceholders, analyzeIdCoverage, normalizeId,
             classifyCoverageRepair, repairParsedPhaseExtraIds,
-            summarizeSavedResultShape, formatSavedResultShapeSummary,
+            summarizeSavedResultShape, formatSavedResultShapeSummary, classifySavedResultShapeIssue,
             extractStringIdFromItem,
             collectPhase12CategoryIds,
             TOKEN_PATTERN_PARTS, buildTokenPattern, containsCjkIdeograph,

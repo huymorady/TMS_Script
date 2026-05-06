@@ -88,7 +88,7 @@
             validatePhase12Compact, validatePhase3Compact, validatePhase45Compact, computeTranslationWarnings,
             extractPlaceholders, analyzeIdCoverage, normalizeId,
             classifyCoverageRepair, repairParsedPhaseExtraIds,
-            summarizeSavedResultShape, formatSavedResultShapeSummary,
+            summarizeSavedResultShape, formatSavedResultShapeSummary, classifySavedResultShapeIssue,
             extractStringIdFromItem,
             collectPhase12CategoryIds,
             TOKEN_PATTERN_PARTS, buildTokenPattern, containsCjkIdeograph,

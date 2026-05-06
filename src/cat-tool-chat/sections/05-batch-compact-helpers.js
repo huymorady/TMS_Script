@@ -543,6 +543,46 @@
         return parts.join(', ');
     }
 
+    function classifySavedResultShapeIssue(summary, opts = {}) {
+        if (!summary) return null;
+        const details = [];
+        const topLevelType = summary.topLevelType || 'unknown';
+        const expectedPhase = summary.expectedPhase || '';
+        const requireAttemptId = !!opts.requireAttemptId;
+
+        if (topLevelType !== 'object') {
+            details.push(`json=${topLevelType}`);
+        }
+        if (expectedPhase && !summary.phase) {
+            details.push('phase 없음');
+        } else if (expectedPhase && !summary.matchesExpectedPhase) {
+            details.push(`phase 불일치: 기대=${expectedPhase}, 실제=${summary.phase || '없음'}`);
+        }
+        if (requireAttemptId && !summary.attemptId) {
+            details.push('attempt 없음');
+        }
+        if (topLevelType === 'text' && summary.parseError) {
+            details.push(`parse=${summary.parseError}`);
+        }
+
+        if (!details.length) return null;
+
+        const messageParts = [];
+        if (topLevelType !== 'object') messageParts.push('JSON 객체가 아닙니다');
+        if (expectedPhase && !summary.phase) messageParts.push('phase 필드가 없습니다');
+        else if (expectedPhase && !summary.matchesExpectedPhase) messageParts.push('phase가 기대값과 다릅니다');
+        if (requireAttemptId && !summary.attemptId) messageParts.push('attempt_id가 없습니다');
+        if (!messageParts.length && summary.parseError) messageParts.push('JSON 해석에 실패했습니다');
+
+        return {
+            type: 'SAVED_RESULT_SHAPE_ERROR',
+            expectedPhase,
+            details,
+            message: messageParts.join(', '),
+            recommendation: '저장본 구조가 Phase 출력 계약과 맞지 않습니다. 같은 Phase를 재실행하거나 큰 배치라면 더 작은 범위로 나누어 재시도하세요.',
+        };
+    }
+
     function classifySavedResult(rawText) {
         const text = String(rawText || '');
         if (/Read timeout/i.test(text) && /bedrock-runtime/i.test(text)) {
@@ -560,9 +600,12 @@
         return null;
     }
 
-    function makeWorkflowError(message, code) {
+    function makeWorkflowError(message, code, meta = null) {
         const error = new Error(message);
         error.workflowCode = code;
+        if (meta && typeof meta === 'object') {
+            Object.assign(error, meta);
+        }
         return error;
     }
 

@@ -666,7 +666,7 @@ test("batch phase runner delegates workflow steps to focused helpers", () => {
     "await confirmBatchOverridePreservation(run, phaseTag, phaseLabel)",
     "const execution = await executeBatchPhaseTask(run, phaseTag, phaseLabel)",
     "handleBatchPhaseSuccess(run, phaseTag, phaseLabel, execution)",
-    "handleBatchPhaseFailure(run, phaseLabel, error)",
+    "handleBatchPhaseFailure(run, phaseTag, phaseLabel, error)",
   ].forEach((call) => {
     assert.ok(runner.includes(call), `onRunBatchPhase should call ${call}`);
   });
@@ -1281,12 +1281,19 @@ test("batch API retry contracts are explicit", () => {
   [
     "function summarizeSavedResultShape(",
     "function formatSavedResultShapeSummary(",
+    "function classifySavedResultShapeIssue(",
   ].forEach((signature) => {
     assert.ok(compact.includes(signature), `${signature} should be defined`);
   });
+  assert.ok(batchState.includes("const shape = summarizeSavedResultShape(raw, expectedPhase)"));
+  assert.ok(batchState.includes("const shapeSummary = formatSavedResultShapeSummary(shape)"));
   assert.ok(
-    batchState.includes("formatSavedResultShapeSummary(summarizeSavedResultShape(raw, expectedPhase))"),
-    "result polling logs should include a safe saved-result shape summary",
+    batchState.includes("const expectedPhaseLabel = phaseDisplayLabel(expectedPhase)"),
+    "result polling should keep user-facing Phase labels separate from internal phase tags",
+  );
+  assert.ok(
+    readHotkeysSource().includes("classifySavedResultShapeIssue"),
+    "shape issue classifier should be exposed for local tests",
   );
   assert.ok(
     batchState.includes('`  "attempt_id": "${attemptId || \'att_xxx\'}",`'),

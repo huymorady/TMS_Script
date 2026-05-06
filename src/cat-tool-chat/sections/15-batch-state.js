@@ -611,9 +611,12 @@
         const maxAttempts = Math.max(1, Number(opts.maxAttempts) || BATCH_RESULT_RETRY_ATTEMPTS);
         const intervalMs = Math.max(0, Number(opts.intervalMs) || BATCH_RESULT_RETRY_INTERVAL_MS);
         const logLabel = opts.logLabel || '결과 조회';
+        const expectedPhaseLabel = phaseDisplayLabel(expectedPhase);
         let lastRaw = '';
         let lastParsed = null;
         let lastInspection = null;
+        let lastShapeSummary = '';
+        let lastShapeIssue = null;
         // attempt_id mismatch 추적용. loop를 빠져나간 뒤
         //   "phase는 맞지만 attempt_id가 다른" 케이스를 STALE로 분류한다.
         let lastAttemptMismatch = null;
@@ -627,7 +630,7 @@
                     await sleep(intervalMs);
                     continue;
                 }
-                throw makeWorkflowError(`${expectedPhase} 결과 조회 중 storage cell snapshot 조회가 끝까지 실패했습니다. 페이지 새로고침 후 재시도하세요.`, 'SNAPSHOT_FAIL');
+                throw makeWorkflowError(`${expectedPhaseLabel} 결과 조회 중 storage cell snapshot 조회가 끝까지 실패했습니다. 페이지 새로고침 후 재시도하세요.`, 'SNAPSHOT_FAIL');
             }
             const raw = snapshot.raw;
             lastRaw = raw;
@@ -644,11 +647,27 @@
 
             const changed = raw !== previousRaw;
             const savedIssue = parsed ? null : classifySavedResult(raw);
-            const shapeSummary = formatSavedResultShapeSummary(summarizeSavedResultShape(raw, expectedPhase));
+            const shape = summarizeSavedResultShape(raw, expectedPhase);
+            const shapeSummary = formatSavedResultShapeSummary(shape);
+            const shapeIssue = classifySavedResultShapeIssue(shape, { requireAttemptId: !!expectedAttemptId });
+            lastShapeSummary = shapeSummary;
+            lastShapeIssue = shapeIssue;
             appendBatchLog(`${logLabel} ${attempt}차: changed=${changed}, phase=${parsed?.phase ? phaseDisplayLabel(parsed.phase) : '미확인'}, length=${raw.length}, issue=${savedIssue?.type || '-'}, ${shapeSummary}`);
 
             if (savedIssue) {
-                throw makeWorkflowError(`${expectedPhase} 저장 결과가 ${savedIssue.type}입니다. ${savedIssue.message}`, savedIssue.type);
+                throw makeWorkflowError(`${expectedPhaseLabel} 저장 결과가 ${savedIssue.type}입니다. ${savedIssue.message}`, savedIssue.type);
+            }
+
+            if (changed && shapeIssue) {
+                throw makeWorkflowError(
+                    `${expectedPhaseLabel} 저장본 구조 오류: ${shapeIssue.message} (${shapeSummary})`,
+                    'SAVED_RESULT_SHAPE_ERROR',
+                    {
+                        expectedPhase,
+                        savedResultShapeSummary: shapeSummary,
+                        savedResultShapeIssue: shapeIssue,
+                    }
+                );
             }
 
             if (parsed?.phase === expectedPhase && changed) {
@@ -672,29 +691,41 @@
 
         // phase는 맞지만 attempt_id가 끝까지 mismatch면 stale로 명시.
         if (expectedAttemptId && lastParsed?.phase === expectedPhase && lastAttemptMismatch !== null) {
-            throw makeWorkflowError(`${expectedPhase} 응답의 attempt_id가 일치하지 않습니다 (expected=${expectedAttemptId}, got=${lastAttemptMismatch || '없음'}). 이전 실행 결과가 그대로 남아 있을 가능성이 큽니다.`, 'STALE_RESULT');
+            throw makeWorkflowError(`${expectedPhaseLabel} 응답의 attempt_id가 일치하지 않습니다 (expected=${expectedAttemptId}, got=${lastAttemptMismatch || '없음'}). 이전 실행 결과가 그대로 남아 있을 가능성이 큽니다.`, 'STALE_RESULT');
         }
 
         if (lastParsed?.phase === expectedPhase) {
-            throw makeWorkflowError(`${expectedPhase} 결과가 기존 저장본과 같아 새 결과 반영 여부를 확인할 수 없습니다. storage string을 정리하거나 결과 다시 읽기를 사용하세요.`, 'STALE_RESULT');
+            throw makeWorkflowError(`${expectedPhaseLabel} 결과가 기존 저장본과 같아 새 결과 반영 여부를 확인할 수 없습니다. storage string을 정리하거나 결과 다시 읽기를 사용하세요.`, 'STALE_RESULT');
         }
 
         if (lastParsed?.phase && lastParsed.phase !== expectedPhase) {
-            throw makeWorkflowError(`${expectedPhase} 대신 ${lastParsed.phase} 저장본이 확인되었습니다.`, 'STALE_RESULT');
+            throw makeWorkflowError(`${expectedPhaseLabel} 대신 ${phaseDisplayLabel(lastParsed.phase)} 저장본이 확인되었습니다.`, 'STALE_RESULT');
         }
 
         if (lastRaw === previousRaw) {
-            throw makeWorkflowError(`${expectedPhase} 결과가 저장본에 반영되지 않았습니다. storage string 기존 번역이 유지된 상태일 수 있습니다.`, 'STALE_RESULT');
+            throw makeWorkflowError(`${expectedPhaseLabel} 결과가 저장본에 반영되지 않았습니다. storage string 기존 번역이 유지된 상태일 수 있습니다.`, 'STALE_RESULT');
+        }
+
+        if (lastShapeIssue) {
+            throw makeWorkflowError(
+                `${expectedPhaseLabel} 저장본 구조 오류: ${lastShapeIssue.message} (${lastShapeSummary})`,
+                'SAVED_RESULT_SHAPE_ERROR',
+                {
+                    expectedPhase,
+                    savedResultShapeSummary: lastShapeSummary,
+                    savedResultShapeIssue: lastShapeIssue,
+                }
+            );
         }
 
         if (lastInspection && !lastInspection.ok) {
             const context = lastInspection.context?.position != null
                 ? ` 위치=${lastInspection.context.position}`
                 : '';
-            throw makeWorkflowError(`${expectedPhase} 결과 JSON 파싱 실패:${context} ${lastInspection.error.message}`, 'PARSE_ERROR');
+            throw makeWorkflowError(`${expectedPhaseLabel} 결과 JSON 파싱 실패:${context} ${lastInspection.error.message}`, 'PARSE_ERROR');
         }
 
-        throw new Error(`${expectedPhase} 결과가 저장본에서 확인되지 않았습니다.`);
+        throw new Error(`${expectedPhaseLabel} 결과가 저장본에서 확인되지 않았습니다.`);
     }
 
     async function waitForExpectedBatchResultWithStaleConfirm(run, expectedPhase, previousRaw, expectedAttemptId) {

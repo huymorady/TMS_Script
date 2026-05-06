@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.36 기준)
+# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.37 기준)
 
 대상 파일: `cat-tool-chat.user.js` (배포용 단일 IIFE), `src/cat-tool-chat/` (manifest 기반 원본), `src/shared/ui-theme.js` (chat UI token bridge).
 관련 문서:
@@ -66,7 +66,7 @@ happy path 한 번을 함수 체인으로 따라가면:
 2. `confirmBatchStorageOverwrite()` — storage cell overwrite 보호
 3. `confirmBatchOverridePreservation()` — 직접 수정 override 보존 확인
 4. `prepareBatchPhaseRun()` — status/model/lastError 갱신 후 persist
-5. `executeBatchPhaseTask()` — TSV 기반 prompt 생성, attempt_id 주입, API 호출, poll, `fetchOk` 기반 결과 readback, raw-free shape 진단, stale 확인, 검증, small extra-only local repair
+5. `executeBatchPhaseTask()` — TSV 기반 prompt 생성, attempt_id 주입, API 호출, poll, `fetchOk` 기반 결과 readback, raw-free shape 진단, validation 이전 구조 오류 분류, stale 확인, 검증, small extra-only local repair
 6. `handleBatchPhaseSuccess()` — `run.phaseXX = {raw, parsed, validation}` 저장
 7. `handleBatchPhaseFailure()` — workflowCode별 상태 매핑과 사용자 알림
 
@@ -174,6 +174,7 @@ Phase 1 결과의 활성 카테고리는 `collectPhase12CategoryIds()`가 top-le
 | Batch prompt TSV input blocks | §5/§15 | v0.8.34 |
 | Batch validation diagnostics panel | §16/§17 | v0.8.35 |
 | Batch validation procedure start action | §16/§17 | v0.8.36 |
+| Saved result shape error sidebar card | §5/§15/§17 | v0.8.37 |
 
 ---
 

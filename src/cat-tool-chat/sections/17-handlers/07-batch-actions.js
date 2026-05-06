@@ -385,6 +385,7 @@
                 phase3: null,
                 phase45: null,
                 validations: {},
+                lastPhaseIssue: null,
                 // 새 수집은 새 분석 사이클이므로 이전 활성 카테고리를 초기화한다.
                 activeCategoryIds: [],
                 activeCategoryMeta: createCategorySnapshotMeta([]),
@@ -519,6 +520,7 @@
             run.status = validation.ok ? 'phase45_ready' : 'failed';
         }
         run.validations[phaseTag] = validation;
+        run.lastPhaseIssue = null;
         if (validation.ok) run.lastError = null;
     }
 
@@ -625,6 +627,7 @@
         run.status = statusMap[phaseTag];
         run.lastExpectedPhase = phaseTag;
         run.lastError = null;
+        run.lastPhaseIssue = null;
         persistBatchRun(run);
         renderBatchRun();
     }
@@ -699,14 +702,45 @@
         if (validation.ok) toast(`${phaseLabel} 완료`, 'success');
     }
 
-    function handleBatchPhaseFailure(run, phaseLabel, error) {
+    function buildBatchPhaseFailureIssue(phaseTag, error) {
+        if (!error) return null;
+        if (error.workflowCode === 'SAVED_RESULT_SHAPE_ERROR') {
+            const issue = error.savedResultShapeIssue || {};
+            return {
+                kind: 'saved_result_shape',
+                phaseTag,
+                message: issue.message || error.message,
+                details: Array.isArray(issue.details) ? issue.details : [],
+                shapeSummary: error.savedResultShapeSummary || '',
+                recommendation: issue.recommendation || '저장본 구조가 Phase 출력 계약과 맞지 않습니다. 같은 Phase를 재실행하거나 큰 배치라면 더 작은 범위로 나누어 재시도하세요.',
+                updatedAt: new Date().toISOString(),
+            };
+        }
+        if (error.workflowCode === 'PARSE_ERROR') {
+            return {
+                kind: 'saved_result_shape',
+                phaseTag,
+                message: '저장본 JSON 파싱에 실패했습니다.',
+                details: [error.message],
+                shapeSummary: '',
+                recommendation: 'JSON/로그 탭에서 저장본 구조를 확인한 뒤 같은 Phase를 재실행하세요.',
+                updatedAt: new Date().toISOString(),
+            };
+        }
+        return null;
+    }
+
+    function handleBatchPhaseFailure(run, phaseTag, phaseLabel, error) {
         const statusByCode = {
             STALE_RESULT: 'stale',
             BEDROCK_READ_TIMEOUT: 'bedrock_timeout',
             MODEL_ENDPOINT_ERROR: 'model_endpoint_error',
+            SAVED_RESULT_SHAPE_ERROR: 'failed',
+            PARSE_ERROR: 'failed',
         };
         run.status = statusByCode[error.workflowCode] || 'failed';
         run.lastError = error.message;
+        run.lastPhaseIssue = buildBatchPhaseFailureIssue(phaseTag, error);
         appendBatchLog(`${phaseLabel} 실패: ${error.message}`, 'error');
         persistBatchRun(run);
         renderBatchRun();
@@ -726,7 +760,7 @@
                 const execution = await executeBatchPhaseTask(run, phaseTag, phaseLabel);
                 handleBatchPhaseSuccess(run, phaseTag, phaseLabel, execution);
             } catch (error) {
-                handleBatchPhaseFailure(run, phaseLabel, error);
+                handleBatchPhaseFailure(run, phaseTag, phaseLabel, error);
             }
         }); // withBatchLock
     }

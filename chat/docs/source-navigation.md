@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.36)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.37)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -781,7 +781,8 @@ executeBatchPhaseTask
 |---|---:|---|
 | `summarizeSavedResultShape` | `05-batch-compact-helpers.js` | 저장본 raw를 직접 노출하지 않고 top-level type, keys, phase, attempt_id, compact 배열 개수, parse error 요약만 만든다 |
 | `formatSavedResultShapeSummary` | `05-batch-compact-helpers.js` | `json=object, keys=..., phase=...` 형태의 짧은 batch log 문자열로 변환한다 |
-| `waitForExpectedBatchResult` | `15-batch-state.js` | 각 readback attempt 로그에 shape summary를 붙여 `phase=미확인` 원인을 추적한다 |
+| `classifySavedResultShapeIssue` | `05-batch-compact-helpers.js` | expected Phase JSON 객체가 아니거나 `phase`/`attempt_id`가 없으면 validation 이전 구조 오류로 분류한다 |
+| `waitForExpectedBatchResult` | `15-batch-state.js` | 각 readback attempt 로그에 shape summary를 붙이고, 구조 오류는 `SAVED_RESULT_SHAPE_ERROR`로 fail-fast 처리한다 |
 | `buildPhase3CompactPrompt` | `15-batch-state.js` | UI상 Phase 2 실행이 내부 JSON `phase:"3"`을 써야 하고, 현재 `attempt_id`를 echo해야 함을 schema 예시에 명시한다 |
 
 현재 연결:
@@ -792,7 +793,9 @@ waitForExpectedBatchResult
 -> parseWorkflowJson(raw, expectedPhase)
 -> summarizeSavedResultShape(raw, expectedPhase)
 -> formatSavedResultShapeSummary
+-> classifySavedResultShapeIssue
 -> appendBatchLog(... json=..., keys=..., phase=..., attempt=...)
+-> 구조 오류면 makeWorkflowError("SAVED_RESULT_SHAPE_ERROR")
 ```
 
 ---
@@ -864,8 +867,9 @@ buildPhase*CompactPrompt
 | `batchValidationView` | `16-modal/01-template.js` | 진단 상세 펼침 여부를 메모리에서만 보관한다 |
 | `.tw-batch-validation-panel` | `16-modal/01-template.js` | 실패 validation이 있을 때만 보이는 batch sidebar 진단 컨테이너 |
 | `buildBatchValidationDiagnostics` | `17-handlers/04-batch-render.js` | Phase별 `parsed + validation`에서 누락/외부/중복/스키마 문제와 위치를 진단 객체로 만든다 |
+| `buildSavedResultShapeDiagnostic` | `17-handlers/04-batch-render.js` | validation 객체가 없는 저장본 구조 오류를 sidebar 진단 카드로 변환한다 |
 | `formatBatchValidationDiagnosticReport` | `17-handlers/04-batch-render.js` | 작업자가 복사해 공유할 수 있는 짧은 검증 리포트를 만든다 |
-| `buildBatchValidationDiagnosticsForRun` | `17-handlers/04-batch-render.js` | active run의 실패 Phase 진단 목록을 만든다 |
+| `buildBatchValidationDiagnosticsForRun` | `17-handlers/04-batch-render.js` | active run의 실패 Phase 진단과 `lastPhaseIssue` 기반 저장본 구조 진단 목록을 만든다 |
 | `renderBatchValidationProcedureHtml` | `17-handlers/04-batch-render.js` | `검증 절차 시작` 이후 카드 안에 표시할 작업자 확인 절차를 만든다 |
 | `renderBatchValidationPanel` | `17-handlers/04-batch-render.js` | 진단 카드, 상세 문제 ID, 복사/로그 이동 버튼을 렌더한다 |
 | `onBatchValidationPanelClick` | `17-handlers/04-batch-render.js` | 상세 토글, 리포트 복사, 로그 탭 필터 이동을 처리한다 |
@@ -879,6 +883,7 @@ renderBatchRun
 -> renderBatchSummaryCards
 -> renderBatchValidationPanel
    -> buildBatchValidationDiagnosticsForRun
+      -> buildSavedResultShapeDiagnostic (validation 이전 구조 오류)
       -> buildBatchValidationDiagnostics
          -> collectPhaseIdLocations
          -> summarizeValidationIssues
@@ -894,6 +899,7 @@ tw-batch-validation-panel click
 주의:
 - 이 패널은 자동 수정, 중복 제거, LLM 재호출을 수행하지 않는다.
 - Phase 1은 `groups[].ids`, Phase 2는 `translations[].id`, Phase 3은 `revisions[].id` 위치를 기준으로 표시한다.
+- 저장본 구조 오류 카드는 위치 정보 대신 `json=array`, `phase 없음`, `attempt 없음` 같은 구조 요약과 재실행 안내를 표시한다.
 
 ---
 
