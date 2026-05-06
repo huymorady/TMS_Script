@@ -662,7 +662,7 @@ test("batch phase runner delegates workflow steps to focused helpers", () => {
 
   [
     "validateBatchPhaseStart(run, phaseTag, phaseLabel)",
-    "await confirmBatchStorageOverwrite(run, phaseLabel)",
+    "await confirmBatchStorageOverwrite(run, phaseTag, phaseLabel)",
     "await confirmBatchOverridePreservation(run, phaseTag, phaseLabel)",
     "const execution = await executeBatchPhaseTask(run, phaseTag, phaseLabel)",
     "handleBatchPhaseSuccess(run, phaseTag, phaseLabel, execution)",
@@ -1293,8 +1293,8 @@ test("batch API retry contracts are explicit", () => {
   ].forEach((signature) => {
     assert.ok(compact.includes(signature), `${signature} should be defined`);
   });
-  assert.ok(batchState.includes("const shape = summarizeSavedResultShape(raw, expectedPhase)"));
-  assert.ok(batchState.includes("const shapeSummary = formatSavedResultShapeSummary(shape)"));
+  assert.ok(batchState.includes("summarizeSavedResultShape(raw, expectedPhase)"));
+  assert.ok(batchState.includes("formatSavedResultShapeSummary(shape)"));
   assert.ok(
     batchState.includes("const expectedPhaseLabel = phaseDisplayLabel(expectedPhase)"),
     "result polling should keep user-facing Phase labels separate from internal phase tags",
@@ -1304,12 +1304,28 @@ test("batch API retry contracts are explicit", () => {
     "shape issue classifier should be exposed for local tests",
   );
   assert.ok(
-    batchState.includes('`  "attempt_id": "${attemptId || \'att_xxx\'}",`'),
-    "Phase 2 compact prompt schema should show the current attempt_id in the JSON example",
+    batchState.includes("# Phase 2 TSV output contract"),
+    "Phase 2 prompt should advertise the TSV output contract",
   );
   assert.ok(
-    batchState.includes('UI 이름은 Phase 2이지만, JSON phase 필드는 반드시 "3"'),
-    "Phase 2 compact prompt should explicitly disambiguate UI label and JSON phase",
+    batchState.includes("# Phase 3 TSV output contract"),
+    "Phase 3 prompt should advertise the TSV output contract",
+  );
+  assert.ok(
+    batchState.includes("NO_CHANGES"),
+    "Phase 3 prompt should allow NO_CHANGES",
+  );
+  assert.ok(
+    batchState.includes("parseBatchPhaseOutput(raw, expectedPhase"),
+    "result polling should route Phase 2/3 output through parseBatchPhaseOutput",
+  );
+  assert.ok(
+    batchActions.includes("parseBatchPhaseOutput(raw, run.lastExpectedPhase"),
+    "manual refetch should route Phase 2/3 output through parseBatchPhaseOutput",
+  );
+  assert.ok(
+    batchActions.includes("parseBatchPhaseOutput(cellSnapshot.raw, phaseTag"),
+    "overwrite guard should recognize current Phase 2/3 TSV workflow output",
   );
 });
 
@@ -1325,7 +1341,7 @@ test("batch TB wording is current-batch scoped", () => {
   assert.ok(!batchActions.includes("파일 전체 TB 용어"));
 });
 
-test("batch prompt input uses TSV blocks while keeping JSON output contracts", () => {
+test("batch prompt input uses TSV blocks and Phase 2/3 TSV output contracts", () => {
   const compact = readCompactHelpersSource();
   const batchState = readBatchStateSource();
   const hotkeys = readHotkeysSource();
@@ -1353,7 +1369,12 @@ test("batch prompt input uses TSV blocks while keeping JSON output contracts", (
   assert.ok(!batchState.includes("`- Context: ${seg.context}`"), "batch segment prompt should omit opaque Context values");
   assert.ok(!batchState.includes("JSON.stringify(run.phase12.parsed, null, 2)"), "Phase 1 prior result should not use pretty JSON input");
   assert.ok(!batchState.includes("JSON.stringify(run.phase3.parsed, null, 2)"), "Phase 2 prior result should not use pretty JSON input");
-  assert.ok(batchState.includes('```json'), "output contract examples should remain JSON");
+  assert.ok(batchState.includes("# Phase 2 TSV output contract"), "Phase 2 output contract should be TSV");
+  assert.ok(batchState.includes("'id\\tt'"), "Phase 2 TSV example should include id/t header");
+  assert.ok(batchState.includes("# Phase 3 TSV output contract"), "Phase 3 output contract should be TSV");
+  assert.ok(batchState.includes("'id\\tt\\tr'"), "Phase 3 TSV example should include id/t/r header");
+  assert.ok(batchState.includes("NO_CHANGES"), "Phase 3 output contract should allow NO_CHANGES");
+  assert.ok(!batchState.includes("모든 Allowed IDs가 정확히 하나의 revisions[] 항목에 포함되어야 합니다."), "Phase 3 prompt should not require unchanged IDs in TSV output");
 });
 
 test("batch validation diagnostics expose an explicit procedure start action", () => {
@@ -1825,8 +1846,16 @@ test("prompt config and category snapshots are migration backed", () => {
   });
 
   [
-    "const BATCH_PHASE_PROMPT_CONFIG_VERSION = 1",
+    "const BATCH_PHASE_PROMPT_CONFIG_VERSION = 2",
     "const BATCH_PHASE_PROMPT_CONFIG_DEFAULT",
+    "JSON/TSV/NO_CHANGES",
+    "contract 밖의 자유 서술",
+    "리터럴 \\\\n",
+    "function isLegacyJsonOnlyPhaseFrame(",
+    "function isLegacyJsonOnlyPhaseDefault(",
+    "function isLegacyJsonOnlyBatchPhasePrompt(",
+    "!isLegacyJsonOnlyBatchPhasePrompt(k, v[k])",
+    "!isLegacyJsonOnlyBatchPhasePrompt(k, map[k])",
     "function normalizeBatchPhasePromptConfig(",
     "function loadBatchPhasePromptConfig(",
     "function saveBatchPhasePromptConfig(",
@@ -1839,6 +1868,13 @@ test("prompt config and category snapshots are migration backed", () => {
   ].forEach((snippet) => {
     assert.ok(prompts.includes(snippet), `prompts should include ${snippet}`);
   });
+
+  const frameStart = prompts.indexOf("const BATCH_PHASE_FRAME_FALLBACK");
+  const frameEnd = prompts.indexOf("const BATCH_PHASE_PROMPT_DEFAULT_FALLBACKS");
+  assert.ok(frameStart >= 0 && frameEnd > frameStart, "frame fallback block should be locatable");
+  const frameBlock = prompts.slice(frameStart, frameEnd);
+  assert.ok(!frameBlock.includes("출력은 단일 JSON 한 개만 허용"), "shared phase frame should not force JSON for TSV phases");
+  assert.ok(!frameBlock.includes("attempt_id를 응답 JSON 최상위"), "shared phase frame should not force attempt_id echo for TSV phases");
 
   assert.ok(
     batchState.includes("activeCategoryMeta: createCategorySnapshotMeta([])") &&

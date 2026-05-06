@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.38 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.39 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)와 Oracle 보조 리뷰(2026-05-06)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -64,6 +64,7 @@
 |---|---|---|---|
 | 후속 | 프롬프트 크기 | `SEGMENTS_TSV.id`와 별도 `Allowed IDs` 목록이 현재 중복된다. 다만 최근 로그에서 out-of-scope ID가 실제로 나왔기 때문에 이번 TSV 전환에서는 안전 가드로 유지한다 | 실화면에서 Phase 1/2/3 TSV 입력이 안정적으로 검증된 뒤, 별도 패치로 `Allowed IDs` 제거 또는 축약 여부를 판단 |
 | 후속 | 실패 복구 | v0.8.38은 validation 이전 저장본 구조 오류와 일부 로컬 보정 가능한 Phase 결과를 구분하지만, 실패한 부분만 LLM 재검증/부분 수정하는 흐름은 아직 미구현이다 | 진단 리포트 기반으로 재호출 prompt와 적용 범위를 별도 계획 문서에서 설계 |
+| 후속 | TSV 줄바꿈 | v0.8.39는 Phase 2/3 출력 contract를 TSV로 낮추고 literal `\n` 사용을 지시하지만, 모델이 실제 줄바꿈으로 TSV 행을 깨는 경우의 적극 복구는 아직 확장하지 않았다 | 실로그에서 실제 줄바꿈 파손이 반복되면 multiline TSV repair를 별도 패치로 설계 |
 
 ### §16 / §17 (UI · 핸들러)
 | 라인 | 분류 | 내용 | 권장 |
@@ -141,6 +142,7 @@
 | §16/§17 0.8.36 | 검증 UX | 검증 실패 진단 패널에 `검증 절차 시작` 버튼을 추가해 문제 ID를 펼치고, 작업자가 확인 절차를 시작했다는 로그와 절차 안내를 남김. 자동 수정이나 LLM 재호출은 수행하지 않음 |
 | §5/§15/§17 0.8.37 | 저장본 구조 진단 | `json=array`, `phase 없음`, `attempt 없음`처럼 validation 객체 생성 전 실패하는 저장본 구조 오류를 `SAVED_RESULT_SHAPE_ERROR`로 분류하고, batch sidebar 진단 카드와 재실행 안내를 표시 |
 | §5/§17 0.8.38 | 검증 보정 | Phase 2/3 결과에서 모델이 실제 줄바꿈/탭을 출력한 경우 원문에 `\n`, `\r`, `\t` 리터럴 토큰이 있을 때만 parsed 결과를 escaped 문자열로 정규화하고 `repair` metadata를 남긴다. TB target의 `장비/장착` 같은 slash 표기는 대체 후보로 풀어 둘 중 하나라도 있으면 누락 경고로 보지 않는다 |
+| §5/§9/§15/§17 0.8.39 | 출력 계약 완화 | Phase 2/3 모델 출력 계약을 strict JSON wrapper에서 단순 TSV로 전환했다. readback 계층의 `parseBatchPhaseOutput()`이 TSV 또는 legacy JSON을 내부 canonical JSON으로 감싼 뒤 기존 validator에 넘긴다. Phase 2 `gid`는 Phase 1에서, Phase 3 keep row는 Phase 2에서 스크립트가 채운다. 기존 LS 저장 슬롯에 남은 JSON-only Phase 2/3 프롬프트는 무시해 새 TSV 기본값으로 폴백한다 |
 
 ---
 

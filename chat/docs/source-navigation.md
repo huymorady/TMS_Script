@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.38)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.39)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -77,7 +77,7 @@
 | §2 | `sections/02-utils.js` | DOM helper, localStorage helper, 손상 LS 격리/정리, logging, masking, confirm modal |
 | §3 | `sections/03-activity.js` | activity ring, activity meta copy, debug activity surface |
 | §4 | `sections/04-api.js` | TMS API wrapper, task poll, task failure masking, saved result readback |
-| §5 | `sections/05-batch-compact-helpers.js` | batch JSON parsing, prompt TSV formatting, placeholder/TB/hanja validation, token pattern builder |
+| §5 | `sections/05-batch-compact-helpers.js` | batch JSON/TSV output parsing, prompt TSV formatting, placeholder/TB/hanja validation, token pattern builder |
 | §6 | `sections/06-textarea-dom.js` | TMS textarea selector/depth 탐색, strict 탐색, 값 주입 |
 | §7 | `sections/07-sessions.js` | chat session CRUD, TTL prune, workspace stats |
 | §8 | `sections/08-idb-backup.js` | IndexedDB ring backup, restore, rollback |
@@ -784,14 +784,14 @@ executeBatchPhaseTask
 | `formatSavedResultShapeSummary` | `05-batch-compact-helpers.js` | `json=object, keys=..., phase=...` 형태의 짧은 batch log 문자열로 변환한다 |
 | `classifySavedResultShapeIssue` | `05-batch-compact-helpers.js` | expected Phase JSON 객체가 아니거나 `phase`/`attempt_id`가 없으면 validation 이전 구조 오류로 분류한다 |
 | `waitForExpectedBatchResult` | `15-batch-state.js` | 각 readback attempt 로그에 shape summary를 붙이고, 구조 오류는 `SAVED_RESULT_SHAPE_ERROR`로 fail-fast 처리한다 |
-| `buildPhase3CompactPrompt` | `15-batch-state.js` | UI상 Phase 2 실행이 내부 JSON `phase:"3"`을 써야 하고, 현재 `attempt_id`를 echo해야 함을 schema 예시에 명시한다 |
+| `buildPhase3CompactPrompt` | `15-batch-state.js` | UI상 Phase 2 실행 prompt를 만든다. v0.8.39부터 모델 출력은 `id<TAB>t` TSV이고 내부 JSON `phase:"3"`은 readback parser가 구성한다 |
 
 현재 연결:
 
 ```text
 waitForExpectedBatchResult
 -> fetchSavedResultSnapshot
--> parseWorkflowJson(raw, expectedPhase)
+-> parseWorkflowJson(raw, expectedPhase) 또는 parseBatchPhaseOutput(raw, expectedPhase, context)
 -> summarizeSavedResultShape(raw, expectedPhase)
 -> formatSavedResultShapeSummary
 -> classifySavedResultShapeIssue
@@ -801,7 +801,7 @@ waitForExpectedBatchResult
 
 ---
 
-## v0.8.33 / v0.8.34 / v0.8.38 validation repair + prompt TSV 지도
+## v0.8.33 / v0.8.34 / v0.8.38 / v0.8.39 validation repair + prompt/output TSV 지도
 
 위치:
 - `src/cat-tool-chat/sections/05-batch-compact-helpers.js`
@@ -823,6 +823,12 @@ waitForExpectedBatchResult
 | `formatBatchTbSummary` | `05-batch-compact-helpers.js` | batch TB 요약을 `BATCH_TB_TSV`로 렌더링한다 |
 | `formatPhase12ResultTsv` | `05-batch-compact-helpers.js` | Phase 1 확정 group 결과를 다음 prompt용 `PHASE1_GROUPS_TSV`로 축약한다 |
 | `formatPhase3ResultTsv` | `05-batch-compact-helpers.js` | Phase 2 확정 translation 결과를 review prompt용 `PHASE2_TRANSLATIONS_TSV`로 축약한다 |
+| `parseBatchPhaseOutput` | `05-batch-compact-helpers.js` | Phase 2/3 readback raw를 legacy JSON 또는 TSV로 해석하고 내부 canonical JSON으로 감싼다 |
+| `wrapPhase2TsvOutput` | `05-batch-compact-helpers.js` | `id<TAB>t` TSV를 `phase:"3"` translations 배열로 변환하고, `gid`는 Phase 1 group map에서 붙인다 |
+| `wrapPhase3TsvOutput` | `05-batch-compact-helpers.js` | changed-only TSV 또는 `NO_CHANGES`를 `phase:"4+5"` revisions 배열로 변환하고, 생략 ID는 keep revision으로 채운다 |
+| `buildBatchPhaseOutputDiagnostics` | `05-batch-compact-helpers.js` | readback output의 rows/missing/extra/duplicate/malformed 수를 로그용으로 요약한다 |
+| `isLegacyJsonOnlyBatchPhasePrompt` | `09-prompts.js` | 예전 LS 저장 슬롯의 Phase 2/3 JSON-only 지시를 runtime prompt에서 제외한다 |
+| `getBatchPhaseOutputParseContext` | `15-batch-state.js` | TSV wrapping에 필요한 attempt ID, Phase 1/2 parsed 결과, expected IDs를 한 객체로 만든다 |
 | `__TMS_TEST_EXPORTS__` | `21-hotkeys-debug.js` | repair/TSV helper를 로컬 순수 테스트에서 직접 호출할 수 있게 노출한다 |
 
 현재 연결:
@@ -836,6 +842,10 @@ onBatchCollect
 -> appendBatchLog("배치 TB 용어 ...")
 
 executeBatchPhaseTask
+-> waitForExpectedBatchResult
+   -> parseBatchPhaseOutput(Phase 2/3)
+      -> legacy JSON이면 기존 parsed 유지
+      -> TSV면 script가 attempt_id/phase/gid/keep revision을 채움
 -> tryNormalizeParsedEscapedControlTokens
 -> validateParsedPhase
 -> tryRepairParsedPhase
@@ -847,14 +857,18 @@ buildPhase*CompactPrompt
 -> formatBatchTbSummary
 -> formatBatchSegmentList
 -> formatPhase12ResultTsv / formatPhase3ResultTsv
--> 출력 contract 예시는 compact JSON 유지
+-> Phase 1 output contract는 compact JSON 유지
+-> Phase 2/3 output contract는 TSV / NO_CHANGES 사용
 ```
 
 주의:
 - repair는 missing/duplicate/wrong phase/parse/freshness 실패에는 적용하지 않는다.
 - escaped control token 보정은 source에 `\n`, `\r`, `\t` 리터럴 토큰이 있을 때만 적용한다. 일반 줄바꿈 의도까지 임의로 바꾸지 않는다.
 - `Allowed IDs`는 `SEGMENTS_TSV.id`와 중복되지만, 실화면 TSV 안정화 전까지 out-of-scope ID 방지용으로 유지한다.
-- TSV는 입력 압축만 담당한다. 저장된 phase 결과와 validator 계약은 JSON 구조 그대로 유지한다.
+- TSV는 prompt 입력과 Phase 2/3 모델-facing 출력에 사용한다. 저장된 phase 결과와 validator 계약은 JSON 구조 그대로 유지한다.
+- Phase 2 `gid`와 Phase 3 keep revision은 모델에게 다시 요구하지 않고 readback parser가 확정된 이전 phase 결과에서 채운다.
+- 사용자가 0.8.39 이전에 저장해 둔 Phase 2/3 JSON-only 슬롯은 `loadBatchPhasePrompts()`에서 무시되어 TSV 기본 seed로 폴백한다.
+- 실제 multiline TSV repair는 아직 후속 과제다. 현재 prompt는 literal `\n` 사용만 요구한다.
 
 ---
 

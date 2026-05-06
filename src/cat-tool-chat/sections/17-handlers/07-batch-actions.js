@@ -567,9 +567,31 @@
         return true;
     }
 
-    async function confirmBatchStorageOverwrite(run, phaseLabel) {
+    function isWorkflowLikeBatchOutputForPhase(run, phaseTag, cellSnapshot) {
+        const raw = cellSnapshot?.raw || '';
+        if (!raw) return true;
+        try {
+            const parsed = parseWorkflowJson(raw);
+            return ['1+2', '3', '4+5'].includes(parsed?.phase);
+        } catch (_) { /* TSV fallback below */ }
+
+        if (!isTsvBatchOutputPhase(phaseTag)) return false;
+        try {
+            const parsedOutput = parseBatchPhaseOutput(cellSnapshot.raw, phaseTag, getBatchPhaseOutputParseContext(run, phaseTag));
+            if (parsedOutput.sourceFormat !== 'tsv') return ['1+2', '3', '4+5'].includes(parsedOutput.parsed?.phase);
+            const diagnostics = parsedOutput.diagnostics || {};
+            const malformed = Array.isArray(diagnostics.malformedRows) ? diagnostics.malformedRows.length : 0;
+            const rows = Number(diagnostics.rowsCount) || 0;
+            const noChanges = phaseTag === '4+5' && /^NO_CHANGES\s*$/i.test(stripTsvCodeFence(raw));
+            return malformed === 0 && (rows > 0 || noChanges);
+        } catch (_) {
+            return false;
+        }
+    }
+
+    async function confirmBatchStorageOverwrite(run, phaseTag, phaseLabel) {
         // storage cell 하드 덮어쓰기 보호.
-        //   workflow JSON이 아닌 일반 번역이 들어있으면 (사람이 넣었을 가능성) 명시 수락 요구.
+        //   workflow 출력(JSON/TSV)이 아닌 일반 번역이 들어있으면 (사람이 넣었을 가능성) 명시 수락 요구.
         //   warn 로그만으로는 실수 덮어쓰기를 막기 부족하므로 hard confirm으로 막는다.
         // snapshot 조회 실패는 fail-closed.
         //   기존 catch는 dwarn만 하고 confirm을 생략한 채 진행해 사용자가
@@ -582,17 +604,11 @@
                 toast(`storage cell 조회 실패로 ${phaseLabel} 실행 중단`, 'error', 5000);
                 return false;
             }
-            const looksWorkflowJson = (() => {
-                if (!cellSnapshot.raw) return true; // 비어있으면 OK
-                try {
-                    const p = parseWorkflowJson(cellSnapshot.raw);
-                    return ['1+2', '3', '4+5'].includes(p?.phase);
-                } catch { return false; }
-            })();
-            if (cellSnapshot.raw && !looksWorkflowJson) {
+            const looksWorkflowOutput = isWorkflowLikeBatchOutputForPhase(run, phaseTag, cellSnapshot);
+            if (cellSnapshot.raw && !looksWorkflowOutput) {
                 const ok = await twConfirm({
                     title: 'storageStringId 기존 번역 덮어쓰기',
-                    message: `#${run.storageStringId} 칸에 워크플로우 JSON이 아닌 기존 번역(${cellSnapshot.raw.length}자)이 있습니다.\n${phaseLabel} 실행 결과가 이 칸을 덮어씁니다.\n\n계속할까요?`,
+                    message: `#${run.storageStringId} 칸에 워크플로우 출력이 아닌 기존 번역(${cellSnapshot.raw.length}자)이 있습니다.\n${phaseLabel} 실행 결과가 이 칸을 덮어씁니다.\n\n계속할까요?`,
                     danger: true,
                 });
                 if (!ok) {
@@ -778,7 +794,7 @@
             const run = ensureBatchRun();
             const phaseLabel = phaseDisplayLabel(phaseTag);
             if (!validateBatchPhaseStart(run, phaseTag, phaseLabel)) return;
-            if (!await confirmBatchStorageOverwrite(run, phaseLabel)) return;
+            if (!await confirmBatchStorageOverwrite(run, phaseTag, phaseLabel)) return;
             if (!await confirmBatchOverridePreservation(run, phaseTag, phaseLabel)) return;
 
             try {
@@ -814,7 +830,22 @@
                 throw makeWorkflowError(savedIssue.message, savedIssue.type);
             }
 
-            let parsed = parseWorkflowJson(raw, run.lastExpectedPhase);
+            let parsed = null;
+            let parsedResult = null;
+            if (run.lastExpectedPhase === '1+2') {
+                parsed = parseWorkflowJson(raw, run.lastExpectedPhase);
+            } else {
+                parsedResult = parseBatchPhaseOutput(raw, run.lastExpectedPhase, getBatchPhaseOutputParseContext(run, run.lastExpectedPhase));
+                const tsvMalformedIssue = getTsvMalformedOnlyIssue(parsedResult);
+                if (tsvMalformedIssue) {
+                    throw makeWorkflowError(
+                        formatTsvMalformedOnlyMessage(phaseDisplayLabel(run.lastExpectedPhase), tsvMalformedIssue),
+                        'PARSE_ERROR',
+                        { expectedPhase: run.lastExpectedPhase, batchOutputDiagnostics: parsedResult.diagnostics }
+                    );
+                }
+                parsed = parsedResult.parsed;
+            }
             const staleCandidates = [
                 getRawForPhase(run, run.lastExpectedPhase),
                 run.initialStorageRaw || '',

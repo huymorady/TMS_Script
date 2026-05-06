@@ -86,6 +86,7 @@
         globalThis.__TMS_TEST_EXPORTS__ = {
             // validators
             validatePhase12Compact, validatePhase3Compact, validatePhase45Compact, computeTranslationWarnings,
+            parseBatchPhaseOutput,
             extractPlaceholders, analyzeIdCoverage, normalizeId,
             classifyCoverageRepair, repairParsedPhaseExtraIds, repairParsedEscapedControlTokens,
             summarizeSavedResultShape, formatSavedResultShapeSummary, classifySavedResultShapeIssue,

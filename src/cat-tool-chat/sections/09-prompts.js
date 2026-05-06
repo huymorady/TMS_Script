@@ -79,17 +79,17 @@
     };
     // 모든 Phase 슬롯 위에 자동 prepend되는 frame의 안전 fallback.
     //   실제 런타임 값은 LS_KEYS.BATCH_PHASE_PROMPT_CONFIG에서 정규화해 읽는다.
-    //   역할 1줄 + 하드 출력 규칙(5 safety guarantees). 슬롯 본문에서 중복 작성 금지.
+    //   역할 1줄 + 하드 출력 규칙(5 safety guarantees). 실제 출력 형식은 Phase별 output contract가 정한다.
     const BATCH_PHASE_FRAME_FALLBACK = [
         '# 역할',
         '너는 중국어(zh-Hans) → 한국어(ko) 게임 번역 전문가다. 아래 단계 지시에 따라 작업한다.',
         '',
         '# 하드 출력 규칙 (모든 응답에 항상 적용)',
-        '1. 출력은 단일 JSON 한 개만 허용. markdown 헤더, 설명문, ```json 펜스, 추가 텍스트 금지.',
-        '2. 응답 JSON의 모든 id는 입력 "Allowed IDs" 안의 값과 정확히 일치해야 한다. 누락·추가·추정 ID 금지.',
+        '1. 현재 Phase의 output contract에 지정된 형식만 출력한다. JSON/TSV/NO_CHANGES 중 contract가 허용한 형식만 사용한다.',
+        '2. 모든 id는 입력 "Allowed IDs" 안의 값과 정확히 일치해야 한다. 누락·추가·추정 ID 금지.',
         '3. placeholder, HTML/XML 태그, 변수 토큰, 숫자, URL은 원문을 1:1 보존한다.',
-        '4. 입력에서 지정한 attempt_id를 응답 JSON 최상위에 "attempt_id" 필드로 그대로 복사한다.',
-        '5. 본문 외 reason, summary, notes, warnings, next_step 등 자유 서술 필드 금지. (스키마에 정의된 것만 허용)',
+        '4. markdown 헤더, 설명문, 코드펜스, summary, notes, warnings, next_step 등 contract 밖의 자유 서술은 금지.',
+        '5. 줄바꿈이 필요한 번역문은 실제 줄바꿈 대신 리터럴 \\n으로 쓴다.',
     ].join('\n');
     // 디폴트 시드 fallback: 사용자가 슬롯을 비워두고 config도 없으면 이 본문이 사용된다.
     //   Frame과 builder의 extraBlocks(스키마/Allowed IDs/직전 raw)와 결합되어 최종 프롬프트가 된다.
@@ -138,7 +138,7 @@
             '',
             '## 목표',
             '- Phase 2 번역을 점검해 필요할 때만 수정한다. 처음부터 다시 번역하지 마라.',
-            '- 문제 없으면 {"t": null, "r": []}. 수정이 필요할 때만 t에 최종 한국어, r에 사유 코드 배열.',
+            '- 수정이 필요한 ID만 TSV에 출력한다. 문제 없으면 NO_CHANGES만 출력한다.',
             '',
             '## 점검 항목 (체크리스트)',
             '- term: TB 사전 용어 일치 / 누락된 사전 용어 적용',
@@ -153,25 +153,53 @@
             '- placeholder/숫자/URL은 Phase 2 결과의 원문 토큰을 그대로 유지.',
         ].join('\n'),
     });
-    const BATCH_PHASE_PROMPT_CONFIG_VERSION = 1;
+    const BATCH_PHASE_PROMPT_CONFIG_VERSION = 2;
     const BATCH_PHASE_PROMPT_CONFIG_DEFAULT = Object.freeze({
         version: BATCH_PHASE_PROMPT_CONFIG_VERSION,
         frame: BATCH_PHASE_FRAME_FALLBACK,
         defaults: BATCH_PHASE_PROMPT_DEFAULT_FALLBACKS,
     });
+    function isLegacyJsonOnlyPhaseFrame(value) {
+        return /출력은 단일 JSON 한 개만 허용|attempt_id를 응답 JSON 최상위/.test(String(value || ''));
+    }
+    function isLegacyJsonOnlyPhaseDefault(slot, value) {
+        const text = String(value || '');
+        if (!text.trim()) return true;
+        if (slot === 'phase3') {
+            return /compact JSON|translations\[\]|JSON phase 필드|응답 JSON/.test(text);
+        }
+        if (slot === 'phase45') {
+            return /revisions\[\]|\{"t": null, "r": \[\]\}|JSON/.test(text);
+        }
+        return false;
+    }
+    function isLegacyJsonOnlyBatchPhasePrompt(slot, value) {
+        const text = String(value || '');
+        if (!text.trim()) return false;
+        if (slot === 'phase3') {
+            return /compact JSON|translations\[\]|JSON phase 필드|응답 JSON|attempt_id/.test(text);
+        }
+        if (slot === 'phase45') {
+            return /compact JSON|revisions\[\]|\{"t": null, "r": \[\]\}|응답 JSON|attempt_id/.test(text);
+        }
+        return false;
+    }
     function normalizeBatchPhasePromptConfig(raw) {
         const src = (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+        const version = Number(src.version) || 0;
         const rawDefaults = (src.defaults && typeof src.defaults === 'object' && !Array.isArray(src.defaults))
             ? src.defaults
             : {};
         const defaults = {};
         for (const slot of BATCH_PHASE_SLOT_KEYS) {
             const value = rawDefaults[slot];
-            defaults[slot] = (typeof value === 'string')
+            const shouldUseStored = (typeof value === 'string')
+                && !(version < BATCH_PHASE_PROMPT_CONFIG_VERSION && isLegacyJsonOnlyPhaseDefault(slot, value));
+            defaults[slot] = shouldUseStored
                 ? value
                 : (BATCH_PHASE_PROMPT_CONFIG_DEFAULT.defaults[slot] || '');
         }
-        const frame = (typeof src.frame === 'string' && src.frame.trim())
+        const frame = (typeof src.frame === 'string' && src.frame.trim() && !isLegacyJsonOnlyPhaseFrame(src.frame))
             ? src.frame
             : BATCH_PHASE_PROMPT_CONFIG_DEFAULT.frame;
         return {
@@ -208,14 +236,14 @@
         if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
         const out = {};
         for (const k of BATCH_PHASE_SLOT_KEYS) {
-            if (typeof v[k] === 'string') out[k] = v[k];
+            if (typeof v[k] === 'string' && !isLegacyJsonOnlyBatchPhasePrompt(k, v[k])) out[k] = v[k];
         }
         return out;
     }
     function saveBatchPhasePrompts(map) {
         const out = {};
         for (const k of BATCH_PHASE_SLOT_KEYS) {
-            if (map && typeof map[k] === 'string') out[k] = map[k];
+            if (map && typeof map[k] === 'string' && !isLegacyJsonOnlyBatchPhasePrompt(k, map[k])) out[k] = map[k];
         }
         return lsSet(LS_KEYS.BATCH_PHASE_PROMPTS, out);
     }

@@ -514,6 +514,226 @@
         throw firstError || new Error('JSON 파싱 실패 — 유효한 후보 없음');
     }
 
+    function stripTsvCodeFence(text) {
+        return String(text || '')
+            .trim()
+            .replace(/^```(?:tsv|text)?\s*/i, '')
+            .replace(/```\s*$/i, '')
+            .trim();
+    }
+
+    function parseSimpleTsvRows(rawText) {
+        const text = stripTsvCodeFence(rawText);
+        if (/^NO_CHANGES\s*$/i.test(text)) {
+            return { rows: [], noChanges: true, malformedRows: [] };
+        }
+
+        const entries = text
+            .split(/\r?\n/)
+            .map((line, index) => ({ text: line.trimEnd(), lineNumber: index + 1 }))
+            .filter(entry => entry.text.trim())
+            .filter(entry => !entry.text.trimStart().startsWith('#'));
+        if (!entries.length) return { rows: [], noChanges: false, malformedRows: [] };
+
+        const first = entries[0].text.split('\t').map(cell => cell.trim().toLowerCase());
+        const hasHeader = first.includes('id') && first.includes('t');
+        const header = hasHeader ? first : ['id', 't', 'r'];
+        const body = hasHeader ? entries.slice(1) : entries;
+        const idIndex = header.indexOf('id');
+        const tIndex = header.indexOf('t');
+        const rIndex = header.indexOf('r');
+        const rows = [];
+        const malformedRows = [];
+
+        for (const entry of body) {
+            const cols = entry.text.split('\t');
+            const requiredMax = Math.max(idIndex, tIndex);
+            if (idIndex < 0 || tIndex < 0 || cols.length <= requiredMax) {
+                malformedRows.push({ line: entry.lineNumber, text: limitDiagnosticText(entry.text, 120) });
+                continue;
+            }
+            const rawId = String(cols[idIndex] ?? '').trim();
+            const id = normalizeId(rawId);
+            if (rawId === '' || id === '') {
+                malformedRows.push({ line: entry.lineNumber, text: limitDiagnosticText(entry.text, 120) });
+                continue;
+            }
+            rows.push({
+                id,
+                t: String(cols[tIndex] ?? ''),
+                r: rIndex >= 0 && cols.length > rIndex ? String(cols[rIndex] ?? '') : '',
+            });
+        }
+
+        return { rows, noChanges: false, malformedRows };
+    }
+
+    function buildPhase12GroupById(phase12) {
+        const out = new Map();
+        for (const group of (phase12?.groups || [])) {
+            for (const id of (group?.ids || [])) {
+                out.set(normalizeId(id), String(group?.gid ?? ''));
+            }
+        }
+        return out;
+    }
+
+    function buildPhase3TranslationById(phase3) {
+        return new Map((phase3?.translations || []).map(item => [normalizeId(item?.id), item]));
+    }
+
+    function getPhase12Ids(phase12) {
+        const out = [];
+        for (const group of (phase12?.groups || [])) {
+            for (const id of (group?.ids || [])) out.push(normalizeId(id));
+        }
+        return out;
+    }
+
+    function getPhase3Ids(phase3) {
+        return (phase3?.translations || []).map(item => normalizeId(item?.id));
+    }
+
+    function getBatchPhaseExpectedIds(phaseTag, context = {}) {
+        const explicit = Array.isArray(context.expectedIds) ? context.expectedIds.map(normalizeId) : [];
+        if (explicit.length) return explicit;
+        if (phaseTag === '3') return getPhase12Ids(context.phase12);
+        if (phaseTag === '4+5') return getPhase3Ids(context.phase3);
+        return [];
+    }
+
+    function parseReasonCodes(raw) {
+        return String(raw || '')
+            .split(',')
+            .map(part => part.trim())
+            .filter(Boolean);
+    }
+
+    function buildBatchPhaseOutputDiagnostics(rowIds, expectedIds, malformedRows, opts = {}) {
+        const ids = (rowIds || []).map(normalizeId);
+        const expected = (expectedIds || []).map(normalizeId);
+        const coverage = analyzeIdCoverage(expected, ids);
+        return {
+            rowsCount: ids.length,
+            extraIds: coverage.extra,
+            duplicateIds: coverage.duplicates,
+            missingIds: opts.allowOmissions ? [] : coverage.missing,
+            malformedRows: malformedRows || [],
+        };
+    }
+
+    function getParsedBatchPhaseRowIds(phaseTag, parsed) {
+        if (phaseTag === '3') return (parsed?.translations || []).map(item => normalizeId(item?.id));
+        if (phaseTag === '4+5') return (parsed?.revisions || []).map(item => normalizeId(item?.id));
+        return [];
+    }
+
+    function wrapPhase2TsvOutput(rawText, context = {}) {
+        const parsedTsv = parseSimpleTsvRows(rawText);
+        const expectedIds = getBatchPhaseExpectedIds('3', context);
+        const groupById = buildPhase12GroupById(context.phase12);
+        const translations = parsedTsv.rows.map(row => ({
+            id: row.id,
+            gid: groupById.get(row.id) || '',
+            t: row.t,
+        }));
+        return {
+            parsed: {
+                attempt_id: String(context.attemptId ?? context.attempt_id ?? ''),
+                phase: '3',
+                translations,
+            },
+            sourceFormat: 'tsv',
+            diagnostics: buildBatchPhaseOutputDiagnostics(
+                parsedTsv.rows.map(row => row.id),
+                expectedIds,
+                parsedTsv.malformedRows
+            ),
+        };
+    }
+
+    function buildPhase3RevisionFromRow(row, phase3ById) {
+        const original = phase3ById.get(row.id);
+        return {
+            id: row.id,
+            gid: String(original?.gid ?? ''),
+            t: row.t,
+            r: parseReasonCodes(row.r),
+        };
+    }
+
+    function wrapPhase3TsvOutput(rawText, context = {}) {
+        const parsedTsv = parseSimpleTsvRows(rawText);
+        const expectedIds = getBatchPhaseExpectedIds('4+5', context);
+        const phase3ById = buildPhase3TranslationById(context.phase3);
+        const rowsById = new Map();
+        for (const row of parsedTsv.rows) {
+            const list = rowsById.get(row.id) || [];
+            list.push(row);
+            rowsById.set(row.id, list);
+        }
+
+        const consumed = new Map();
+        const revisions = expectedIds.map(id => {
+            const rows = rowsById.get(id) || [];
+            if (rows.length) {
+                consumed.set(id, 1);
+                return buildPhase3RevisionFromRow(rows[0], phase3ById);
+            }
+            const original = phase3ById.get(id);
+            return {
+                id,
+                gid: String(original?.gid ?? ''),
+                t: null,
+                r: [],
+            };
+        });
+
+        for (const row of parsedTsv.rows) {
+            const used = consumed.get(row.id) || 0;
+            if (used > 0) {
+                consumed.set(row.id, used - 1);
+                continue;
+            }
+            revisions.push(buildPhase3RevisionFromRow(row, phase3ById));
+        }
+
+        return {
+            parsed: {
+                attempt_id: String(context.attemptId ?? context.attempt_id ?? ''),
+                phase: '4+5',
+                revisions,
+            },
+            sourceFormat: 'tsv',
+            diagnostics: buildBatchPhaseOutputDiagnostics(
+                parsedTsv.rows.map(row => row.id),
+                expectedIds,
+                parsedTsv.malformedRows,
+                { allowOmissions: true }
+            ),
+        };
+    }
+
+    function parseBatchPhaseOutput(rawText, phaseTag, context = {}) {
+        try {
+            const parsed = parseWorkflowJson(rawText, phaseTag);
+            const expectedIds = getBatchPhaseExpectedIds(phaseTag, context);
+            return {
+                parsed,
+                sourceFormat: 'json',
+                diagnostics: buildBatchPhaseOutputDiagnostics(
+                    getParsedBatchPhaseRowIds(phaseTag, parsed),
+                    expectedIds,
+                    []
+                ),
+            };
+        } catch (jsonError) {
+            if (phaseTag === '3') return wrapPhase2TsvOutput(rawText, context);
+            if (phaseTag === '4+5') return wrapPhase3TsvOutput(rawText, context);
+            throw jsonError;
+        }
+    }
+
     function getJsonErrorContext(text, error) {
         const message = error?.message || '';
         const match = message.match(/position\s+(\d+)/i);

@@ -81,9 +81,9 @@
         return `${stamp}${ms}-p${pid}-f${fid}-l${lid}-${rand}`;
     }
 
-    // attempt_id echo용 식별자 생성.
-    //   onRunBatchPhase 매 실행마다 새로 발급하고 prompt에 주입한다. LLM이 응답 JSON
-    //   최상위에 attempt_id를 그대로 echo하지 않으면 storage cell의 결과는 stale로 간주.
+    // attempt_id용 식별자 생성.
+    //   Phase 1 JSON은 LLM echo로 stale을 확인하고, Phase 2/3 TSV는 readback 시
+    //   스크립트가 canonical parsed 결과에 내부 부착한다.
     //   이전 실행의 결과가 storage에 그대로 남아있는 경우(LLM 미수신/타임아웃)에도
     //   `raw === previousRaw` 비교만으로는 구분 어려운 케이스를 보강한다.
     function makeAttemptId() {
@@ -433,12 +433,12 @@
 
     function buildBatchPhasePrompt(phaseTag, run, extraBlocks, finalInstruction, attemptId) {
         const tbSummaryBlock = formatBatchTbSummary(run.tbSummary || buildBatchTbSummary(run.segments));
-        // attempt_id echo 강제.
-        // Frame 규칙 #4가 attempt_id echo 의무를 이미 명시하므로 이 블록은 1줄 알림으로 축약.
-        //   builder는 [ATTEMPT_ID: x] 마커와 짧은 reminder만 남긴다.
-        const attemptBlock = attemptId ? [
+        // Phase 1 JSON만 attempt_id echo로 stale을 확인한다.
+        // Phase 2/3 TSV는 스크립트가 readback 시 attempt_id를 내부 부착한다.
+        const shouldEchoAttemptId = phaseTag === '1+2' && !!attemptId;
+        const attemptBlock = shouldEchoAttemptId ? [
             '',
-            `# attempt_id 강제: 응답 JSON 최상위에 "attempt_id":"${attemptId}"를 그대로 복사 (Frame 규칙 #4).`,
+            `# attempt_id 강제: 응답 JSON 최상위에 "attempt_id":"${attemptId}"를 그대로 복사하세요.`,
         ] : [];
         // Phase 3/4+5에 한해 활성 카테고리 가이드라인을 주입.
         //   Phase 1+2는 카테고리 자체를 결정하는 단계라 주입하지 않는다.
@@ -467,7 +467,7 @@
             '---',
             '',
             `[CURRENT_PHASE: ${phaseTag}]`,
-            ...(attemptId ? [`[ATTEMPT_ID: ${attemptId}]`] : []),
+            ...(shouldEchoAttemptId ? [`[ATTEMPT_ID: ${attemptId}]`] : []),
             '',
             finalInstruction,
             ...attemptBlock,
@@ -476,6 +476,60 @@
 
     function getBatchExpectedIds(run) {
         return (run.segments || []).map(seg => normalizeId(seg.id));
+    }
+
+    function isTsvBatchOutputPhase(phaseTag) {
+        return phaseTag === '3' || phaseTag === '4+5';
+    }
+
+    function getBatchPhaseOutputExpectedIds(run, phaseTag) {
+        if (phaseTag === '4+5') {
+            return (run.phase3?.parsed?.translations || []).map(item => normalizeId(item.id));
+        }
+        return getBatchExpectedIds(run);
+    }
+
+    function getBatchPhaseOutputParseContext(run, phaseTag, attemptId = '') {
+        return {
+            attemptId,
+            phase12: run.phase12?.parsed,
+            phase3: run.phase3?.parsed,
+            expectedIds: getBatchPhaseOutputExpectedIds(run, phaseTag),
+        };
+    }
+
+    function formatBatchPhaseOutputDiagnosticsSummary(parseResult) {
+        if (!parseResult) return 'output=unknown';
+        const diagnostics = parseResult.diagnostics || {};
+        const malformed = Array.isArray(diagnostics.malformedRows) ? diagnostics.malformedRows.length : 0;
+        const extra = Array.isArray(diagnostics.extraIds) ? diagnostics.extraIds.length : 0;
+        const missing = Array.isArray(diagnostics.missingIds) ? diagnostics.missingIds.length : 0;
+        const duplicate = Array.isArray(diagnostics.duplicateIds) ? diagnostics.duplicateIds.length : 0;
+        return [
+            `output=${parseResult.sourceFormat || 'unknown'}`,
+            `rows=${diagnostics.rowsCount ?? 0}`,
+            `malformed=${malformed}`,
+            `extra=${extra}`,
+            `missing=${missing}`,
+            `duplicates=${duplicate}`,
+        ].join(', ');
+    }
+
+    function getTsvMalformedOnlyIssue(parseResult) {
+        if (parseResult?.sourceFormat !== 'tsv') return null;
+        const diagnostics = parseResult.diagnostics || {};
+        const rowsCount = Number(diagnostics.rowsCount) || 0;
+        const malformedRows = Array.isArray(diagnostics.malformedRows) ? diagnostics.malformedRows : [];
+        if (!malformedRows.length || rowsCount > 0) return null;
+        return {
+            rowsCount,
+            malformedCount: malformedRows.length,
+            malformedRows,
+        };
+    }
+
+    function formatTsvMalformedOnlyMessage(phaseLabel, issue) {
+        return `${phaseLabel} TSV 해석 실패: malformed rows ${issue.malformedCount}, parsed rows ${issue.rowsCount}`;
     }
 
     function buildPhase12CompactPrompt(run, attemptId) {
@@ -529,30 +583,23 @@
                 '아래 TSV는 직전 단계의 확정 결과입니다. gid, ids, cats, tone, rules를 그대로 사용하세요.',
                 formatPhase12ResultTsv(run.phase12.parsed),
                 '',
-                '# Phase 2 compact output contract',
-                '아래 스키마만 사용하세요. 설명, markdown, summary, warnings, notes 필드는 만들지 마세요.',
-                '번역문 t는 JSON 문자열이어야 하며 줄바꿈은 반드시 \\n으로 이스케이프하세요.',
-                '```json',
-                '{',
-                `  "attempt_id": "${attemptId || 'att_xxx'}",`,
-                '  "phase": "3",',
-                '  "translations": [',
-                '    {"id": 5840062, "gid": "G1", "t": "번역문"}',
-                '  ]',
-                '}',
-                '```',
+                '# Phase 2 TSV output contract',
+                '아래 TSV만 출력하세요. JSON, markdown, 설명문, summary, notes는 출력하지 마세요.',
+                '첫 줄은 반드시 `id<TAB>t` 헤더를 사용하세요.',
+                '번역문 t에 줄바꿈이 필요하면 실제 줄바꿈이 아니라 리터럴 \\n으로 쓰세요.',
+                '',
+                'id\tt',
+                '5840062\t번역문',
                 '',
                 '# Allowed IDs',
-                'translations[].id에는 아래 id만 사용할 수 있습니다.',
+                'id 열에는 아래 id만 사용할 수 있습니다.',
                 JSON.stringify(expectedIds),
             ],
             [
                 `${run.segments.length}개 전체 세그먼트에 대해 Phase 2 번역을 수행하세요.`,
                 'Phase 1 compact 결과의 그룹 전략을 그대로 따르세요.',
-                '모든 Allowed IDs가 정확히 하나의 translations[] 항목에 포함되어야 합니다.',
-                'translations[].gid는 Phase 1 groups[].gid와 반드시 일치해야 합니다.',
+                'TSV에는 모든 Allowed IDs가 정확히 한 번씩 포함되어야 합니다.',
                 'Allowed IDs 밖의 id는 하나도 출력하지 마세요.',
-                'UI 이름은 Phase 2이지만, JSON phase 필드는 반드시 "3"입니다.',
                 '번역문에는 한국어 번역만 넣고 설명을 섞지 마세요.',
                 'placeholder와 value token은 원문 그대로 보존하세요.',
             ].join('\n'),
@@ -575,31 +622,26 @@
                 '아래 TSV의 t 열을 기준으로 검수하세요.',
                 formatPhase3ResultTsv(run.phase3.parsed),
                 '',
-                '# Phase 3 compact output contract',
-                '아래 스키마만 사용하세요. summary, notes, markdown, 긴 설명 필드는 만들지 마세요.',
-                't가 null이면 Phase 2 번역을 그대로 최종안으로 사용한다는 뜻입니다.',
-                '수정이 필요할 때만 t에 수정 번역문을 넣으세요.',
-                'r은 짧은 reason code 배열만 허용합니다. 예: "term", "placeholder", "style", "char_limit", "grammar"',
-                '```json',
-                '{',
-                '  "phase": "4+5",',
-                '  "revisions": [',
-                '    {"id": 5840062, "gid": "G1", "t": null, "r": []}',
-                '  ]',
-                '}',
-                '```',
+                '# Phase 3 TSV output contract',
+                '수정이 필요한 행만 TSV로 출력하세요. 수정하지 않는 ID는 생략하세요.',
+                '수정이 하나도 없으면 NO_CHANGES만 출력하세요.',
+                '첫 줄은 `id<TAB>t<TAB>r` 헤더를 사용하세요.',
+                'r은 짧은 reason code를 comma로 구분합니다. 예: term,placeholder,style,char_limit,grammar',
+                '번역문 t에 줄바꿈이 필요하면 실제 줄바꿈이 아니라 리터럴 \\n으로 쓰세요.',
+                '',
+                'id\tt\tr',
+                '5840062\t수정 번역문\tstyle',
                 '',
                 '# Allowed IDs',
-                'revisions[].id에는 아래 id만 사용할 수 있습니다.',
+                'id 열에는 아래 id만 사용할 수 있습니다.',
                 JSON.stringify(expectedIds),
             ],
             [
                 `${run.segments.length}개 전체 세그먼트에 대해 Phase 3 검수를 수행하세요.`,
                 'Phase 2 번역을 기준으로 검수만 수행하고, 번역을 처음부터 다시 만들지 마세요.',
-                '모든 Allowed IDs가 정확히 하나의 revisions[] 항목에 포함되어야 합니다.',
-                'revisions[].gid는 Phase 2 translations[].gid와 반드시 일치해야 합니다.',
+                '수정이 필요한 ID만 TSV에 출력하고, 생략한 ID는 Phase 2 번역을 유지하세요.',
                 'Allowed IDs 밖의 id는 하나도 출력하지 마세요.',
-                '문제 없으면 반드시 {"t": null, "r": []} 형태로 유지하세요.',
+                '문제 없으면 반드시 NO_CHANGES만 출력하세요.',
                 '수정 번역문 t에는 한국어 최종 번역만 넣고 설명을 섞지 마세요.',
                 'placeholder와 value token은 원문 그대로 보존하세요.',
             ].join('\n'),
@@ -617,6 +659,7 @@
         let lastInspection = null;
         let lastShapeSummary = '';
         let lastShapeIssue = null;
+        let lastTsvMalformedIssue = null;
         // attempt_id mismatch 추적용. loop를 빠져나간 뒤
         //   "phase는 맞지만 attempt_id가 다른" 케이스를 STALE로 분류한다.
         let lastAttemptMismatch = null;
@@ -635,27 +678,52 @@
             const raw = snapshot.raw;
             lastRaw = raw;
             let parsed = null;
+            let parsedResult = null;
             try {
-                // expectedPhase를 넘겨 다중 JSON 후보 중 phase 일치 후보 우선 선택.
-                //   호출부가 expectedPhase를 넘겨야 phase 우선 분기가 실제로 동작한다.
-                parsed = parseWorkflowJson(raw, expectedPhase);
+                if (expectedPhase === '1+2') {
+                    // expectedPhase를 넘겨 다중 JSON 후보 중 phase 일치 후보 우선 선택.
+                    //   호출부가 expectedPhase를 넘겨야 phase 우선 분기가 실제로 동작한다.
+                    parsed = parseWorkflowJson(raw, expectedPhase);
+                    parsedResult = { parsed, sourceFormat: 'json', diagnostics: null };
+                } else {
+                    parsedResult = parseBatchPhaseOutput(raw, expectedPhase, getBatchPhaseOutputParseContext(run, expectedPhase, expectedAttemptId));
+                    parsed = parsedResult.parsed;
+                }
                 lastParsed = parsed;
-                lastInspection = { ok: true, parsed };
+                lastInspection = { ok: true, parsed, sourceFormat: parsedResult.sourceFormat, diagnostics: parsedResult.diagnostics };
             } catch (error) {
-                lastInspection = inspectSavedJson(raw);
+                lastInspection = isTsvBatchOutputPhase(expectedPhase)
+                    ? { ok: false, error, context: null }
+                    : inspectSavedJson(raw, expectedPhase);
             }
 
             const changed = raw !== previousRaw;
             const savedIssue = parsed ? null : classifySavedResult(raw);
-            const shape = summarizeSavedResultShape(raw, expectedPhase);
-            const shapeSummary = formatSavedResultShapeSummary(shape);
-            const shapeIssue = classifySavedResultShapeIssue(shape, { requireAttemptId: !!expectedAttemptId });
+            const tsvMalformedIssue = getTsvMalformedOnlyIssue(parsedResult);
+            const shape = parsedResult?.sourceFormat === 'tsv'
+                ? null
+                : summarizeSavedResultShape(raw, expectedPhase);
+            const shapeSummary = parsedResult?.sourceFormat === 'tsv'
+                ? formatBatchPhaseOutputDiagnosticsSummary(parsedResult)
+                : formatSavedResultShapeSummary(shape);
+            const shapeIssue = parsedResult?.sourceFormat === 'tsv'
+                ? null
+                : classifySavedResultShapeIssue(shape, { requireAttemptId: !!expectedAttemptId });
             lastShapeSummary = shapeSummary;
             lastShapeIssue = shapeIssue;
+            lastTsvMalformedIssue = tsvMalformedIssue;
             appendBatchLog(`${logLabel} ${attempt}차: changed=${changed}, phase=${parsed?.phase ? phaseDisplayLabel(parsed.phase) : '미확인'}, length=${raw.length}, issue=${savedIssue?.type || '-'}, ${shapeSummary}`);
 
             if (savedIssue) {
                 throw makeWorkflowError(`${expectedPhaseLabel} 저장 결과가 ${savedIssue.type}입니다. ${savedIssue.message}`, savedIssue.type);
+            }
+
+            if (changed && tsvMalformedIssue) {
+                throw makeWorkflowError(
+                    formatTsvMalformedOnlyMessage(expectedPhaseLabel, tsvMalformedIssue),
+                    'PARSE_ERROR',
+                    { expectedPhase, batchOutputDiagnostics: parsedResult.diagnostics }
+                );
             }
 
             if (changed && shapeIssue) {
@@ -674,7 +742,7 @@
                 // attempt_id echo 검증.
                 //   응답에 attempt_id가 누락되었거나 expected와 다르면 다음 회차까지 대기.
                 //   loop 종료까지도 일치 못 하면 아래에서 STALE_RESULT로 분류.
-                if (expectedAttemptId) {
+                if (expectedAttemptId && parsedResult.sourceFormat !== 'tsv') {
                     const got = parsed.attempt_id || parsed.attemptId || null;
                     if (got !== expectedAttemptId) {
                         lastAttemptMismatch = got;
@@ -706,6 +774,14 @@
             throw makeWorkflowError(`${expectedPhaseLabel} 결과가 저장본에 반영되지 않았습니다. storage string 기존 번역이 유지된 상태일 수 있습니다.`, 'STALE_RESULT');
         }
 
+        if (lastTsvMalformedIssue) {
+            throw makeWorkflowError(
+                formatTsvMalformedOnlyMessage(expectedPhaseLabel, lastTsvMalformedIssue),
+                'PARSE_ERROR',
+                { expectedPhase, batchOutputDiagnostics: lastInspection?.diagnostics || null }
+            );
+        }
+
         if (lastShapeIssue) {
             throw makeWorkflowError(
                 `${expectedPhaseLabel} 저장본 구조 오류: ${lastShapeIssue.message} (${lastShapeSummary})`,
@@ -722,7 +798,8 @@
             const context = lastInspection.context?.position != null
                 ? ` 위치=${lastInspection.context.position}`
                 : '';
-            throw makeWorkflowError(`${expectedPhaseLabel} 결과 JSON 파싱 실패:${context} ${lastInspection.error.message}`, 'PARSE_ERROR');
+            const formatLabel = isTsvBatchOutputPhase(expectedPhase) ? 'TSV/JSON' : 'JSON';
+            throw makeWorkflowError(`${expectedPhaseLabel} 결과 ${formatLabel} 파싱 실패:${context} ${lastInspection.error.message}`, 'PARSE_ERROR');
         }
 
         throw new Error(`${expectedPhaseLabel} 결과가 저장본에서 확인되지 않았습니다.`);

@@ -1,4 +1,4 @@
-# cat-tool-chat 검증 매트릭스 (v0.8.21)
+# cat-tool-chat 검증 매트릭스 (v0.8.39)
 
 이 문서는 패치 종류별로 어떤 검증을 실행할지 정하는 기준표다.
 
@@ -44,10 +44,10 @@ git diff --stat
 | 빌드 스크립트/manifest 수정 | `npm run build`, `npm run build:check`, `npm test` | `npm run verify` | 조립 순서가 깨지면 배포 파일 전체가 틀어진다. |
 | 파일 분리/섹션 이동 | `npm run build`, `npm run verify`, `npm test` | `tools/source-layout.tests.js` 보강 | 새 파일이 manifest와 문서에 모두 잡혔는지 본다. |
 | 모달 UI/handler 수정 | `npm run build`, `npm run verify` | `npm run test:local`, 브라우저 수동 확인 | DOM selector와 이벤트 위임은 정적 테스트만으로 부족할 수 있다. |
-| 배치 phase 실행 로직 | `npm run build`, `npm run verify`, `npm run test:local` | 실제 TMS 페이지에서 1페이지 smoke test | API poll/readback과 저장 상태가 함께 움직인다. |
+| 배치 phase 실행 로직 | `npm run build`, `npm run verify`, `npm run test:local` | 실제 TMS 페이지에서 1페이지 smoke test | API poll/readback, TSV/JSON readback parser, 저장 상태가 함께 움직인다. |
 | API retry/readback 계약 | `npm run build`, `npm run verify`, `npm run test:local` | 414/431/502/503/504 응답이나 느린 저장 반영을 재현할 수 있으면 수동 smoke | adaptive chunk와 stale-confirm은 실제 서버 지연에 민감하다. |
 | 토큰/언어 검증 helper | `npm run build`, `npm run verify`, `npm run test:local` | 신규 토큰 패턴은 실제 prompt/리뷰 경고 smoke | 토큰 패턴은 placeholder, printf, rich text, BBCode 회귀가 쉽다. |
-| prompt/category 로직 | `npm run build`, `npm run verify`, `npm run test:local` | prompt log ON으로 실제 prompt 확인 | 출력 품질보다 먼저 슬롯/주입/label 정합성을 확인한다. |
+| prompt/category 로직 | `npm run build`, `npm run verify`, `npm run test:local` | prompt log ON으로 실제 prompt 확인 | 출력 품질보다 먼저 슬롯/주입/label/output contract 정합성을 확인한다. |
 | workspace stats/cache/reset | `node --test tools\source-layout.tests.js`, `npm run build`, `npm run verify`, `npm run test:local` | 워크스페이스 탭 재진입, 초기화 전 백업 toast 수동 확인 | stats cache는 변경 직후 무효화/강제 갱신 지점이 핵심이다. reset은 백업 실패 시 중단되어야 한다. |
 | Alt+Z hotkey policy | `node --test tools\source-layout.tests.js`, `npm run verify` | INPUT/TEXTAREA/모달 내부 포커스 수동 smoke | 정책 A/B/C가 helper와 문서에 함께 남아야 한다. |
 | chat lifecycle/rendering | `node --test tools\source-layout.tests.js`, `npm run build`, `npm run verify`, `npm run test:local` | batch seed 메시지 runId tag, Show/Hide 반복, 채팅 action/adopt 수동 smoke | token/epoch, context 렌더, action snapshot은 실제 모달 전환과 watcher 타이밍 영향을 받는다. |
