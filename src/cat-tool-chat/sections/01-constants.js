@@ -3,7 +3,7 @@
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.39';
+    const SCRIPT_VERSION = '0.8.40';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -132,8 +132,8 @@
     }
     function phaseDisplayText(text) {
         return String(text == null ? '' : text)
-            .replace(/Phase (1\+2|4\+5|3)\b/g, (_, tag) => phaseDisplayLabel(tag))
-            .replace(/phase=(1\+2|4\+5|3)\b/g, (_, tag) => `phase=${phaseDisplayLabel(tag)}`);
+            .replace(/\bphase=(1\+2|4\+5|3)\b/g, (_, tag) => `phase=${phaseDisplayLabel(tag)}`)
+            .replace(/\[CURRENT_PHASE: (1\+2|4\+5|3)\]/g, (_, tag) => `[CURRENT_PHASE: ${phaseDisplayLabel(tag)}]`);
     }
 
     const _pendingSettingsCommits = new Set();

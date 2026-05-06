@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.39 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.40 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)와 Oracle 보조 리뷰(2026-05-06)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -143,6 +143,7 @@
 | §5/§15/§17 0.8.37 | 저장본 구조 진단 | `json=array`, `phase 없음`, `attempt 없음`처럼 validation 객체 생성 전 실패하는 저장본 구조 오류를 `SAVED_RESULT_SHAPE_ERROR`로 분류하고, batch sidebar 진단 카드와 재실행 안내를 표시 |
 | §5/§17 0.8.38 | 검증 보정 | Phase 2/3 결과에서 모델이 실제 줄바꿈/탭을 출력한 경우 원문에 `\n`, `\r`, `\t` 리터럴 토큰이 있을 때만 parsed 결과를 escaped 문자열로 정규화하고 `repair` metadata를 남긴다. TB target의 `장비/장착` 같은 slash 표기는 대체 후보로 풀어 둘 중 하나라도 있으면 누락 경고로 보지 않는다 |
 | §5/§9/§15/§17 0.8.39 | 출력 계약 완화 | Phase 2/3 모델 출력 계약을 strict JSON wrapper에서 단순 TSV로 전환했다. readback 계층의 `parseBatchPhaseOutput()`이 TSV 또는 legacy JSON을 내부 canonical JSON으로 감싼 뒤 기존 validator에 넘긴다. Phase 2 `gid`는 Phase 1에서, Phase 3 keep row는 Phase 2에서 스크립트가 채운다. 기존 LS 저장 슬롯에 남은 JSON-only Phase 2/3 프롬프트는 무시해 새 TSV 기본값으로 폴백한다 |
+| §1/§15/§17 0.8.40 | Phase 라벨/재실행 UX | `Phase 3` 로그가 `Phase 2`로 재변환되는 표시 회귀를 막고, 이미 검증 완료된 Phase 재실행은 별도 확인 모달을 거치게 했다. 완료 Phase를 재실행했을 때 저장본이 동일하면 stale 실패 대신 기존 결과 유지로 기록한다 |
 
 ---
 

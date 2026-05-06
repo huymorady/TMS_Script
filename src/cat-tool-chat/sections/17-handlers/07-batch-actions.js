@@ -567,6 +567,17 @@
         return true;
     }
 
+    function getPhaseResultForTag(run, phaseTag) {
+        if (phaseTag === '1+2') return run.phase12 || null;
+        if (phaseTag === '3') return run.phase3 || null;
+        if (phaseTag === '4+5') return run.phase45 || null;
+        return null;
+    }
+
+    function isBatchPhaseCompleted(run, phaseTag) {
+        return !!getPhaseResultForTag(run, phaseTag)?.validation?.ok;
+    }
+
     function isWorkflowLikeBatchOutputForPhase(run, phaseTag, cellSnapshot) {
         const raw = cellSnapshot?.raw || '';
         if (!raw) return true;
@@ -587,6 +598,17 @@
         } catch (_) {
             return false;
         }
+    }
+
+    async function confirmCompletedBatchPhaseRerun(run, phaseTag, phaseLabel) {
+        if (!isBatchPhaseCompleted(run, phaseTag)) return true;
+        return twConfirm({
+            title: `${phaseLabel} 이미 완료됨`,
+            message: `${phaseLabel}는 이미 검증을 통과했습니다.\n\n닫기를 누르면 기존 결과를 유지합니다. 재실행하면 같은 결과가 저장될 경우 변경 없음으로 판정될 수 있습니다.`,
+            okText: '재실행',
+            cancelText: '닫기',
+            danger: false,
+        });
     }
 
     async function confirmBatchStorageOverwrite(run, phaseTag, phaseLabel) {
@@ -672,6 +694,7 @@
     async function executeBatchPhaseTask(run, phaseTag, phaseLabel) {
         // attempt_id는 매 실행마다 새 식별자를 prompt에 주입해 응답 신선도를 확인한다.
         //   응답 JSON의 attempt_id가 echo되지 않거나 다르면 stale로 처리.
+        const alreadyCompleted = isBatchPhaseCompleted(run, phaseTag);
         const attemptId = makeAttemptId();
         const prompt = buildPromptForPhase(run, phaseTag, attemptId);
         appendBatchLog(`${phaseLabel} 실행 시작, prompt length=${prompt.length}, attemptId=${attemptId}`);
@@ -713,7 +736,9 @@
             },
         });
 
-        const { raw, parsed } = await waitForExpectedBatchResultWithStaleConfirm(run, phaseTag, previousRaw, attemptId);
+        const { raw, parsed, sameRaw } = await waitForExpectedBatchResultWithStaleConfirm(run, phaseTag, previousRaw, attemptId, {
+            acceptSameRawWhenAlreadyValid: alreadyCompleted,
+        });
         let acceptedParsed = parsed;
         const escapedRepair = tryNormalizeParsedEscapedControlTokens(run, phaseTag, acceptedParsed);
         if (escapedRepair) acceptedParsed = escapedRepair.parsed;
@@ -729,11 +754,14 @@
             }
         }
         if (escapedRepair) repair = { metadata: mergePhaseRepairMetadata(escapedRepair, repair) };
-        return { raw, parsed: acceptedParsed, validation, repair };
+        return { raw, parsed: acceptedParsed, validation, repair, sameRaw };
     }
 
     function handleBatchPhaseSuccess(run, phaseTag, phaseLabel, execution) {
         const { raw, parsed, validation, repair } = execution;
+        if (execution.sameRaw) {
+            appendBatchLog(`${phaseLabel} 재실행 결과가 기존 저장본과 동일해 기존 결과를 유지합니다.`, 'warn');
+        }
         storePhaseResult(run, phaseTag, raw, parsed, validation, repair);
         appendBatchLog(
             `${phaseLabel} 검증: ${formatPhaseValidation(validation)}`,
@@ -794,6 +822,7 @@
             const run = ensureBatchRun();
             const phaseLabel = phaseDisplayLabel(phaseTag);
             if (!validateBatchPhaseStart(run, phaseTag, phaseLabel)) return;
+            if (!await confirmCompletedBatchPhaseRerun(run, phaseTag, phaseLabel)) return;
             if (!await confirmBatchStorageOverwrite(run, phaseTag, phaseLabel)) return;
             if (!await confirmBatchOverridePreservation(run, phaseTag, phaseLabel)) return;
 

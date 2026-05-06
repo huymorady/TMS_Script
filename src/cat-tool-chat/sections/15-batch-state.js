@@ -762,6 +762,10 @@
             throw makeWorkflowError(`${expectedPhaseLabel} 응답의 attempt_id가 일치하지 않습니다 (expected=${expectedAttemptId}, got=${lastAttemptMismatch || '없음'}). 이전 실행 결과가 그대로 남아 있을 가능성이 큽니다.`, 'STALE_RESULT');
         }
 
+        if (opts.acceptSameRawWhenAlreadyValid && lastParsed?.phase === expectedPhase && lastRaw === previousRaw) {
+            return { raw: lastRaw, parsed: lastParsed, sameRaw: true };
+        }
+
         if (lastParsed?.phase === expectedPhase) {
             throw makeWorkflowError(`${expectedPhaseLabel} 결과가 기존 저장본과 같아 새 결과 반영 여부를 확인할 수 없습니다. storage string을 정리하거나 결과 다시 읽기를 사용하세요.`, 'STALE_RESULT');
         }
@@ -805,13 +809,14 @@
         throw new Error(`${expectedPhaseLabel} 결과가 저장본에서 확인되지 않았습니다.`);
     }
 
-    async function waitForExpectedBatchResultWithStaleConfirm(run, expectedPhase, previousRaw, expectedAttemptId) {
+    async function waitForExpectedBatchResultWithStaleConfirm(run, expectedPhase, previousRaw, expectedAttemptId, opts = {}) {
         try {
-            return await waitForExpectedBatchResult(run, expectedPhase, previousRaw, expectedAttemptId);
+            return await waitForExpectedBatchResult(run, expectedPhase, previousRaw, expectedAttemptId, opts);
         } catch (error) {
             if (error?.workflowCode !== 'STALE_RESULT') throw error;
             appendBatchLog(`${phaseDisplayLabel(expectedPhase)} 결과가 stale로 분류되어 짧게 재확인합니다.`, 'warn');
             return waitForExpectedBatchResult(run, expectedPhase, previousRaw, expectedAttemptId, {
+                ...opts,
                 maxAttempts: BATCH_STALE_CONFIRM_ATTEMPTS,
                 intervalMs: BATCH_STALE_CONFIRM_INTERVAL_MS,
                 logLabel: 'stale 확인 조회',

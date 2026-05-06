@@ -650,6 +650,7 @@ test("batch phase runner delegates workflow steps to focused helpers", () => {
 
   [
     "function validateBatchPhaseStart(",
+    "async function confirmCompletedBatchPhaseRerun(",
     "async function confirmBatchStorageOverwrite(",
     "async function confirmBatchOverridePreservation(",
     "function prepareBatchPhaseRun(",
@@ -662,6 +663,7 @@ test("batch phase runner delegates workflow steps to focused helpers", () => {
 
   [
     "validateBatchPhaseStart(run, phaseTag, phaseLabel)",
+    "await confirmCompletedBatchPhaseRerun(run, phaseTag, phaseLabel)",
     "await confirmBatchStorageOverwrite(run, phaseTag, phaseLabel)",
     "await confirmBatchOverridePreservation(run, phaseTag, phaseLabel)",
     "const execution = await executeBatchPhaseTask(run, phaseTag, phaseLabel)",
@@ -682,6 +684,40 @@ test("batch phase runner delegates workflow steps to focused helpers", () => {
   });
 
   assert.ok(runner.split(/\r?\n/).length <= 45, "onRunBatchPhase should stay small after delegation");
+});
+
+test("phase display text does not rewrite normalized Phase 3 labels", () => {
+  const constants = readConstantsSource();
+
+  assert.match(
+    constants,
+    /function phaseDisplayText\(text\)/,
+    "phaseDisplayText should stay centralized in constants",
+  );
+  assert.doesNotMatch(
+    constants,
+    /Phase \(1\\\+2\|4\\\+5\|3\)/,
+    "phaseDisplayText must not treat displayed 'Phase 3' as legacy internal tag 3",
+  );
+  assert.match(
+    constants,
+    /phase=\(1\\\+2\|4\\\+5\|3\)/,
+    "legacy raw phase=... diagnostics can still be normalized in the bugfix patch",
+  );
+});
+
+test("completed batch phase rerun asks for explicit confirmation before overwrite", () => {
+  const batchActions = readBatchActionsSource();
+  const runner = extractOnRunBatchPhase(batchActions);
+  const completedConfirmIndex = runner.indexOf("confirmCompletedBatchPhaseRerun(run, phaseTag, phaseLabel)");
+  const overwriteConfirmIndex = runner.indexOf("confirmBatchStorageOverwrite(run, phaseTag, phaseLabel)");
+
+  assert.notEqual(completedConfirmIndex, -1, "completed phase rerun confirmation should exist");
+  assert.notEqual(overwriteConfirmIndex, -1, "storage overwrite confirmation should still exist");
+  assert.ok(
+    completedConfirmIndex < overwriteConfirmIndex,
+    "completed phase confirmation should appear before storage overwrite confirmation",
+  );
 });
 
 test("review apply buttons delegate through a shared apply-and-render helper", () => {
@@ -1263,7 +1299,7 @@ test("batch API retry contracts are explicit", () => {
     "stale confirmation helper should be defined",
   );
   assert.ok(
-    batchActions.includes("waitForExpectedBatchResultWithStaleConfirm(run, phaseTag, previousRaw, attemptId)"),
+    batchActions.includes("waitForExpectedBatchResultWithStaleConfirm(run, phaseTag, previousRaw, attemptId, {"),
     "phase execution should use the stale confirmation helper",
   );
   assert.ok(

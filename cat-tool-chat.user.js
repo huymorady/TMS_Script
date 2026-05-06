@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.39
+// @version      0.8.40
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,7 +14,7 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.39)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.40)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~307
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............  ~529
@@ -33,10 +33,10 @@
     //   §15 Batch workflow state + prompt builders             ............ ~5173
     //   §16 모달 UI (HTML 템플릿 + CSS)                        ............ ~5993
     //   §17 이벤트 핸들러 (배치/리뷰/세션/워크스페이스)        ............ ~7484
-    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ........... ~10882
-    //   §19 채팅 흐름                                          ........... ~11097
-    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ........... ~11542
-    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ........... ~13321
+    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ........... ~10927
+    //   §19 채팅 흐름                                          ........... ~11142
+    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ........... ~11587
+    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ........... ~13366
     // ========================================================================
     // 버전 주석 정책 (v0.7.15~):
     //   - v0.7.x : 변경 맥락이 살아있을 동안 inline 유지
@@ -307,7 +307,7 @@ ${buildTmsUiThemeVars(rootSelector)}
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.39';
+    const SCRIPT_VERSION = '0.8.40';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -436,8 +436,8 @@ ${buildTmsUiThemeVars(rootSelector)}
     }
     function phaseDisplayText(text) {
         return String(text == null ? '' : text)
-            .replace(/Phase (1\+2|4\+5|3)\b/g, (_, tag) => phaseDisplayLabel(tag))
-            .replace(/phase=(1\+2|4\+5|3)\b/g, (_, tag) => `phase=${phaseDisplayLabel(tag)}`);
+            .replace(/\bphase=(1\+2|4\+5|3)\b/g, (_, tag) => `phase=${phaseDisplayLabel(tag)}`)
+            .replace(/\[CURRENT_PHASE: (1\+2|4\+5|3)\]/g, (_, tag) => `[CURRENT_PHASE: ${phaseDisplayLabel(tag)}]`);
     }
 
     const _pendingSettingsCommits = new Set();
@@ -5943,6 +5943,10 @@ ${buildTmsUiThemeVars(rootSelector)}
             throw makeWorkflowError(`${expectedPhaseLabel} 응답의 attempt_id가 일치하지 않습니다 (expected=${expectedAttemptId}, got=${lastAttemptMismatch || '없음'}). 이전 실행 결과가 그대로 남아 있을 가능성이 큽니다.`, 'STALE_RESULT');
         }
 
+        if (opts.acceptSameRawWhenAlreadyValid && lastParsed?.phase === expectedPhase && lastRaw === previousRaw) {
+            return { raw: lastRaw, parsed: lastParsed, sameRaw: true };
+        }
+
         if (lastParsed?.phase === expectedPhase) {
             throw makeWorkflowError(`${expectedPhaseLabel} 결과가 기존 저장본과 같아 새 결과 반영 여부를 확인할 수 없습니다. storage string을 정리하거나 결과 다시 읽기를 사용하세요.`, 'STALE_RESULT');
         }
@@ -5986,13 +5990,14 @@ ${buildTmsUiThemeVars(rootSelector)}
         throw new Error(`${expectedPhaseLabel} 결과가 저장본에서 확인되지 않았습니다.`);
     }
 
-    async function waitForExpectedBatchResultWithStaleConfirm(run, expectedPhase, previousRaw, expectedAttemptId) {
+    async function waitForExpectedBatchResultWithStaleConfirm(run, expectedPhase, previousRaw, expectedAttemptId, opts = {}) {
         try {
-            return await waitForExpectedBatchResult(run, expectedPhase, previousRaw, expectedAttemptId);
+            return await waitForExpectedBatchResult(run, expectedPhase, previousRaw, expectedAttemptId, opts);
         } catch (error) {
             if (error?.workflowCode !== 'STALE_RESULT') throw error;
             appendBatchLog(`${phaseDisplayLabel(expectedPhase)} 결과가 stale로 분류되어 짧게 재확인합니다.`, 'warn');
             return waitForExpectedBatchResult(run, expectedPhase, previousRaw, expectedAttemptId, {
+                ...opts,
                 maxAttempts: BATCH_STALE_CONFIRM_ATTEMPTS,
                 intervalMs: BATCH_STALE_CONFIRM_INTERVAL_MS,
                 logLabel: 'stale 확인 조회',
@@ -10576,6 +10581,17 @@ ${sharedThemeVars}
         return true;
     }
 
+    function getPhaseResultForTag(run, phaseTag) {
+        if (phaseTag === '1+2') return run.phase12 || null;
+        if (phaseTag === '3') return run.phase3 || null;
+        if (phaseTag === '4+5') return run.phase45 || null;
+        return null;
+    }
+
+    function isBatchPhaseCompleted(run, phaseTag) {
+        return !!getPhaseResultForTag(run, phaseTag)?.validation?.ok;
+    }
+
     function isWorkflowLikeBatchOutputForPhase(run, phaseTag, cellSnapshot) {
         const raw = cellSnapshot?.raw || '';
         if (!raw) return true;
@@ -10596,6 +10612,17 @@ ${sharedThemeVars}
         } catch (_) {
             return false;
         }
+    }
+
+    async function confirmCompletedBatchPhaseRerun(run, phaseTag, phaseLabel) {
+        if (!isBatchPhaseCompleted(run, phaseTag)) return true;
+        return twConfirm({
+            title: `${phaseLabel} 이미 완료됨`,
+            message: `${phaseLabel}는 이미 검증을 통과했습니다.\n\n닫기를 누르면 기존 결과를 유지합니다. 재실행하면 같은 결과가 저장될 경우 변경 없음으로 판정될 수 있습니다.`,
+            okText: '재실행',
+            cancelText: '닫기',
+            danger: false,
+        });
     }
 
     async function confirmBatchStorageOverwrite(run, phaseTag, phaseLabel) {
@@ -10681,6 +10708,7 @@ ${sharedThemeVars}
     async function executeBatchPhaseTask(run, phaseTag, phaseLabel) {
         // attempt_id는 매 실행마다 새 식별자를 prompt에 주입해 응답 신선도를 확인한다.
         //   응답 JSON의 attempt_id가 echo되지 않거나 다르면 stale로 처리.
+        const alreadyCompleted = isBatchPhaseCompleted(run, phaseTag);
         const attemptId = makeAttemptId();
         const prompt = buildPromptForPhase(run, phaseTag, attemptId);
         appendBatchLog(`${phaseLabel} 실행 시작, prompt length=${prompt.length}, attemptId=${attemptId}`);
@@ -10722,7 +10750,9 @@ ${sharedThemeVars}
             },
         });
 
-        const { raw, parsed } = await waitForExpectedBatchResultWithStaleConfirm(run, phaseTag, previousRaw, attemptId);
+        const { raw, parsed, sameRaw } = await waitForExpectedBatchResultWithStaleConfirm(run, phaseTag, previousRaw, attemptId, {
+            acceptSameRawWhenAlreadyValid: alreadyCompleted,
+        });
         let acceptedParsed = parsed;
         const escapedRepair = tryNormalizeParsedEscapedControlTokens(run, phaseTag, acceptedParsed);
         if (escapedRepair) acceptedParsed = escapedRepair.parsed;
@@ -10738,11 +10768,14 @@ ${sharedThemeVars}
             }
         }
         if (escapedRepair) repair = { metadata: mergePhaseRepairMetadata(escapedRepair, repair) };
-        return { raw, parsed: acceptedParsed, validation, repair };
+        return { raw, parsed: acceptedParsed, validation, repair, sameRaw };
     }
 
     function handleBatchPhaseSuccess(run, phaseTag, phaseLabel, execution) {
         const { raw, parsed, validation, repair } = execution;
+        if (execution.sameRaw) {
+            appendBatchLog(`${phaseLabel} 재실행 결과가 기존 저장본과 동일해 기존 결과를 유지합니다.`, 'warn');
+        }
         storePhaseResult(run, phaseTag, raw, parsed, validation, repair);
         appendBatchLog(
             `${phaseLabel} 검증: ${formatPhaseValidation(validation)}`,
@@ -10803,6 +10836,7 @@ ${sharedThemeVars}
             const run = ensureBatchRun();
             const phaseLabel = phaseDisplayLabel(phaseTag);
             if (!validateBatchPhaseStart(run, phaseTag, phaseLabel)) return;
+            if (!await confirmCompletedBatchPhaseRerun(run, phaseTag, phaseLabel)) return;
             if (!await confirmBatchStorageOverwrite(run, phaseTag, phaseLabel)) return;
             if (!await confirmBatchOverridePreservation(run, phaseTag, phaseLabel)) return;
 

@@ -26,7 +26,7 @@ git log --date=short --pretty=format:"%h`t%ad`t%s" --reverse -- cat-tool-chat.us
 | 2026-04-30 | `0.7.15` ~ `0.7.37` | 안전성 하드닝 | race, 저장 실패, import/restore, placeholder/TB 검증, debug surface를 집중 보강 |
 | 2026-04-30 ~ 2026-05-01 | `0.7.38` ~ `0.7.48` | 카테고리/Phase 프롬프트 개편 | V3.1 workflow 프롬프트, 카테고리 가이드라인, Phase 슬롯 UI를 본격 도입 |
 | 2026-05-04 | `0.7.49` ~ `0.7.51` | 빠른 known issue 해소와 빌드 기반 | 단일 파일이 커지기 전에 build/watch/최신성 검사 기반을 마련 |
-| 2026-05-04 ~ 2026-05-06 | `0.8.0` ~ `0.8.39` | 모듈 분리와 helper 분해, 백업 복구성/API 계약/채팅·저장소·재시도·검증·DOM 안정성·프롬프트 설정·워크스페이스/생명주기 신뢰 계약 보강, UI theme token bridge, readback 진단, 검증 보정, TSV prompt 압축, 검증 실패/저장본 구조 진단 UI, Phase 2/3 TSV 출력 계약, known issue burn-down | `cat-tool-chat.user.js`를 빌드 산출물로 전환하고 소스를 섹션별로 관리 |
+| 2026-05-04 ~ 2026-05-06 | `0.8.0` ~ `0.8.40` | 모듈 분리와 helper 분해, 백업 복구성/API 계약/채팅·저장소·재시도·검증·DOM 안정성·프롬프트 설정·워크스페이스/생명주기 신뢰 계약 보강, UI theme token bridge, readback 진단, 검증 보정, TSV prompt 압축, 검증 실패/저장본 구조 진단 UI, Phase 2/3 TSV 출력 계약, Phase 라벨/재실행 UX, known issue burn-down | `cat-tool-chat.user.js`를 빌드 산출물로 전환하고 소스를 섹션별로 관리 |
 | 2026-05-04 ~ 2026-05-05 | 문서 허브 | 참고문서 정립 | 작업 진입점, UI 지도, 상태 지도, 검증 매트릭스, API 계약/검증 백로그를 별도 문서로 분리 |
 
 ---
@@ -138,7 +138,7 @@ git log --date=short --pretty=format:"%h`t%ad`t%s" --reverse -- cat-tool-chat.us
 
 여기서 중요한 변화는 기능보다 관리 방식이다. 단일 userscript가 너무 길어지기 시작했기 때문에, build/watch/최신성 검사 기반을 먼저 마련했다.
 
-### 8. v0.8.0 ~ v0.8.39: 소스 분리와 helper 분해
+### 8. v0.8.0 ~ v0.8.40: 소스 분리와 helper 분해
 
 | 버전/커밋 | 날짜 | 핵심 |
 |---|---|---|
@@ -188,6 +188,7 @@ git log --date=short --pretty=format:"%h`t%ad`t%s" --reverse -- cat-tool-chat.us
 | `0.8.37` / 이번 커밋 | 2026-05-06 | validation 객체 생성 전 저장본 구조 오류(`json=array`, `phase 없음`, `attempt 없음`)를 별도 workflow error로 분류하고, batch sidebar에 구조 오류 카드와 재실행 안내를 표시 |
 | `0.8.38` / 이번 커밋 | 2026-05-06 | 100개 배치 Phase 2에서 확인된 `\n` 리터럴 보존 실패를 validation 전 parsed 보정으로 처리하고, TB target의 `장비/장착` 같은 slash 표기를 대체 후보로 검증 |
 | `0.8.39` / 이번 커밋 | 2026-05-06 | 반복적인 strict JSON wrapper 실패를 줄이기 위해 Phase 2/3 모델 출력 계약을 TSV로 낮췄다. readback parser가 TSV 또는 legacy JSON을 내부 canonical JSON으로 변환하고, 기존 validator가 coverage/placeholder/TB/글자수 검증을 계속 담당한다. 예전 저장 슬롯에 남은 JSON-only Phase 2/3 프롬프트도 무시해 새 TSV 기본값으로 폴백한다 |
+| `0.8.40` / 이번 커밋 | 2026-05-06 | `Phase 3` 로그가 `Phase 2`로 표시되는 회귀를 수정하고, 완료된 Phase 재실행 전에 확인 모달을 띄운다. 완료 Phase 재실행 결과가 기존 저장본과 같으면 stale 실패 대신 기존 결과 유지로 기록한다 |
 
 이 시기의 핵심은 "배포 파일은 하나, 원본은 여러 파일" 전략이다. Tampermonkey 배포 요구는 유지하면서도, 실제 작업은 작은 파일과 named helper 중심으로 바꿨다. v0.8.39부터는 모델에게 복잡한 JSON wrapper를 강제하지 않고, 스크립트가 쉬운 TSV 출력물을 내부 JSON으로 변환하는 방향도 시작했다.
 
