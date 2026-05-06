@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.24
+// @version      0.8.25
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,7 +14,7 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.24)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.25)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~307
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............  ~529
@@ -32,11 +32,11 @@
     //   §14 컨텍스트 수집 / 프롬프트 조립 (§14a/§14b)         ............ ~4305
     //   §15 Batch workflow state + prompt builders             ............ ~4382
     //   §16 모달 UI (HTML 템플릿 + CSS)                        ............ ~5068
-    //   §17 이벤트 핸들러 (배치/리뷰/세션/워크스페이스)        ............ ~6530
-    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ............ ~9363
-    //   §19 채팅 흐름                                          ............ ~9578
-    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ............ ~9996
-    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ............ ~11764
+    //   §17 이벤트 핸들러 (배치/리뷰/세션/워크스페이스)        ............ ~6532
+    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ............ ~9365
+    //   §19 채팅 흐름                                          ............ ~9580
+    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ........... ~10025
+    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ............ ~11793
     // ========================================================================
     // 버전 주석 정책 (v0.7.15~):
     //   - v0.7.x : 변경 맥락이 살아있을 동안 inline 유지
@@ -307,7 +307,7 @@ ${buildTmsUiThemeVars(rootSelector)}
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.24';
+    const SCRIPT_VERSION = '0.8.25';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -5415,6 +5415,8 @@ ${sharedThemeVars}
     text-align: center; padding: 4px; font-size: 11px; }
 .tw-msg-system { max-width: 100%; }
 .tw-msg-progress { color: var(--tw-edit); }
+.tw-msg-unsaved .tw-msg-content { border-color: #f59e0b; }
+.tw-msg-unsaved-note { margin-top: 6px; color: #fbbf24; font-size: 11px; }
 /* AI 메시지 인라인 액션 버튼 */
 .tw-msg-actions { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
 .tw-msg-progress .tw-msg-actions { display: none; }
@@ -9657,6 +9659,21 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         return true;
     }
 
+    function markChatResponseUnsaved(msgEl) {
+        if (!isChatProgressMessageConnected(msgEl)) return false;
+        msgEl.classList.add('tw-msg-unsaved');
+        msgEl.dataset.unsaved = '1';
+        msgEl.title = '대화 이력 저장 실패: 이 응답은 새로고침 후 사라질 수 있습니다. 복사하거나 다시 시도하세요.';
+        if (!$('.tw-msg-unsaved-note', msgEl)) {
+            const note = document.createElement('div');
+            note.className = 'tw-msg-unsaved-note';
+            note.textContent = '저장 실패 — 새로고침 전 복사하거나 다시 시도하세요.';
+            const actions = $('.tw-msg-actions', msgEl);
+            msgEl.insertBefore(note, actions || null);
+        }
+        return true;
+    }
+
     function updateAdoptButton(session) {
         const btn = $('.tw-btn-adopt', modalEl);
         // 마지막 메시지가 AI이면 활성화
@@ -9696,7 +9713,12 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         // 사용자 메시지 추가
         const session = getSession(requestStringId);
         session.messages.push({ role: 'user', content: userMessage });
-        setSession(requestStringId, session);
+        const userSessionSaved = setSession(requestStringId, session);
+        if (!userSessionSaved) {
+            toast('대화 이력 저장 실패 — 입력은 보존했습니다. localStorage 용량 또는 권한을 확인하세요.', 'error');
+            if (isModalOwnedNode(sendBtn)) sendBtn.disabled = false;
+            return;
+        }
         appendMessage('user', userMessage);
         input.value = '';
 
@@ -9772,17 +9794,24 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             //   돌아가지만, 외부 경로—batch chat seed/import—로 세션이 변경될 수 있음)
             const freshSession = getSession(requestStringId);
             freshSession.messages.push({ role: 'ai', content: result });
-            setSession(requestStringId, freshSession);
+            const aiSessionSaved = setSession(requestStringId, freshSession);
+            if (!aiSessionSaved) {
+                markChatResponseUnsaved(progressMsg);
+                toast('AI 응답은 받았지만 대화 이력 저장에 실패했습니다. 새로고침 전 복사하거나 다시 시도하세요.', 'warn');
+            }
 
             // UI/segment 변경은 still 같은 세그먼트일 때만.
             //   세그먼트가 바뀐 경우는 저장만 하고 UI 갱신/segment mutation 생략.
             if (currentStringId === requestStringId) {
                 requestSegment.active_result = { ...requestSegment.active_result, result };
                 loadSegmentInfo(requestStringId);
-                updateAdoptButton(session);
-            } else {
+                updateAdoptButton(freshSession);
+            } else if (aiSessionSaved) {
                 try { toast(`다른 세그먼트(${requestStringId})의 결과가 도착해 세션에 저장만 했습니다.`, 'info'); } catch (_) {}
                 dinfo('onSend: segment changed during await — store only', { requested: requestStringId, current: currentStringId });
+            } else {
+                try { toast(`다른 세그먼트(${requestStringId})의 결과가 도착했지만 세션 저장에 실패했습니다.`, 'warn'); } catch (_) {}
+                dwarn('onSend: segment changed during await and session save failed', { requested: requestStringId, current: currentStringId });
             }
         } catch (e) {
             if (isChatProgressMessageConnected(progressMsg)) {

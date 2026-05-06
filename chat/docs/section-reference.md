@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.24)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.25)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -557,7 +557,7 @@ run = {
 
 **주요 entry point.**
 - `renderChatHistory()` — batch_import source면 seed system 메시지 + runId 태그
-- `appendMessage(role, content)`, `updateProgressMessage()`, `updateAdoptButton()`
+- `appendMessage(role, content)`, `updateProgressMessage()`, `markChatResponseUnsaved()`, `updateAdoptButton()`
 - `isModalOwnedNode(node)`, `isChatProgressMessageConnected(msgEl)` — 모달 detach 후 DOM 갱신 방지 helper
 - `createChatRunIdTag(runId)`, `appendBatchSeedMessage(runId)` — batch seed 메시지와 runId tag를 DOM으로 구성
 - `onSend()` — snapshot stringId/segment, API, result fetch, session save
@@ -571,6 +571,7 @@ run = {
 | `isModalOwnedNode` | `19-chat-flow.js` | 버튼/메시지 노드가 현재 모달에 아직 속하는지 확인 | `modalEl.contains(node)` | 모달 또는 노드가 없으면 `false` |
 | `isChatProgressMessageConnected` | `19-chat-flow.js` | 진행 메시지가 여전히 표시 가능한 DOM인지 확인 | `isModalOwnedNode(progressMsg)` | detached면 `false` |
 | `updateProgressMessage` | `19-chat-flow.js` | 진행 메시지 본문을 안전하게 교체 | `.tw-msg-content`, `isChatProgressMessageConnected` | detached/content 없음이면 갱신 생략 |
+| `markChatResponseUnsaved` | `19-chat-flow.js` | AI 응답은 받았지만 세션 저장에 실패한 메시지를 비영속 상태로 표시 | `.tw-msg-unsaved`, `.tw-msg-unsaved-note` | detached면 표시 생략 |
 
 **주의사항.**
 - v0.7.18 #1: requestStringId/Segment snapshot (watcher 변경에도 안전)
@@ -581,6 +582,7 @@ run = {
 - v0.8.12: `onSend` 진입 시 request segment id가 없으면 중단하고, 결과 readback은 `fetchActiveResultSnapshot.fetchOk`를 검사한다
 - v0.8.21: batch seed runId tag는 `"시드됨"` 텍스트 검색 대신 DOM helper로 직접 붙인다
 - v0.8.21: 인라인 action/adopt는 시작 시점의 `actionStringId`/`requestStringId` snapshot으로 세션과 textarea를 조회한다
+- v0.8.25: user message 저장 실패는 입력값을 보존하고 API 호출 전 중단한다. AI 응답 저장 실패는 결과를 화면에 남기되 `markChatResponseUnsaved`로 새로고침 후 사라질 수 있음을 표시한다
 
 ---
 

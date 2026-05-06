@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.24 기준)
+# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.25 기준)
 
 대상 파일: `cat-tool-chat.user.js` (배포용 단일 IIFE), `src/cat-tool-chat/` (manifest 기반 원본), `src/shared/ui-theme.js` (chat UI token bridge).
 관련 문서:
@@ -44,7 +44,7 @@
 | §16 | 모달 UI | L4006 | HTML 템플릿 + CSS, 4개 메인 탭, shared UI token bridge |
 | §17 | 이벤트 핸들러 | L5394 | `attachHandlers` — 버튼/탭/입력 전부 |
 | §18 | Show/Hide + 자동 감지 | L8067 | `showModal`, `loadSegmentInfo`(BigInt token+epoch), segment context renderer, 0.5s polling watcher |
-| §19 | 채팅 흐름 | L8260 | `onSend` (snapshot + detached DOM 가드), DOM 기반 batch seed tag, 인라인 액션/adopt stringId snapshot |
+| §19 | 채팅 흐름 | L8260 | `onSend` (snapshot + detached DOM + session save-failure 가드), DOM 기반 batch seed tag, 인라인 액션/adopt stringId snapshot |
 | §20 | 설정 패널 | L8647 | 3-tab overlay: 시스템 프롬프트 / 카테고리 / 워크스페이스. stats cache, verified reset backup, handler helper 경유 |
 | §21 | 단축키 + 디버그 surface | L10139 | Alt+Z, focus policy A/B/C, `window.tmsWorkflow`, 디버그 게이트 |
 
@@ -80,10 +80,11 @@ happy path 한 번을 함수 체인으로 따라가면:
 
 ### 3.4 채팅 통합 (선택)
 1. 리뷰 row → `importBatchResultToChat()` (§13) — 형제 세그먼트(최대 5) + TB + 글자수 system 메시지로 시드
-2. 사용자 대화: `onSend()` (§19) — 진입 시 stringId/segment **snapshot 가드** (v0.7.18)
-3. 적용: `onAdoptTranslation()` (§19) → `findTranslationTextareaStrict` (§6, fallback 금지)
-4. 채택 시 `clearAppliedFromBatch` (§11) — 채팅이 소유권 가져감
-5. 옵션: `✓ override 굳히기` → `setReviewOverride` (§12)
+2. 사용자 대화: `onSend()` (§19) — 진입 시 stringId/segment **snapshot 가드** (v0.7.18), user message 저장 실패 시 API 호출 전 중단
+3. AI 응답 저장: `setSession()` 실패 시 응답 DOM은 비영속 상태로 표시하고 복사/재시도 경로를 남김 (v0.8.25)
+4. 적용: `onAdoptTranslation()` (§19) → `findTranslationTextareaStrict` (§6, fallback 금지)
+5. 채택 시 `clearAppliedFromBatch` (§11) — 채팅이 소유권 가져감
+6. 옵션: `✓ override 굳히기` → `setReviewOverride` (§12)
 
 ---
 
@@ -158,6 +159,7 @@ happy path 한 번을 함수 체인으로 따라가면:
 | Alt+Z focus policy A/B/C | §21 | v0.8.20 |
 | Lifecycle BigInt tokens + context renderer | §18 | v0.8.21 |
 | DOM batch seed tag + chat action snapshots | §19 | v0.8.21 |
+| Chat session save-failure guard | §19 | v0.8.25 |
 
 ---
 

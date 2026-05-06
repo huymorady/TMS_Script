@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.24)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.25)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -413,6 +413,43 @@ final edit / revert / chat override / override import
 -> false면 성공 toast/log/render 중단
 -> true면 기존 성공 경로 유지
 ```
+
+---
+
+## v0.8.25 chat session save-failure 지도
+
+위치:
+- `src/cat-tool-chat/sections/19-chat-flow.js`
+- `src/cat-tool-chat/sections/16-modal/02-styles.js`
+- `tools/source-layout.tests.js`
+
+| 함수/상태 | 현재 위치 | 역할 |
+|---|---:|---|
+| `userSessionSaved` guard | `19-chat-flow.js :: onSend` | 사용자 메시지를 `setSession()`으로 저장하지 못하면 입력값을 지우지 않고 API 호출 전 중단 |
+| `aiSessionSaved` guard | `19-chat-flow.js :: onSend` | AI 응답 저장 실패를 성공 저장으로 오인하지 않도록 toast와 unsaved 표시를 남김 |
+| `markChatResponseUnsaved` | `19-chat-flow.js` | 이미 받은 AI 응답 DOM에 `tw-msg-unsaved` 상태와 안내 문구를 붙여 복사/재시도 경로를 남김 |
+| `.tw-msg-unsaved*` | `16-modal/02-styles.js` | 저장 실패 응답의 테두리와 안내 문구를 경고색으로 표시 |
+| `chat send session save failures stop unsafe progress` | `source-layout.tests.js` | `onSend()`가 저장 실패 확인 전 UI append/input clear/API call을 진행하지 않는 구조를 고정 |
+
+현재 연결:
+
+```text
+onSend
+-> getSession(requestStringId)
+-> session.messages.push(user)
+-> setSession(requestStringId, session)
+   -> false면 toast + send button 복구 + return
+-> append user message / input clear / API call
+-> result readback
+-> freshSession.messages.push(ai)
+-> setSession(requestStringId, freshSession)
+   -> false면 markChatResponseUnsaved + warn toast
+-> current segment이면 active_result/loadSegmentInfo/updateAdoptButton(freshSession)
+```
+
+주의:
+- user message 저장 실패는 요청 자체를 보내지 않는다. 보내고 나서 이력이 사라지는 상태가 더 위험하기 때문이다.
+- AI 응답 저장 실패는 이미 비용과 시간이 든 응답이므로 화면에 남기되, 새로고침 후 사라질 수 있음을 표시한다.
 
 ---
 

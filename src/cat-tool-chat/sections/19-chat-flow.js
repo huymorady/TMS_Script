@@ -82,6 +82,21 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         return true;
     }
 
+    function markChatResponseUnsaved(msgEl) {
+        if (!isChatProgressMessageConnected(msgEl)) return false;
+        msgEl.classList.add('tw-msg-unsaved');
+        msgEl.dataset.unsaved = '1';
+        msgEl.title = '대화 이력 저장 실패: 이 응답은 새로고침 후 사라질 수 있습니다. 복사하거나 다시 시도하세요.';
+        if (!$('.tw-msg-unsaved-note', msgEl)) {
+            const note = document.createElement('div');
+            note.className = 'tw-msg-unsaved-note';
+            note.textContent = '저장 실패 — 새로고침 전 복사하거나 다시 시도하세요.';
+            const actions = $('.tw-msg-actions', msgEl);
+            msgEl.insertBefore(note, actions || null);
+        }
+        return true;
+    }
+
     function updateAdoptButton(session) {
         const btn = $('.tw-btn-adopt', modalEl);
         // 마지막 메시지가 AI이면 활성화
@@ -121,7 +136,12 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
         // 사용자 메시지 추가
         const session = getSession(requestStringId);
         session.messages.push({ role: 'user', content: userMessage });
-        setSession(requestStringId, session);
+        const userSessionSaved = setSession(requestStringId, session);
+        if (!userSessionSaved) {
+            toast('대화 이력 저장 실패 — 입력은 보존했습니다. localStorage 용량 또는 권한을 확인하세요.', 'error');
+            if (isModalOwnedNode(sendBtn)) sendBtn.disabled = false;
+            return;
+        }
         appendMessage('user', userMessage);
         input.value = '';
 
@@ -197,17 +217,24 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             //   돌아가지만, 외부 경로—batch chat seed/import—로 세션이 변경될 수 있음)
             const freshSession = getSession(requestStringId);
             freshSession.messages.push({ role: 'ai', content: result });
-            setSession(requestStringId, freshSession);
+            const aiSessionSaved = setSession(requestStringId, freshSession);
+            if (!aiSessionSaved) {
+                markChatResponseUnsaved(progressMsg);
+                toast('AI 응답은 받았지만 대화 이력 저장에 실패했습니다. 새로고침 전 복사하거나 다시 시도하세요.', 'warn');
+            }
 
             // UI/segment 변경은 still 같은 세그먼트일 때만.
             //   세그먼트가 바뀐 경우는 저장만 하고 UI 갱신/segment mutation 생략.
             if (currentStringId === requestStringId) {
                 requestSegment.active_result = { ...requestSegment.active_result, result };
                 loadSegmentInfo(requestStringId);
-                updateAdoptButton(session);
-            } else {
+                updateAdoptButton(freshSession);
+            } else if (aiSessionSaved) {
                 try { toast(`다른 세그먼트(${requestStringId})의 결과가 도착해 세션에 저장만 했습니다.`, 'info'); } catch (_) {}
                 dinfo('onSend: segment changed during await — store only', { requested: requestStringId, current: currentStringId });
+            } else {
+                try { toast(`다른 세그먼트(${requestStringId})의 결과가 도착했지만 세션 저장에 실패했습니다.`, 'warn'); } catch (_) {}
+                dwarn('onSend: segment changed during await and session save failed', { requested: requestStringId, current: currentStringId });
             }
         } catch (e) {
             if (isChatProgressMessageConnected(progressMsg)) {

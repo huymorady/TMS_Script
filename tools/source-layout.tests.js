@@ -920,6 +920,34 @@ test("chat send flow guards progress DOM updates after modal detach", () => {
   );
 });
 
+test("chat send session save failures stop unsafe progress", () => {
+  const chat = readChatFlowSource();
+  const onSendStart = chat.indexOf("    async function onSend() {");
+  assert.notEqual(onSendStart, -1, "onSend should exist");
+  const onResetStart = chat.indexOf("    async function onResetSession()", onSendStart);
+  assert.notEqual(onResetStart, -1, "onSend should end before onResetSession");
+  const onSendSource = chat.slice(onSendStart, onResetStart);
+
+  const userSaveIndex = onSendSource.indexOf("const userSessionSaved = setSession(requestStringId, session);");
+  const appendUserIndex = onSendSource.indexOf("appendMessage('user', userMessage);");
+  const inputClearIndex = onSendSource.indexOf("input.value = '';");
+  const apiCallIndex = onSendSource.indexOf("const taskId = await callPrefixPromptTran");
+  assert.ok(userSaveIndex > -1, "user message save should be assigned to a boolean");
+  assert.ok(appendUserIndex > userSaveIndex, "user UI append should happen after save check");
+  assert.ok(inputClearIndex > userSaveIndex, "input clearing should happen after save check");
+  assert.ok(apiCallIndex > userSaveIndex, "API call should happen after save check");
+  const userFailureGuard = onSendSource.slice(userSaveIndex, appendUserIndex);
+  assert.ok(userFailureGuard.includes("if (!userSessionSaved)"), "user save failure should be checked before UI append");
+  assert.ok(userFailureGuard.includes("return;"), "user save failure should stop before API call");
+
+  const aiSaveIndex = onSendSource.indexOf("const aiSessionSaved = setSession(requestStringId, freshSession);");
+  assert.ok(aiSaveIndex > -1, "AI response save should be assigned to a boolean");
+  const aiSaveGuard = onSendSource.slice(aiSaveIndex, onSendSource.indexOf("            // UI/segment 변경", aiSaveIndex));
+  assert.ok(aiSaveGuard.includes("if (!aiSessionSaved)"), "AI save failure should be checked");
+  assert.ok(aiSaveGuard.includes("markChatResponseUnsaved(progressMsg);"), "AI save failure should mark visible response as unsaved");
+  assert.ok(chat.includes("function markChatResponseUnsaved(msgEl)"), "unsaved chat response marker helper should exist");
+});
+
 test("chat lifecycle safety helpers are explicit", () => {
   const lifecycle = readLifecycleSource();
   const chat = readChatFlowSource();

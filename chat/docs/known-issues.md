@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.24 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.25 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)와 Oracle 보조 리뷰(2026-05-06)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -15,7 +15,6 @@
 
 | § | 라인 | 분류 | 내용 | 권장 조치 |
 |---|---|---|---|---|
-| §19 | `19-chat-flow.js` L122 / L198 | 세션 영속화 | `onSend()`가 `setSession()` 실패를 확인하지 않아 입력창 삭제와 API 호출/응답 표시가 진행되고, 새로고침 뒤 채팅 이력이 사라질 수 있음 | user message 저장 실패 시 API 호출 전 중단하고 입력값을 보존. AI 응답 저장 실패 시 비영속 응답 상태와 복사/재시도 경로 제공 |
 | §7 | `07-sessions.js` L218-L228 | 정리 원자성 | `pruneOldRuns()`가 `saveBatchRuns(remaining)` 성공 전 override/session cleanup을 먼저 수행하고, applied-from-batch cleanup도 누락해 부분 손실 또는 stale applied 기록을 남길 수 있음 | `saveBatchRuns(..., {skipGc:true})` 성공 확인 후 관련 override/session/applied cleanup을 수행하고 실패 시 cleanup을 하지 않거나 rollback |
 | §5/§17 | `05-batch-compact-helpers.js` L314 / `17-handlers/07-batch-actions.js` L459 | Phase 검증 | Phase 1 검증이 top-level `cats` 누락을 통과시키고 `storePhaseResult()`는 `parsed.cats`만 읽어, `groups[].cats`만 온 경우 활성 카테고리가 `[0]`으로 축소될 수 있음 | `validatePhase12Compact()`에서 `cats` 계약을 검증하거나 `parsed.cats`와 `groups[].cats` union을 정규화해 `activeCategoryIds`에 반영 |
 | §4 | `04-api.js` L117-L125 | 민감 로그 | `pollTask()`의 `FAILURE` 분기가 서버 `traceback`을 `maskSensitive()` 없이 Error message에 넣어 lastError/log/toast로 전파할 수 있음 | traceback은 길이/hash/head 요약으로 마스킹하고, 원문은 verbose/debug 경로에서만 제한적으로 확인 |
@@ -130,6 +129,7 @@
 | §16 0.8.22 | UI 기반 | `src/shared/ui-theme.js`를 chat manifest에 연결하고 기존 `--tw-*` 토큰을 공통 `--tms-ui-*` 토큰과 브리지 |
 | §17 0.8.23 | 렌더 정합성 | `renderReviewTable()` 시작 시 pending chunk token을 무효화해 run 전환/초기화/비교 모드 진입 뒤 stale review row가 다시 붙는 위험을 차단 |
 | §12/§17/§19 0.8.24 | 저장소 실패 처리 | `setReviewOverride()` / `clearReviewOverride()`가 저장 실패를 boolean으로 전파하고, final edit/revert/chat override/override import 호출부가 실패 시 성공 로그·토스트·렌더 갱신을 중단 |
+| §19 0.8.25 | 세션 영속화 | `onSend()`가 사용자 메시지 저장 실패 시 입력을 보존하고 API 호출 전 중단하며, AI 응답 저장 실패 시 비영속 응답으로 표시해 새로고침 전 복사/재시도 가능성을 남김 |
 
 ---
 

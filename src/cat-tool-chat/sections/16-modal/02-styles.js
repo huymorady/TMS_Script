@@ -126,6 +126,8 @@ ${sharedThemeVars}
     text-align: center; padding: 4px; font-size: 11px; }
 .tw-msg-system { max-width: 100%; }
 .tw-msg-progress { color: var(--tw-edit); }
+.tw-msg-unsaved .tw-msg-content { border-color: #f59e0b; }
+.tw-msg-unsaved-note { margin-top: 6px; color: #fbbf24; font-size: 11px; }
 /* AI 메시지 인라인 액션 버튼 */
 .tw-msg-actions { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
 .tw-msg-progress .tw-msg-actions { display: none; }
