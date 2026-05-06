@@ -114,6 +114,12 @@
         return `${progress.processed}/${progress.total} (${progress.percent}%)`;
     }
 
+    function formatTaskFailureTraceback(traceback) {
+        const text = traceback == null ? '' : String(traceback);
+        if (!text.trim()) return '알 수 없음';
+        return maskSensitive(text, { headChars: 0, force: true });
+    }
+
     async function pollTask(taskId, { maxAttempts = 20, interval = 5000, onProgress } = {}) {
         for (let i = 0; i < maxAttempts; i++) {
             await sleep(interval);
@@ -122,7 +128,10 @@
             const progress = parseTaskProgress(data.data.result);
             if (onProgress) onProgress(i + 1, status, progress);
             if (status === 'SUCCESS') return data.data;
-            if (status === 'FAILURE') throw new Error(`작업 실패: ${data.data.traceback || '알 수 없음'}`);
+            if (status === 'FAILURE') {
+                if (data.data.traceback) dverbose('pollTask FAILURE traceback raw', { taskId, traceback: data.data.traceback });
+                throw new Error(`작업 실패: ${formatTaskFailureTraceback(data.data.traceback)}`);
+            }
         }
         const totalSec = Math.round((maxAttempts * interval) / 1000);
         throw new Error(`폴링 시간 초과 (${totalSec}초, ${maxAttempts}회 시도)`);

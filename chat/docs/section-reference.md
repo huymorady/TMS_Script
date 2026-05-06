@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.27)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.28)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -121,6 +121,7 @@
 - `fetchSegmentDetail(stringId)` — URL/DOM ID 엄격 검증 + stale 응답 감지 (segId vs stringId)
 - `callPrefixPromptTran(projectId, stringId, prefixPrompt, model)` → ID 검증 후 taskId
 - `parseTaskProgress(rawResult)` — `{TOTAL, SUCCESS, FAILURE, PROCESS}`
+- `formatTaskFailureTraceback(traceback)` — task failure 원문 traceback을 사용자 표시용 요약으로 강제 마스킹
 - `pollTask(taskId, {maxAttempts, interval, onProgress})`
 - `fetchActiveResultSnapshot(stringId)` — `{fetchOk, result}` 형태로 chat readback 성공 여부를 함께 반환
 - `fetchActiveResult(stringId)` — 기존 호환 wrapper. 내부에서 `fetchActiveResultSnapshot` 사용
@@ -132,6 +133,7 @@
 - task 결과는 double-encoded JSON
 - v0.8.9: `fetchSegmentDetail`, `callPrefixPromptTran`에서 `projectId/fileId/languageId/stringId` 엄격 검증
 - v0.8.12: chat 결과 조회는 `fetchOk=false`를 빈 번역으로 삼지 않고 호출부에서 fail-closed 처리
+- v0.8.28: `pollTask()` FAILURE traceback은 `formatTaskFailureTraceback()`에서 `maskSensitive(..., {headChars:0, force:true})`로 요약한 뒤 Error message에 넣는다. 사용자 표시 오류에는 raw preview를 남기지 않으며, raw traceback은 verbose 진단 로그에서만 제한적으로 확인
 
 ---
 

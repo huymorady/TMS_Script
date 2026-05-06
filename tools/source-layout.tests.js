@@ -1665,3 +1665,28 @@ test("phase12 category ids are collected from top-level and group cats", () => {
     "test hook should expose the Phase 1 category collector",
   );
 });
+
+test("pollTask failure tracebacks are masked before user-visible errors", () => {
+  const api = readApiSource();
+  const hotkeys = readHotkeysSource();
+
+  assert.ok(
+    api.includes("function formatTaskFailureTraceback("),
+    "task failure traceback formatter should exist",
+  );
+  assert.ok(
+    api.includes("maskSensitive(text"),
+    "formatter should use maskSensitive on traceback text",
+  );
+  assert.ok(
+    api.includes("force: true"),
+    "user-visible failure errors must stay masked even in verbose mode",
+  );
+  assert.ok(
+    api.includes("headChars: 0"),
+    "user-visible failure errors should not include raw traceback preview text",
+  );
+  assert.ok(api.includes("formatTaskFailureTraceback(data.data.traceback)"));
+  assert.ok(!api.includes("작업 실패: ${data.data.traceback || '알 수 없음'}"));
+  assert.ok(hotkeys.includes("formatTaskFailureTraceback"));
+});

@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.27 기준)
+# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.28 기준)
 
 대상 파일: `cat-tool-chat.user.js` (배포용 단일 IIFE), `src/cat-tool-chat/` (manifest 기반 원본), `src/shared/ui-theme.js` (chat UI token bridge).
 관련 문서:
@@ -29,7 +29,7 @@
 | §1 | 상수 & 설정 | L48 | `LS_KEYS`, `SCRIPT_VERSION`, `CURRENT_SCHEMA_VERSION=3`, IDB 백업 설정, `CATEGORY_CATALOG`/version(0–21) |
 | §2 | 유틸리티 | L198 | DOM 헬퍼, `lsGet/Set` (손상 시 격리/정리), 로깅, URL params, `twConfirm`, debug surface setting helper |
 | §3 | Activity ring | L361 | 200건 ring buffer 감사 로그 + LS 동기화 + meta copy + 디버그 surface 게이트 |
-| §4 | API 래퍼 | L567 | `apiJson`, `callPrefixPromptTran`, `pollTask`, stale 응답 가드 |
+| §4 | API 래퍼 | L567 | `apiJson`, `callPrefixPromptTran`, `pollTask`, stale 응답 가드, task failure traceback 마스킹 |
 | §5 | Batch helpers | L736 | 응답 정규화, ID coverage, token pattern builder, placeholder/한자 검증, Phase 1 category union |
 | §6 | textarea 탐색·주입 | L1406 | selector/depth 기반 `findTranslationTextarea(Strict)`, native setter + Vue 이벤트 |
 | §7 | 세션 관리 | L1496 | 세션 CRUD, 30일 TTL 자동 정리, workspace stats 집계, 오래된 run 수동 정리 |
@@ -165,6 +165,7 @@ Phase 1 결과의 활성 카테고리는 `collectPhase12CategoryIds()`가 top-le
 | Chat session save-failure guard | §19 | v0.8.25 |
 | Manual run prune save-before-cleanup | §7 | v0.8.26 |
 | Phase 1 category union | §5/§17 | v0.8.27 |
+| Task failure traceback forced masking | §4 | v0.8.28 |
 
 ---
 

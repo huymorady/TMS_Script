@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.27 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.28 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)와 Oracle 보조 리뷰(2026-05-06)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -15,7 +15,6 @@
 
 | § | 라인 | 분류 | 내용 | 권장 조치 |
 |---|---|---|---|---|
-| §4 | `04-api.js` L117-L125 | 민감 로그 | `pollTask()`의 `FAILURE` 분기가 서버 `traceback`을 `maskSensitive()` 없이 Error message에 넣어 lastError/log/toast로 전파할 수 있음 | traceback은 길이/hash/head 요약으로 마스킹하고, 원문은 verbose/debug 경로에서만 제한적으로 확인 |
 | §5/§9 | `05-batch-compact-helpers.js` L87-L102 / `09-prompts.js` L83 | 보존 검증 | 프롬프트 계약은 escaped tag, URL, 숫자 보존을 요구하지만 `TOKEN_PATTERN_PARTS`는 placeholder/printf/실제 tag 중심이라 `&lt;...&gt;`, URL, 숫자 변형을 놓칠 수 있음 | escaped HTML/XML tag, URL, 숫자 sequence 검증을 warn-only부터 추가하고 단계별 회귀 테스트 작성 |
 
 ---
@@ -130,6 +129,7 @@
 | §19 0.8.25 | 세션 영속화 | `onSend()`가 사용자 메시지 저장 실패 시 입력을 보존하고 API 호출 전 중단하며, AI 응답 저장 실패 시 비영속 응답으로 표시해 새로고침 전 복사/재시도 가능성을 남김 |
 | §7 0.8.26 | 정리 원자성 | `pruneOldRuns()`가 `saveBatchRuns(remaining, {skipGc:true})` 성공 후에만 override/session/applied cleanup을 수행하고, 저장 실패 시 관련 cleanup을 건너뛰도록 변경 |
 | §5/§17 0.8.27 | Phase 검증 | Phase 1 category ids를 top-level `cats`와 `groups[].cats` union으로 수집하고, 카탈로그상 유효한 category source가 없는 Phase 1 결과를 invalid 처리해 활성 카테고리 `[0]` 축소를 방지 |
+| §4 0.8.28 | 민감 로그 | `pollTask()` FAILURE traceback을 `formatTaskFailureTraceback()` + `maskSensitive(..., {headChars:0, force:true})` 경로로 요약해 사용자 표시 오류에 원문 traceback preview가 노출되지 않도록 수정 |
 
 ---
 

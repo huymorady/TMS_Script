@@ -107,7 +107,7 @@
             buildCsvFromRun, buildJsonExportFromRun,
             buildFilteredLogLines,
             // API helpers
-            fetchActiveResultSnapshot,
+            fetchActiveResultSnapshot, formatTaskFailureTraceback,
             normalizeBatchNotesChunkSize, isRetryableBatchNotesError,
             // 배치 패널 카드 통계
             buildBatchSummaryStats,

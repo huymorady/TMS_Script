@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.27)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.28)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -76,7 +76,7 @@
 | §1 | `sections/01-constants.js` | `SCRIPT_VERSION`, `LS_KEYS`, schema, backup 상수, category catalog/version |
 | §2 | `sections/02-utils.js` | DOM helper, localStorage helper, 손상 LS 격리/정리, logging, masking, confirm modal |
 | §3 | `sections/03-activity.js` | activity ring, activity meta copy, debug activity surface |
-| §4 | `sections/04-api.js` | TMS API wrapper, task poll, saved result readback |
+| §4 | `sections/04-api.js` | TMS API wrapper, task poll, task failure masking, saved result readback |
 | §5 | `sections/05-batch-compact-helpers.js` | batch JSON parsing, placeholder/TB/hanja validation, token pattern builder |
 | §6 | `sections/06-textarea-dom.js` | TMS textarea selector/depth 탐색, strict 탐색, 값 주입 |
 | §7 | `sections/07-sessions.js` | chat session CRUD, TTL prune, workspace stats |
@@ -486,6 +486,38 @@ Workspace > 오래된 run 정리
 주의:
 - `pruneOldRuns`는 자체 정책으로 삭제 후보를 이미 계산하므로 저장 단계에서 §15 자동 GC가 다시 돌면 안 된다.
 - 저장 실패 시 부속 기록을 지우지 않는다. 그래야 run은 남아 있는데 override/session/applied만 사라지는 부분 손실을 피할 수 있다.
+
+---
+
+## v0.8.28 task failure traceback masking 지도
+
+위치:
+- `src/cat-tool-chat/sections/04-api.js`
+- `src/cat-tool-chat/sections/21-hotkeys-debug.js`
+- `tools/source-layout.tests.js`
+- `tests/cat-tool-chat-pure.test.js`
+
+| 함수/상태 | 현재 위치 | 역할 |
+|---|---:|---|
+| `formatTaskFailureTraceback` | `04-api.js` | task failure traceback을 `maskSensitive(..., {headChars:0, force:true})` 요약으로 바꿔 사용자 표시 오류에 원문 preview가 들어가지 않게 한다 |
+| `pollTask` FAILURE branch | `04-api.js` | `formatTaskFailureTraceback(data.data.traceback)` 결과만 `Error.message`에 넣는다 |
+| `__TMS_TEST_EXPORTS__` | `21-hotkeys-debug.js` | 순수 테스트에서 traceback formatter를 검증할 수 있게 노출 |
+
+현재 연결:
+
+```text
+pollTask
+-> status === 'FAILURE'
+   -> dverbose(raw traceback) only when verbose log is enabled
+   -> formatTaskFailureTraceback
+      -> maskSensitive(text, {headChars:0, force:true})
+   -> throw Error("작업 실패: <masked summary>")
+```
+
+주의:
+- `maskSensitive()`는 verbose 모드에서 원문을 반환할 수 있으므로, 사용자 표시 오류 경로에서는 반드시 `force:true`를 함께 사용한다.
+- `maskSensitive()`의 `head` preview도 traceback 앞부분을 담을 수 있으므로, traceback 사용자 표시 경로에서는 `headChars:0`을 사용한다.
+- raw traceback은 `lastError`, batch log, toast로 흘러가면 안 된다.
 
 ---
 
