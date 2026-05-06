@@ -1271,7 +1271,15 @@ test("batch API retry contracts are explicit", () => {
     "compact helpers should define deterministic extra-only repair",
   );
   assert.ok(
-    batchActions.includes("tryRepairParsedPhase(run, phaseTag, parsed, validation)"),
+    compact.includes("function repairParsedEscapedControlTokens("),
+    "compact helpers should define escaped-control token repair",
+  );
+  assert.ok(
+    batchActions.includes("tryNormalizeParsedEscapedControlTokens(run, phaseTag, acceptedParsed)"),
+    "phase execution should normalize escaped-control tokens before validation",
+  );
+  assert.ok(
+    batchActions.includes("tryRepairParsedPhase(run, phaseTag, acceptedParsed, validation)"),
     "phase execution should try deterministic repair after validation failure",
   );
   assert.ok(

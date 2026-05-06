@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.37
+// @version      0.8.38
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,29 +14,29 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.37)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.38)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~307
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............  ~529
     //   §3  Activity ring (감사 로그)                          ............  ~836
     //   §4  API 래퍼 (apiJson, maskSensitive)                  ............ ~1034
     //   §5  Batch compact workflow helpers                     ............ ~1226
-    //   §6  번역 입력창 탐색 & 값 주입                         ............ ~2329
-    //   §7  세션 관리 (TTL 자동 정리)                          ............ ~2471
-    //   §8  IndexedDB ring 백업 (snapshots)                    ............ ~3137
-    //   §9  시스템 프롬프트 관리                               ............ ~3531
-    //   §10 활성 세그먼트 식별 / 통합 상태                     ............ ~3929
-    //   §11 applied-from-batch 추적                            ............ ~4106
-    //   §12 리뷰 override (run+id 키)                          ............ ~4310
-    //   §13 batch → chat 시드 (importBatchResultToChat)        ............ ~4681
-    //   §14 컨텍스트 수집 / 프롬프트 조립 (§14a/§14b)         ............ ~4775
-    //   §15 Batch workflow state + prompt builders             ............ ~4848
-    //   §16 모달 UI (HTML 템플릿 + CSS)                        ............ ~5591
-    //   §17 이벤트 핸들러 (배치/리뷰/세션/워크스페이스)        ............ ~7082
-    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ........... ~10421
-    //   §19 채팅 흐름                                          ........... ~10636
-    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ........... ~11081
-    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ........... ~12860
+    //   §6  번역 입력창 탐색 & 값 주입                         ............ ~2417
+    //   §7  세션 관리 (TTL 자동 정리)                          ............ ~2559
+    //   §8  IndexedDB ring 백업 (snapshots)                    ............ ~3225
+    //   §9  시스템 프롬프트 관리                               ............ ~3619
+    //   §10 활성 세그먼트 식별 / 통합 상태                     ............ ~4017
+    //   §11 applied-from-batch 추적                            ............ ~4194
+    //   §12 리뷰 override (run+id 키)                          ............ ~4398
+    //   §13 batch → chat 시드 (importBatchResultToChat)        ............ ~4769
+    //   §14 컨텍스트 수집 / 프롬프트 조립 (§14a/§14b)         ............ ~4863
+    //   §15 Batch workflow state + prompt builders             ............ ~4936
+    //   §16 모달 UI (HTML 템플릿 + CSS)                        ............ ~5679
+    //   §17 이벤트 핸들러 (배치/리뷰/세션/워크스페이스)        ............ ~7170
+    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ........... ~10537
+    //   §19 채팅 흐름                                          ........... ~10752
+    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ........... ~11197
+    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ........... ~12976
     // ========================================================================
     // 버전 주석 정책 (v0.7.15~):
     //   - v0.7.x : 변경 맥락이 살아있을 동안 inline 유지
@@ -307,7 +307,7 @@ ${buildTmsUiThemeVars(rootSelector)}
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.37';
+    const SCRIPT_VERSION = '0.8.38';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -1566,6 +1566,82 @@ ${buildTmsUiThemeVars(rootSelector)}
         return out;
     }
 
+    function countLiteralToken(text, token) {
+        if (!token) return 0;
+        return String(text || '').split(token).length - 1;
+    }
+
+    function normalizeEscapedControlTokensForSource(sourceText, targetText) {
+        let text = String(targetText ?? '');
+        const original = text;
+        const src = String(sourceText || '');
+        const replacements = { '\\n': 0, '\\r': 0, '\\t': 0 };
+
+        if (src.includes('\\r') && src.includes('\\n')) {
+            const before = text;
+            text = text.replace(/\r\n/g, '\\r\\n');
+            replacements['\\r'] += countLiteralToken(text, '\\r') - countLiteralToken(before, '\\r');
+            replacements['\\n'] += countLiteralToken(text, '\\n') - countLiteralToken(before, '\\n');
+        } else if (src.includes('\\n')) {
+            const before = text;
+            text = text.replace(/\r\n/g, '\\n').replace(/\n/g, '\\n');
+            replacements['\\n'] += countLiteralToken(text, '\\n') - countLiteralToken(before, '\\n');
+        } else if (src.includes('\\r')) {
+            const before = text;
+            text = text.replace(/\r\n/g, '\\r').replace(/\r/g, '\\r');
+            replacements['\\r'] += countLiteralToken(text, '\\r') - countLiteralToken(before, '\\r');
+        }
+
+        if (src.includes('\\t')) {
+            const before = text;
+            text = text.replace(/\t/g, '\\t');
+            replacements['\\t'] += countLiteralToken(text, '\\t') - countLiteralToken(before, '\\t');
+        }
+
+        return { text, changed: text !== original, replacements };
+    }
+
+    function repairParsedEscapedControlTokens(phaseTag, parsed, segmentSource) {
+        const sourceById = new Map((segmentSource || []).map(seg => [normalizeId(seg.id), seg]));
+        const listKey = phaseTag === '3' ? 'translations' : phaseTag === '4+5' ? 'revisions' : null;
+        if (!listKey || !Array.isArray(parsed?.[listKey])) {
+            return { applied: false, parsed, metadata: null };
+        }
+
+        let changedParsed = null;
+        const changedIds = [];
+        const totals = { '\\n': 0, '\\r': 0, '\\t': 0 };
+
+        parsed[listKey].forEach((item, index) => {
+            if (typeof item?.t !== 'string') return;
+            const id = normalizeId(item.id);
+            const src = sourceById.get(id)?.origin_string || '';
+            const normalized = normalizeEscapedControlTokensForSource(src, item.t);
+            if (!normalized.changed) return;
+
+            if (!changedParsed) {
+                changedParsed = { ...parsed, [listKey]: parsed[listKey].map(entry => ({ ...entry })) };
+            }
+            changedParsed[listKey][index].t = normalized.text;
+            changedIds.push(id);
+            totals['\\n'] += normalized.replacements['\\n'] || 0;
+            totals['\\r'] += normalized.replacements['\\r'] || 0;
+            totals['\\t'] += normalized.replacements['\\t'] || 0;
+        });
+
+        if (!changedParsed) return { applied: false, parsed, metadata: null };
+        return {
+            applied: true,
+            parsed: changedParsed,
+            metadata: {
+                kind: 'escaped_control_tokens',
+                changedCount: changedIds.length,
+                changedIds,
+                replacements: totals,
+            },
+        };
+    }
+
     function stripCodeFence(text) {
         // 모든 ```json/``` 펜스를 제거. LLM이 두 개 블록을 붙이거나 닫는 펜스를
         // 빠뜨려도 안전하게 본문을 노출시키기 위해 글로벌 치환을 사용.
@@ -1903,6 +1979,17 @@ ${buildTmsUiThemeVars(rootSelector)}
         return expectedGroupById;
     }
 
+    function expandTbTargetTerms(dstTerms) {
+        const out = [];
+        for (const raw of (Array.isArray(dstTerms) ? dstTerms : [])) {
+            const parts = String(raw || '').split(/\s*\/\s*/).map(s => s.trim()).filter(Boolean);
+            for (const part of parts) {
+                if (!out.includes(part)) out.push(part);
+            }
+        }
+        return out;
+    }
+
     // warn-only 추가 검증 (char 길이, placeholder 순서, TB term 미사용)
     // - charLimitOver: segment.char_limit이 있을 때 final 길이가 limit 초과 (없으면 origin_string 길이 * 2.5 + 30 임시 cap)
     // - placeholderOrderMismatch: source/target placeholder 출현 순서가 다름
@@ -2002,13 +2089,14 @@ ${buildTmsUiThemeVars(rootSelector)}
                     if (srcTerm.length < tbMinLen) continue;
                     const needleSrc = tbCaseSensitive ? srcTerm : srcTerm.toLowerCase();
                     if (!haystackSrc.includes(needleSrc)) continue;
-                    const matched = dstTerms.some(dstTerm => {
+                    const targetAlternatives = expandTbTargetTerms(dstTerms);
+                    const matched = targetAlternatives.some(dstTerm => {
                         if (!dstTerm) return false;
                         const needleDst = tbCaseSensitive ? dstTerm : dstTerm.toLowerCase();
                         return haystackDst.includes(needleDst);
                     });
                     if (!matched) {
-                        missed.push({ src: srcTerm, expected: dstTerms.join(' / ') });
+                        missed.push({ src: srcTerm, expected: targetAlternatives.join(' / ') });
                     }
                 }
                 if (missed.length) tbTermsMissed.push({ id, terms: missed });
@@ -10077,6 +10165,27 @@ ${sharedThemeVars}
         return { parsed: repair.parsed, validation: repairedValidation, metadata: repair.metadata };
     }
 
+    function tryNormalizeParsedEscapedControlTokens(run, phaseTag, parsed) {
+        const repair = repairParsedEscapedControlTokens(phaseTag, parsed, run.segments);
+        if (!repair.applied) return null;
+
+        const replacements = Object.entries(repair.metadata.replacements || {})
+            .filter(([, n]) => n > 0)
+            .map(([token, n]) => `${token} ${n}개`)
+            .join(', ');
+        appendBatchLog(`${phaseDisplayLabel(phaseTag)} 보정: escaped control ${repair.metadata.changedCount}개 항목 정규화${replacements ? ` (${replacements})` : ''}`, 'warn');
+        return repair;
+    }
+
+    function mergePhaseRepairMetadata(...repairs) {
+        const list = repairs
+            .map(repair => repair?.metadata || repair)
+            .filter(Boolean);
+        if (!list.length) return null;
+        if (list.length === 1) return list[0];
+        return { kind: 'combined', repairs: list };
+    }
+
     function storePhaseResult(run, phaseTag, raw, parsed, validation, repair = null) {
         const phaseResult = { raw, parsed, validation, repair: repair?.metadata || null, updatedAt: new Date().toISOString() };
         // upstream phase 재실행 시 downstream phase 결과를 무효화한다.
@@ -10273,16 +10382,21 @@ ${sharedThemeVars}
         });
 
         const { raw, parsed } = await waitForExpectedBatchResultWithStaleConfirm(run, phaseTag, previousRaw, attemptId);
-        let validation = validateParsedPhase(run, phaseTag, parsed);
         let acceptedParsed = parsed;
+        const escapedRepair = tryNormalizeParsedEscapedControlTokens(run, phaseTag, acceptedParsed);
+        if (escapedRepair) acceptedParsed = escapedRepair.parsed;
+
+        let validation = validateParsedPhase(run, phaseTag, acceptedParsed);
         let repair = null;
         if (!validation.ok) {
-            repair = tryRepairParsedPhase(run, phaseTag, parsed, validation);
-            if (repair) {
-                acceptedParsed = repair.parsed;
-                validation = repair.validation;
+            const extraRepair = tryRepairParsedPhase(run, phaseTag, acceptedParsed, validation);
+            if (extraRepair) {
+                acceptedParsed = extraRepair.parsed;
+                validation = extraRepair.validation;
+                repair = extraRepair;
             }
         }
+        if (escapedRepair) repair = { metadata: mergePhaseRepairMetadata(escapedRepair, repair) };
         return { raw, parsed: acceptedParsed, validation, repair };
     }
 
@@ -10384,7 +10498,7 @@ ${sharedThemeVars}
                 throw makeWorkflowError(savedIssue.message, savedIssue.type);
             }
 
-            const parsed = parseWorkflowJson(raw, run.lastExpectedPhase);
+            let parsed = parseWorkflowJson(raw, run.lastExpectedPhase);
             const staleCandidates = [
                 getRawForPhase(run, run.lastExpectedPhase),
                 run.initialStorageRaw || '',
@@ -10392,8 +10506,10 @@ ${sharedThemeVars}
             if (staleCandidates.some(staleRaw => raw === staleRaw)) {
                 throw makeWorkflowError('저장본이 이미 알고 있는 같은 phase 결과와 동일합니다. 새 결과 반영 여부를 확인할 수 없어 stale로 처리합니다.', 'STALE_RESULT');
             }
+            const escapedRepair = tryNormalizeParsedEscapedControlTokens(run, run.lastExpectedPhase, parsed);
+            if (escapedRepair) parsed = escapedRepair.parsed;
             const validation = validateParsedPhase(run, run.lastExpectedPhase, parsed);
-            storePhaseResult(run, run.lastExpectedPhase, raw, parsed, validation);
+            storePhaseResult(run, run.lastExpectedPhase, raw, parsed, validation, escapedRepair);
             appendBatchLog(
                 `결과 다시 읽기 검증: ${formatPhaseValidation(validation)}`,
                 validation.ok ? 'success' : 'warn'
@@ -12944,7 +13060,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             // validators
             validatePhase12Compact, validatePhase3Compact, validatePhase45Compact, computeTranslationWarnings,
             extractPlaceholders, analyzeIdCoverage, normalizeId,
-            classifyCoverageRepair, repairParsedPhaseExtraIds,
+            classifyCoverageRepair, repairParsedPhaseExtraIds, repairParsedEscapedControlTokens,
             summarizeSavedResultShape, formatSavedResultShapeSummary, classifySavedResultShapeIssue,
             extractStringIdFromItem,
             collectPhase12CategoryIds,

@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.37)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.38)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -540,6 +540,7 @@ pollTask
 | `extractBatchApiTerms` | `05-batch-compact-helpers.js` | `segments[].match_terms[]`를 raw row 배열로 수집. 같은 source의 다른 target을 여기서 덮어쓰지 않는다 |
 | `extractVisibleTbTerms` | `05-batch-compact-helpers.js` | DOM tooltip TB term을 raw row 배열로 수집. 같은 source의 다른 tooltip target을 여기서 덮어쓰지 않는다 |
 | `buildBatchTbSummary` | `05-batch-compact-helpers.js` | API row와 visible row를 `Map<src,target[]>`로 합쳐 exact duplicate target만 제거하고 source 정렬 후 row 배열로 반환 |
+| `expandTbTargetTerms` | `05-batch-compact-helpers.js` | 검증 시 `장비/장착` 같은 slash target을 `장비`, `장착` 대체 후보로 분리 |
 | `validateParsedPhase` TB fallback | `17-handlers/07-batch-actions.js` | 레거시/초기 run에서 visible TB fallback을 row object로 읽어 `Map<src,target[]>` 검증 입력을 만든다 |
 | `__TMS_TEST_EXPORTS__` | `21-hotkeys-debug.js` | 순수 테스트에서 TB row extractor와 summary merge를 직접 검증할 수 있게 노출 |
 
@@ -560,7 +561,7 @@ onBatchCollect
 주의:
 - extractor는 수집만 담당한다. 같은 source의 target 접기, exact duplicate 제거, 정렬은 `buildBatchTbSummary()`가 맡는다.
 - target 순서는 입력 순서를 보존한다. source 정렬은 summary 반환 직전에만 적용한다.
-- `computeTranslationWarnings()`는 `Map<src,target[]>`에서 target 중 하나라도 final에 있으면 TB 누락으로 보지 않는다.
+- `computeTranslationWarnings()`는 `Map<src,target[]>`에서 target 중 하나라도 final에 있으면 TB 누락으로 보지 않는다. target 안의 slash(`/`)도 대체 후보로 분리한다.
 
 ---
 
@@ -800,7 +801,7 @@ waitForExpectedBatchResult
 
 ---
 
-## v0.8.33 / v0.8.34 validation repair + prompt TSV 지도
+## v0.8.33 / v0.8.34 / v0.8.38 validation repair + prompt TSV 지도
 
 위치:
 - `src/cat-tool-chat/sections/05-batch-compact-helpers.js`
@@ -814,6 +815,8 @@ waitForExpectedBatchResult
 | `mergeBatchNotes` | `15-batch-state.js` | `string_notes` 응답 중 현재 페이지 expected ID만 저장하고, 외부 연결 ID 수는 stats로만 남긴다 |
 | `classifyCoverageRepair` | `05-batch-compact-helpers.js` | Phase 결과가 small extra-only coverage 실패인지 판정한다 |
 | `repairParsedPhaseExtraIds` | `05-batch-compact-helpers.js` | Phase 1 `groups[].ids`, Phase 2 `translations[]`, Phase 3 `revisions[]`에서 out-of-scope ID만 제거한 후보를 만든다 |
+| `repairParsedEscapedControlTokens` | `05-batch-compact-helpers.js` | Phase 2/3 parsed 결과에서 실제 줄바꿈/탭을 원문 리터럴 escape token 기준으로 정규화한다 |
+| `tryNormalizeParsedEscapedControlTokens` | `17-handlers/07-batch-actions.js` | validation 전에 escaped control token 보정을 적용하고 batch log와 repair metadata를 남긴다 |
 | `tryRepairParsedPhase` | `17-handlers/07-batch-actions.js` | repair 후보를 같은 validator로 재검증하고 통과한 경우에만 `repair` metadata를 저장한다 |
 | `normalizePromptTableCell` | `05-batch-compact-helpers.js` | TSV 셀의 탭, 줄바꿈, 빈 값, 반복 공백을 안정적으로 정규화한다 |
 | `formatBatchSegmentList` | `15-batch-state.js` | batch 대상 세그먼트를 `SEGMENTS_TSV`로 렌더링하고 opaque `Context` 숫자는 생략한다 |
@@ -833,6 +836,7 @@ onBatchCollect
 -> appendBatchLog("배치 TB 용어 ...")
 
 executeBatchPhaseTask
+-> tryNormalizeParsedEscapedControlTokens
 -> validateParsedPhase
 -> tryRepairParsedPhase
    -> repairParsedPhaseExtraIds
@@ -848,6 +852,7 @@ buildPhase*CompactPrompt
 
 주의:
 - repair는 missing/duplicate/wrong phase/parse/freshness 실패에는 적용하지 않는다.
+- escaped control token 보정은 source에 `\n`, `\r`, `\t` 리터럴 토큰이 있을 때만 적용한다. 일반 줄바꿈 의도까지 임의로 바꾸지 않는다.
 - `Allowed IDs`는 `SEGMENTS_TSV.id`와 중복되지만, 실화면 TSV 안정화 전까지 out-of-scope ID 방지용으로 유지한다.
 - TSV는 입력 압축만 담당한다. 저장된 phase 결과와 validator 계약은 JSON 구조 그대로 유지한다.
 

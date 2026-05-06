@@ -481,6 +481,27 @@
         return { parsed: repair.parsed, validation: repairedValidation, metadata: repair.metadata };
     }
 
+    function tryNormalizeParsedEscapedControlTokens(run, phaseTag, parsed) {
+        const repair = repairParsedEscapedControlTokens(phaseTag, parsed, run.segments);
+        if (!repair.applied) return null;
+
+        const replacements = Object.entries(repair.metadata.replacements || {})
+            .filter(([, n]) => n > 0)
+            .map(([token, n]) => `${token} ${n}개`)
+            .join(', ');
+        appendBatchLog(`${phaseDisplayLabel(phaseTag)} 보정: escaped control ${repair.metadata.changedCount}개 항목 정규화${replacements ? ` (${replacements})` : ''}`, 'warn');
+        return repair;
+    }
+
+    function mergePhaseRepairMetadata(...repairs) {
+        const list = repairs
+            .map(repair => repair?.metadata || repair)
+            .filter(Boolean);
+        if (!list.length) return null;
+        if (list.length === 1) return list[0];
+        return { kind: 'combined', repairs: list };
+    }
+
     function storePhaseResult(run, phaseTag, raw, parsed, validation, repair = null) {
         const phaseResult = { raw, parsed, validation, repair: repair?.metadata || null, updatedAt: new Date().toISOString() };
         // upstream phase 재실행 시 downstream phase 결과를 무효화한다.
@@ -677,16 +698,21 @@
         });
 
         const { raw, parsed } = await waitForExpectedBatchResultWithStaleConfirm(run, phaseTag, previousRaw, attemptId);
-        let validation = validateParsedPhase(run, phaseTag, parsed);
         let acceptedParsed = parsed;
+        const escapedRepair = tryNormalizeParsedEscapedControlTokens(run, phaseTag, acceptedParsed);
+        if (escapedRepair) acceptedParsed = escapedRepair.parsed;
+
+        let validation = validateParsedPhase(run, phaseTag, acceptedParsed);
         let repair = null;
         if (!validation.ok) {
-            repair = tryRepairParsedPhase(run, phaseTag, parsed, validation);
-            if (repair) {
-                acceptedParsed = repair.parsed;
-                validation = repair.validation;
+            const extraRepair = tryRepairParsedPhase(run, phaseTag, acceptedParsed, validation);
+            if (extraRepair) {
+                acceptedParsed = extraRepair.parsed;
+                validation = extraRepair.validation;
+                repair = extraRepair;
             }
         }
+        if (escapedRepair) repair = { metadata: mergePhaseRepairMetadata(escapedRepair, repair) };
         return { raw, parsed: acceptedParsed, validation, repair };
     }
 
@@ -788,7 +814,7 @@
                 throw makeWorkflowError(savedIssue.message, savedIssue.type);
             }
 
-            const parsed = parseWorkflowJson(raw, run.lastExpectedPhase);
+            let parsed = parseWorkflowJson(raw, run.lastExpectedPhase);
             const staleCandidates = [
                 getRawForPhase(run, run.lastExpectedPhase),
                 run.initialStorageRaw || '',
@@ -796,8 +822,10 @@
             if (staleCandidates.some(staleRaw => raw === staleRaw)) {
                 throw makeWorkflowError('저장본이 이미 알고 있는 같은 phase 결과와 동일합니다. 새 결과 반영 여부를 확인할 수 없어 stale로 처리합니다.', 'STALE_RESULT');
             }
+            const escapedRepair = tryNormalizeParsedEscapedControlTokens(run, run.lastExpectedPhase, parsed);
+            if (escapedRepair) parsed = escapedRepair.parsed;
             const validation = validateParsedPhase(run, run.lastExpectedPhase, parsed);
-            storePhaseResult(run, run.lastExpectedPhase, raw, parsed, validation);
+            storePhaseResult(run, run.lastExpectedPhase, raw, parsed, validation, escapedRepair);
             appendBatchLog(
                 `결과 다시 읽기 검증: ${formatPhaseValidation(validation)}`,
                 validation.ok ? 'success' : 'warn'

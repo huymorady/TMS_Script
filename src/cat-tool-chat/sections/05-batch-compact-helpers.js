@@ -343,6 +343,82 @@
         return out;
     }
 
+    function countLiteralToken(text, token) {
+        if (!token) return 0;
+        return String(text || '').split(token).length - 1;
+    }
+
+    function normalizeEscapedControlTokensForSource(sourceText, targetText) {
+        let text = String(targetText ?? '');
+        const original = text;
+        const src = String(sourceText || '');
+        const replacements = { '\\n': 0, '\\r': 0, '\\t': 0 };
+
+        if (src.includes('\\r') && src.includes('\\n')) {
+            const before = text;
+            text = text.replace(/\r\n/g, '\\r\\n');
+            replacements['\\r'] += countLiteralToken(text, '\\r') - countLiteralToken(before, '\\r');
+            replacements['\\n'] += countLiteralToken(text, '\\n') - countLiteralToken(before, '\\n');
+        } else if (src.includes('\\n')) {
+            const before = text;
+            text = text.replace(/\r\n/g, '\\n').replace(/\n/g, '\\n');
+            replacements['\\n'] += countLiteralToken(text, '\\n') - countLiteralToken(before, '\\n');
+        } else if (src.includes('\\r')) {
+            const before = text;
+            text = text.replace(/\r\n/g, '\\r').replace(/\r/g, '\\r');
+            replacements['\\r'] += countLiteralToken(text, '\\r') - countLiteralToken(before, '\\r');
+        }
+
+        if (src.includes('\\t')) {
+            const before = text;
+            text = text.replace(/\t/g, '\\t');
+            replacements['\\t'] += countLiteralToken(text, '\\t') - countLiteralToken(before, '\\t');
+        }
+
+        return { text, changed: text !== original, replacements };
+    }
+
+    function repairParsedEscapedControlTokens(phaseTag, parsed, segmentSource) {
+        const sourceById = new Map((segmentSource || []).map(seg => [normalizeId(seg.id), seg]));
+        const listKey = phaseTag === '3' ? 'translations' : phaseTag === '4+5' ? 'revisions' : null;
+        if (!listKey || !Array.isArray(parsed?.[listKey])) {
+            return { applied: false, parsed, metadata: null };
+        }
+
+        let changedParsed = null;
+        const changedIds = [];
+        const totals = { '\\n': 0, '\\r': 0, '\\t': 0 };
+
+        parsed[listKey].forEach((item, index) => {
+            if (typeof item?.t !== 'string') return;
+            const id = normalizeId(item.id);
+            const src = sourceById.get(id)?.origin_string || '';
+            const normalized = normalizeEscapedControlTokensForSource(src, item.t);
+            if (!normalized.changed) return;
+
+            if (!changedParsed) {
+                changedParsed = { ...parsed, [listKey]: parsed[listKey].map(entry => ({ ...entry })) };
+            }
+            changedParsed[listKey][index].t = normalized.text;
+            changedIds.push(id);
+            totals['\\n'] += normalized.replacements['\\n'] || 0;
+            totals['\\r'] += normalized.replacements['\\r'] || 0;
+            totals['\\t'] += normalized.replacements['\\t'] || 0;
+        });
+
+        if (!changedParsed) return { applied: false, parsed, metadata: null };
+        return {
+            applied: true,
+            parsed: changedParsed,
+            metadata: {
+                kind: 'escaped_control_tokens',
+                changedCount: changedIds.length,
+                changedIds,
+                replacements: totals,
+            },
+        };
+    }
+
     function stripCodeFence(text) {
         // 모든 ```json/``` 펜스를 제거. LLM이 두 개 블록을 붙이거나 닫는 펜스를
         // 빠뜨려도 안전하게 본문을 노출시키기 위해 글로벌 치환을 사용.
@@ -680,6 +756,17 @@
         return expectedGroupById;
     }
 
+    function expandTbTargetTerms(dstTerms) {
+        const out = [];
+        for (const raw of (Array.isArray(dstTerms) ? dstTerms : [])) {
+            const parts = String(raw || '').split(/\s*\/\s*/).map(s => s.trim()).filter(Boolean);
+            for (const part of parts) {
+                if (!out.includes(part)) out.push(part);
+            }
+        }
+        return out;
+    }
+
     // warn-only 추가 검증 (char 길이, placeholder 순서, TB term 미사용)
     // - charLimitOver: segment.char_limit이 있을 때 final 길이가 limit 초과 (없으면 origin_string 길이 * 2.5 + 30 임시 cap)
     // - placeholderOrderMismatch: source/target placeholder 출현 순서가 다름
@@ -779,13 +866,14 @@
                     if (srcTerm.length < tbMinLen) continue;
                     const needleSrc = tbCaseSensitive ? srcTerm : srcTerm.toLowerCase();
                     if (!haystackSrc.includes(needleSrc)) continue;
-                    const matched = dstTerms.some(dstTerm => {
+                    const targetAlternatives = expandTbTargetTerms(dstTerms);
+                    const matched = targetAlternatives.some(dstTerm => {
                         if (!dstTerm) return false;
                         const needleDst = tbCaseSensitive ? dstTerm : dstTerm.toLowerCase();
                         return haystackDst.includes(needleDst);
                     });
                     if (!matched) {
-                        missed.push({ src: srcTerm, expected: dstTerms.join(' / ') });
+                        missed.push({ src: srcTerm, expected: targetAlternatives.join(' / ') });
                     }
                 }
                 if (missed.length) tbTermsMissed.push({ id, terms: missed });

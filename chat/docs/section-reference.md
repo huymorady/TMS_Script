@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.37)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.38)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -154,9 +154,11 @@
 - `collectPhase12CategoryIds(phase12Compact)` — Phase 1 top-level `cats`와 `groups[].cats`를 같은 저장/검증 입력으로 수집
 - `collectKnownPhase12CategoryIds(categoryIds)` — 수집된 cats 중 `CATEGORY_CATALOG`에 있는 유효 ID만 Phase 1 검증용으로 계산
 - `normalizeTbTermRow()`, `extractVisibleTbTerms()`, `extractBatchApiTerms()`, `buildBatchTbSummary()` — TB 원자료는 row 배열로 수집하고, merge/de-dup/sort는 summary 단계에서 수행
+- `expandTbTargetTerms(dstTerms)` — `장비/장착`처럼 slash로 들어온 TB target을 대체 후보로 분리
 - `formatBatchTbSummary(tbSummary)` — 배치 TB 요약을 `BATCH_TB_TSV` 입력 블록으로 렌더링
 - `normalizePromptTableCell(value)` — TSV 셀의 탭/줄바꿈/공백/빈 값을 안정적으로 정규화
 - `formatPhase12ResultTsv(parsed)`, `formatPhase3ResultTsv(parsed)` — 직전 Phase 확정 결과를 다음 Phase prompt용 TSV 입력 블록으로 축약
+- `repairParsedEscapedControlTokens(phaseTag, parsed, segmentSource)` — Phase 2/3 parsed 결과의 실제 줄바꿈/탭을 원문 리터럴 escape token 기준으로 정규화
 - `summarizeSavedResultShape(rawText, expectedPhase)` — 저장본 raw를 노출하지 않고 JSON type/keys/phase/attempt/compact 개수/parse error만 요약
 - `formatSavedResultShapeSummary(summary)` — readback 로그에 붙일 짧은 `json=...` 진단 문자열 생성
 - `classifySavedResultShapeIssue(summary, {requireAttemptId})` — validation 이전의 저장본 구조 오류(`json=array`, `phase 없음`, `attempt 없음`, parse 실패)를 workflow error 후보로 분류
@@ -177,6 +179,7 @@
 - v0.8.33: extra-only coverage 보정은 parse/freshness가 이미 통과한 결과에만 적용한다. missing, duplicate, wrong phase, 다른 validation 실패가 있으면 자동 보정하지 않는다
 - v0.8.34: batch prompt 입력은 TSV 블록으로 압축하지만 모델 출력 계약은 계속 compact JSON이다. `Allowed IDs`는 TSV 안정화 확인 전까지 별도 안전 가드로 유지한다
 - v0.8.37: 저장본이 expected Phase JSON 객체가 아니거나 attempt_id가 없으면 validation 단계로 넘기지 않고 `SAVED_RESULT_SHAPE_ERROR`로 분류한다
+- v0.8.38: `\n`, `\r`, `\t` 리터럴 토큰이 필요한 세그먼트에서 모델이 실제 control character를 출력하면 validation 전 parsed 결과를 escaped 문자열로 보정한다. TB target의 slash 표기는 대체 후보로 풀어 하나라도 쓰이면 통과한다
 
 ---
 
@@ -467,6 +470,7 @@ run = {
 - v0.8.33: `fetchBatchNotes`는 현재 페이지 expected ID만 저장하고 외부 연결 note ID 수를 로그에 남긴다. Phase 결과가 parse/freshness는 통과했지만 coverage extra-only로만 실패하면 작은 extra ID만 로컬 제거 후 같은 validator로 재검증한다
 - v0.8.37: readback 결과가 `json=array`처럼 Phase JSON 객체가 아니면 `SAVED_RESULT_SHAPE_ERROR`로 빠르게 실패시키고, 사용자 표시 로그는 내부 `1+2/3/4+5` 대신 `Phase 1/2/3` 라벨을 사용한다
 - v0.8.34: `buildPhase*CompactPrompt()`의 입력 섹션은 `SEGMENTS_TSV`, `BATCH_TB_TSV`, `PHASE1_GROUPS_TSV`, `PHASE2_TRANSLATIONS_TSV`를 사용한다. 출력 schema 예시와 validator 입력은 기존 JSON 구조를 유지한다
+- v0.8.38: Phase 결과를 저장하기 전 `tryNormalizeParsedEscapedControlTokens()`가 로컬 보정 가능한 escaped control token 문제를 먼저 정규화하고, 이후 기존 validator와 extra-only repair를 적용한다
 - v0.8.35: 자동 보정으로 해결되지 않은 검증 실패는 batch sidebar의 진단 패널에서 Phase별 문제 ID/위치를 확인하고 리포트로 복사한다. 이 패널은 자동 수정이나 LLM 재호출을 수행하지 않는다
 
 ---
