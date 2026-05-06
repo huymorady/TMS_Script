@@ -1,3 +1,37 @@
+    function getPreservationWarningEntries(warnings) {
+        if (!warnings) return [];
+        const specs = [
+            { key: 'escapedTagMismatch', label: 'escaped tag' },
+            { key: 'urlMismatch', label: 'URL' },
+            { key: 'numberSequenceMismatch', label: '숫자' },
+        ];
+        const entries = [];
+        for (const spec of specs) {
+            for (const item of (warnings[spec.key] || [])) {
+                entries.push({ ...item, label: spec.label });
+            }
+        }
+        return entries;
+    }
+
+    function collectPreservationWarningIds(warnings) {
+        const ids = new Set();
+        for (const item of getPreservationWarningEntries(warnings)) ids.add(normalizeId(item.id));
+        return ids;
+    }
+
+    function formatPreservationWarningDetails(warnings, id) {
+        const targetId = normalizeId(id);
+        const parts = getPreservationWarningEntries(warnings)
+            .filter(item => normalizeId(item.id) === targetId)
+            .map(item => {
+                const expected = (item.expected || []).join(' → ') || '없음';
+                const actual = (item.actual || []).join(' → ') || '없음';
+                return `${item.label} 예상: ${expected} / 실제: ${actual}`;
+            });
+        return parts.join(' | ') || '보존 토큰 차이';
+    }
+
     function summarizeValidationIssues(validation) {
         if (!validation) return [];
         const tokens = [];
@@ -67,14 +101,16 @@
             state: p45v ? (p45v.ok ? 'ok' : 'fail') : 'pending',
             changed, kept, total: revisions.length,
         };
-        // warn-only (phase45 우선, 없으면 phase3 폴백)
-        const warnSrc = (p45v?.warnings ? p45v : (run.phase3?.validation || {})).warnings || {};
+        // warn-only (유효한 phase45만 우선, 실패한 phase45면 실제 렌더 기준인 phase3 폴백)
+        const warnSrc = (p45v?.ok && p45v?.warnings ? p45v : (run.phase3?.validation || {})).warnings || {};
+        const preserveWarningIds = collectPreservationWarningIds(warnSrc);
         const warns = {
             charLimit: (warnSrc.charLimitOver || []).length,
             order: (warnSrc.placeholderOrderMismatch || []).length,
             tb: (warnSrc.tbTermsMissed || []).length,
+            preserve: preserveWarningIds.size,
         };
-        warns.total = warns.charLimit + warns.order + warns.tb;
+        warns.total = warns.charLimit + warns.order + warns.tb + warns.preserve;
         return { segments, phase3: p3, phase45: p45, warns, lastError: run.lastError || null };
     }
 
@@ -373,6 +409,7 @@
             if (stats.warns.charLimit) warnDetails.push({ value: stats.warns.charLimit, label: '길이', filter: 'warn-charlimit' });
             if (stats.warns.order) warnDetails.push({ value: stats.warns.order, label: '순서', filter: 'warn-order' });
             if (stats.warns.tb) warnDetails.push({ value: stats.warns.tb, label: '용어', filter: 'warn-tb' });
+            if (stats.warns.preserve) warnDetails.push({ value: stats.warns.preserve, label: '보존', filter: 'warn-preserve' });
             // 각 warn 종류별 카드
             for (const w of warnDetails) {
                 cards.push({

@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.28 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.29 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)와 Oracle 보조 리뷰(2026-05-06)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -15,7 +15,7 @@
 
 | § | 라인 | 분류 | 내용 | 권장 조치 |
 |---|---|---|---|---|
-| §5/§9 | `05-batch-compact-helpers.js` L87-L102 / `09-prompts.js` L83 | 보존 검증 | 프롬프트 계약은 escaped tag, URL, 숫자 보존을 요구하지만 `TOKEN_PATTERN_PARTS`는 placeholder/printf/실제 tag 중심이라 `&lt;...&gt;`, URL, 숫자 변형을 놓칠 수 있음 | escaped HTML/XML tag, URL, 숫자 sequence 검증을 warn-only부터 추가하고 단계별 회귀 테스트 작성 |
+| - | - | 현재 활성 이슈 없음 | - | - |
 
 ---
 
@@ -68,7 +68,6 @@
 | 라인 | 분류 | 내용 | 권장 |
 |---|---|---|---|
 | `17-handlers/04-batch-render.js` L421-L437 | 상태 표시 | `computeAppliedStats()`가 v2 applied record의 제거된 `text` 필드와 비교해 summary card의 drift 수를 오판할 수 있음 | review table과 동일하게 `getAppliedFromBatchTextState()` helper를 사용 |
-| `17-handlers/07-batch-actions.js` L76-L84 | 경고 필터 | Phase 4+5 검증 실패 상태에서도 `warnings`가 있으면 review table warn chip/filter가 실패한 Phase 4+5 기준을 참조할 수 있음 | warn source 선택 조건을 `usePhase45 && phase45Validation.warnings`로 제한하고 summary/review 기준을 통일 |
 
 ### §18 / §19 (Show/Hide · 채팅)
 | 라인 | 분류 | 내용 | 권장 |
@@ -130,6 +129,8 @@
 | §7 0.8.26 | 정리 원자성 | `pruneOldRuns()`가 `saveBatchRuns(remaining, {skipGc:true})` 성공 후에만 override/session/applied cleanup을 수행하고, 저장 실패 시 관련 cleanup을 건너뛰도록 변경 |
 | §5/§17 0.8.27 | Phase 검증 | Phase 1 category ids를 top-level `cats`와 `groups[].cats` union으로 수집하고, 카탈로그상 유효한 category source가 없는 Phase 1 결과를 invalid 처리해 활성 카테고리 `[0]` 축소를 방지 |
 | §4 0.8.28 | 민감 로그 | `pollTask()` FAILURE traceback을 `formatTaskFailureTraceback()` + `maskSensitive(..., {headChars:0, force:true})` 경로로 요약해 사용자 표시 오류에 원문 traceback preview가 노출되지 않도록 수정 |
+| §5/§9 0.8.29 | 보존 검증 | escaped HTML/XML tag, URL, 숫자 sequence를 `TOKEN_PATTERN_PARTS` hard gate에 넣지 않고 `computeTranslationWarnings()`의 warn-only preservation mismatch로 분리. review 필터/summary chip에서 `보존 토큰`으로 확인 가능 |
+| §17 0.8.29 | 경고 필터 | 실패한 Phase 4+5 결과가 있을 때 warning source를 Phase 4+5가 아닌 실제 렌더 기준(Phase 3)으로 맞춰 review table warn chip/filter와 summary 기준을 통일 |
 
 ---
 

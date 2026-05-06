@@ -428,6 +428,7 @@ ${sharedThemeVars}
 .tw-review-warn-chip:hover { filter: brightness(1.25); }
 .tw-review-warn-chip.tw-review-warn-tb { background: rgba(244, 114, 182, 0.14); color: #f9a8d4; border-color: rgba(244, 114, 182, 0.35); }
 .tw-review-warn-chip.tw-review-warn-order { background: rgba(96, 165, 250, 0.14); color: #93c5fd; border-color: rgba(96, 165, 250, 0.35); }
+.tw-review-warn-chip.tw-review-warn-preserve { background: rgba(250, 204, 21, 0.14); color: #fde68a; border-color: rgba(250, 204, 21, 0.35); }
 .tw-review-table {
     flex: 1; overflow: auto; border: 1px solid #333; border-radius: 10px; background: #151515;
 }

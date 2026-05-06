@@ -114,6 +114,7 @@
             const kind = warnChip.classList.contains('tw-review-warn-tb') ? 'TB 용어'
                 : warnChip.classList.contains('tw-review-warn-order') ? 'placeholder 순서'
                 : warnChip.classList.contains('tw-review-warn-charlimit') ? '길이'
+                : warnChip.classList.contains('tw-review-warn-preserve') ? '보존 토큰'
                 : '검증';
             const detail = warnChip.getAttribute('title') || '상세 없음';
             toast(`⚠ ${kind} — ${detail}`, 'warn', 6000);

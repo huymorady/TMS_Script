@@ -145,6 +145,7 @@
                     <option value="warn-charlimit">⚠ 길이 초과</option>
                     <option value="warn-order">⚠ placeholder 순서</option>
                     <option value="warn-tb">⚠ TB 용어 누락</option>
+                    <option value="warn-preserve">⚠ 보존 토큰</option>
                 </select>
             </label>
             <label class="tw-review-filter-label">정렬

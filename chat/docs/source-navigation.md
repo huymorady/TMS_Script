@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.28)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.29)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -518,6 +518,51 @@ pollTask
 - `maskSensitive()`는 verbose 모드에서 원문을 반환할 수 있으므로, 사용자 표시 오류 경로에서는 반드시 `force:true`를 함께 사용한다.
 - `maskSensitive()`의 `head` preview도 traceback 앞부분을 담을 수 있으므로, traceback 사용자 표시 경로에서는 `headChars:0`을 사용한다.
 - raw traceback은 `lastError`, batch log, toast로 흘러가면 안 된다.
+
+---
+
+## v0.8.29 warn-only preservation validation 지도
+
+위치:
+- `src/cat-tool-chat/sections/05-batch-compact-helpers.js`
+- `src/cat-tool-chat/sections/16-modal/01-template.js`
+- `src/cat-tool-chat/sections/17-handlers/04-batch-render.js`
+- `src/cat-tool-chat/sections/17-handlers/07-batch-actions.js`
+- `src/cat-tool-chat/sections/21-hotkeys-debug.js`
+- `tools/source-layout.tests.js`
+- `tests/cat-tool-chat-pure.test.js`
+
+| 함수/상태 | 현재 위치 | 역할 |
+|---|---:|---|
+| `TOKEN_PATTERN_PARTS` | `05-batch-compact-helpers.js` | Phase 검증의 hard placeholder gate 전용. escaped tag/URL/숫자 sequence를 여기에 추가하지 않는다 |
+| `listEscapedMarkupTags` | `05-batch-compact-helpers.js` | `&lt;...&gt;` 형태의 escaped HTML/XML tag를 순서대로 추출 |
+| `trimUrlToken` | `05-batch-compact-helpers.js` | URL 끝의 문장부호/불균형 닫는 괄호만 제거해 `(https://...)` 같은 문맥의 false positive를 줄인다 |
+| `listUrls` | `05-batch-compact-helpers.js` | `http(s)://`와 `www.` URL을 순서대로 추출하고 `trimUrlToken`으로 문장 끝 장식을 제외 |
+| `listNumberSequences` | `05-batch-compact-helpers.js` | hard token, escaped tag, URL을 제거한 뒤 `3-12`, `1,500`, `12.5%` 같은 숫자 sequence를 추출 |
+| `computeTranslationWarnings` preservation fields | `05-batch-compact-helpers.js` | `escapedTagMismatch`, `urlMismatch`, `numberSequenceMismatch`를 warn-only로 반환. `ok` 판정에는 영향 없음 |
+| `collectPreservationWarningIds` | `17-handlers/04-batch-render.js` | 보존 경고가 있는 row id를 summary/filter용 Set으로 수집 |
+| `formatPreservationWarningDetails` | `17-handlers/04-batch-render.js` | review row chip tooltip/toast용 expected/actual 보존 토큰 차이를 요약 |
+| `warn source fallback` | `17-handlers/04-batch-render.js`, `17-handlers/07-batch-actions.js` | Phase 4+5 validation이 실패하면 실제 review row가 Phase 3 텍스트를 쓰므로 warning도 Phase 3 기준으로 폴백 |
+| `warn-preserve` filter | `16-modal/01-template.js`, `17-handlers/07-batch-actions.js` | 보존 토큰 경고가 있는 row만 검토 탭에서 필터링 |
+| `__TMS_TEST_EXPORTS__` | `21-hotkeys-debug.js` | 순수 테스트에서 보존 토큰 추출 헬퍼를 검증할 수 있게 노출 |
+
+현재 연결:
+
+```text
+Phase 2/3 validation
+-> computeTranslationWarnings
+   -> listEscapedMarkupTags / listUrls / listNumberSequences
+   -> warnings.escapedTagMismatch / urlMismatch / numberSequenceMismatch
+-> buildBatchSummaryStats / renderReviewTable
+   -> collectPreservationWarningIds
+   -> warn-preserve filter + 보존 토큰 chip
+```
+
+주의:
+- 보존 경고는 프롬프트 계약 위반 가능성을 보여주는 검토 신호다. 즉시 실패로 막지 않는다.
+- URL 안의 숫자, placeholder `{0}`, rich text `<size=12>` 안의 숫자는 숫자 sequence 경고로 중복 계산하지 않는다.
+- 실패한 Phase 4+5의 warning은 표시하지 않는다. review table이 Phase 3 텍스트를 기준으로 렌더되는 상태라 warning도 같은 기준을 따라야 한다.
+- hard gate로 승격할지는 실제 운영 로그와 false positive를 본 뒤 별도 패치로 판단한다.
 
 ---
 

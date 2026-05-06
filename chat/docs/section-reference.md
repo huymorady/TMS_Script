@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.28)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.29)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -146,6 +146,7 @@
 - `normalizeId(id)` — 숫자는 number, 그 외 값은 trimmed string. nullish/object가 비교 키에 그대로 새지 않게 primitive-only 보장
 - `analyzeIdCoverage(expectedIds, actualIds)` → `{ok, missing, extra, duplicates}`
 - `TOKEN_PATTERN_PARTS`, `buildTokenPattern()`, `TOKEN_PATTERN`
+- `listEscapedMarkupTags()`, `trimUrlToken()`, `listUrls()`, `listNumberSequences()` — prompt 보존 계약 중 warn-only로 다루는 escaped tag/URL/숫자 sequence 추출
 - `extractAllPlaceholders(text)` → Set
 - `extractOrderedPlaceholders(text)` → Array (순서·중복 보존)
 - `findUnmatchedPlaceholders(src, dst)`
@@ -163,6 +164,7 @@
 - v0.8.12: duplicate placeholder order는 `listPlaceholders` 기반 회귀 테스트로 고정
 - v0.8.16: 보호 토큰 패턴은 `TOKEN_PATTERN_PARTS` 조각과 `buildTokenPattern`으로 구성한다. `containsCjkIdeograph`는 Hangul/Hiragana/Katakana false positive를 테스트로 막는다
 - v0.8.27: Phase 1 category ids는 top-level `cats`와 `groups[].cats` union으로 수집한다. 카탈로그상 유효한 category source가 없으면 Phase 1 validation은 실패한다
+- v0.8.29: escaped HTML/XML tag, URL, 숫자 sequence는 `TOKEN_PATTERN_PARTS` hard gate에 넣지 않는다. `computeTranslationWarnings()`의 `escapedTagMismatch`/`urlMismatch`/`numberSequenceMismatch`로만 노출해 `ok` 판정은 막지 않는다. 실패한 Phase 4+5가 있으면 review warning source는 실제 렌더 기준인 Phase 3로 폴백한다
 
 ---
 

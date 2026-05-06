@@ -1276,12 +1276,81 @@ test("token language and final candidate helpers are explicit", () => {
   });
 
   [
+    "function listEscapedMarkupTags(",
+    "function listUrls(",
+    "function listNumberSequences(",
+    "escapedTagMismatch",
+    "urlMismatch",
+    "numberSequenceMismatch",
+  ].forEach((snippet) => {
+    assert.ok(compact.includes(snippet), `warn-only preservation helpers should include ${snippet}`);
+  });
+
+  const tokenPartsBlock = compact.slice(
+    compact.indexOf("const TOKEN_PATTERN_PARTS = Object.freeze"),
+    compact.indexOf("function buildTokenPattern("),
+  );
+  [
+    "listEscapedMarkupTags",
+    "listUrls",
+    "listNumberSequences",
+    "escapedTagMismatch",
+    "urlMismatch",
+    "numberSequenceMismatch",
+  ].forEach((snippet) => {
+    assert.ok(!tokenPartsBlock.includes(snippet), `${snippet} must stay outside hard TOKEN_PATTERN_PARTS`);
+  });
+
+  [
     "function resolveFinalCandidate(",
     "finalCandidateStatus",
     "finalCandidateSource",
   ].forEach((snippet) => {
     assert.ok(activeSegment.includes(snippet), `active segment should include ${snippet}`);
   });
+});
+
+test("review UI exposes warn-only preservation warnings", () => {
+  const modalTemplate = readModalTemplateSource();
+  const modalStyles = readModalStylesSource();
+  const reviewControls = readReviewControlsSource();
+  const batchRender = fs.readFileSync(batchRenderPath, "utf8");
+  const batchActions = readBatchActionsSource();
+
+  [
+    'value="warn-preserve"',
+    "보존 토큰",
+  ].forEach((snippet) => {
+    assert.ok(modalTemplate.includes(snippet) || reviewControls.includes(snippet), `review UI should include ${snippet}`);
+  });
+
+  [
+    "function collectPreservationWarningIds(",
+    "function formatPreservationWarningDetails(",
+    "escapedTagMismatch",
+    "urlMismatch",
+    "numberSequenceMismatch",
+    "preserve:",
+  ].forEach((snippet) => {
+    assert.ok(batchRender.includes(snippet), `batch summary should include ${snippet}`);
+  });
+
+  [
+    "warnPreserveIds",
+    "warnPreserve",
+    "warn-preserve",
+    "tw-review-warn-preserve",
+    "usePhase45 && phase45Validation.warnings",
+  ].forEach((snippet) => {
+    assert.ok(batchActions.includes(snippet), `review rows should include ${snippet}`);
+  });
+
+  assert.ok(
+    batchRender.includes("p45v?.ok && p45v?.warnings"),
+    "batch summary warnings should use phase45 warnings only when phase45 is valid",
+  );
+
+  assert.ok(modalStyles.includes(".tw-review-warn-chip.tw-review-warn-preserve"));
 });
 
 test("DOM targeting and responsive review UI helpers are explicit", () => {

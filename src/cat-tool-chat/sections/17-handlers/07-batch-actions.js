@@ -84,11 +84,12 @@
         const phase45Validation = run.phase45?.validation || {};
         const missingPlaceholderIds = new Set((phase45Validation.missingPlaceholders || []).map(item => normalizeId(item.id)));
         const hanjaIds = new Set((phase45Validation.hanjaLike || []).map(id => normalizeId(id)));
-        // warn-only 분류 (phase45 우선, 없으면 phase3로 폴백)
-        const warnSource = (phase45Validation.warnings ? phase45Validation : (run.phase3?.validation || {})).warnings || {};
+        // warn-only 분류 (유효한 phase45만 우선, 실패한 phase45면 실제 렌더 기준인 phase3로 폴백)
+        const warnSource = (usePhase45 && phase45Validation.warnings ? phase45Validation : (run.phase3?.validation || {})).warnings || {};
         const warnCharLimitIds = new Set((warnSource.charLimitOver || []).map(w => normalizeId(w.id)));
         const warnOrderIds = new Set((warnSource.placeholderOrderMismatch || []).map(w => normalizeId(w.id)));
         const warnTbIds = new Set((warnSource.tbTermsMissed || []).map(w => normalizeId(w.id)));
+        const warnPreserveIds = collectPreservationWarningIds(warnSource);
 
         const stateOrder = { override: 0, edit: 1, keep: 2, none: 3 };
         const descriptors = translations.map(item => {
@@ -121,6 +122,7 @@
                 warnCharLimit: warnCharLimitIds.has(id),
                 warnOrder: warnOrderIds.has(id),
                 warnTb: warnTbIds.has(id),
+                warnPreserve: warnPreserveIds.has(id),
             };
         });
 
@@ -141,6 +143,7 @@
                 case 'warn-charlimit': return d.warnCharLimit;
                 case 'warn-order': return d.warnOrder;
                 case 'warn-tb': return d.warnTb;
+                case 'warn-preserve': return d.warnPreserve;
                 case 'all':
                 default: return true;
             }
@@ -182,13 +185,15 @@
             charLimit: warnCharLimitIds.size,
             order: warnOrderIds.size,
             tb: warnTbIds.size,
+            preserve: warnPreserveIds.size,
         };
-        const warnSum = warnTotals.charLimit + warnTotals.order + warnTotals.tb;
+        const warnSum = warnTotals.charLimit + warnTotals.order + warnTotals.tb + warnTotals.preserve;
         if (warnSum > 0) {
             chips.push('<span class="tw-summary-divider"></span>');
             if (warnTotals.charLimit) chips.push(`<span class="tw-summary-chip tw-summary-chip-warn" title="길이 제한 초과"><span class="tw-summary-chip-label">⚠ 길이</span> <b>${warnTotals.charLimit}</b></span>`);
             if (warnTotals.order) chips.push(`<span class="tw-summary-chip tw-summary-chip-warn" title="placeholder 순서 불일치"><span class="tw-summary-chip-label">⚠ 순서</span> <b>${warnTotals.order}</b></span>`);
             if (warnTotals.tb) chips.push(`<span class="tw-summary-chip tw-summary-chip-warn" title="TB(용어집) 누락"><span class="tw-summary-chip-label">⚠ 용어</span> <b>${warnTotals.tb}</b></span>`);
+            if (warnTotals.preserve) chips.push(`<span class="tw-summary-chip tw-summary-chip-warn" title="escaped tag, URL, 숫자 보존 차이"><span class="tw-summary-chip-label">⚠ 보존</span> <b>${warnTotals.preserve}</b></span>`);
         }
         if (reviewView.filter !== 'all') {
             chips.push('<span class="tw-summary-divider"></span>');
@@ -254,6 +259,10 @@
                 const w = (warnSource.tbTermsMissed || []).find(x => normalizeId(x.id) === id);
                 const tip = w ? `누락된 용어: ${(w.terms || []).map(t => `${t.src}→${t.expected}`).join(', ')}` : 'TB 용어 누락';
                 warnChips.push(`<span class="tw-review-warn-chip tw-review-warn-tb" title="${escapeHtml(tip)}">⚠ 용어</span>`);
+            }
+            if (d.warnPreserve) {
+                const tip = formatPreservationWarningDetails(warnSource, id);
+                warnChips.push(`<span class="tw-review-warn-chip tw-review-warn-preserve" title="${escapeHtml(tip)}">⚠ 보존</span>`);
             }
             const warnChipsHtml = warnChips.length ? `<div class="tw-review-warn-row">${warnChips.join('')}</div>` : '';
             return `

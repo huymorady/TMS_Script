@@ -100,6 +100,53 @@
     }
 
     const TOKEN_PATTERN = buildTokenPattern();
+    const ESCAPED_MARKUP_TAG_PATTERN = /&lt;\/?[a-zA-Z][^<>]*?&gt;/g;
+    const URL_PATTERN = /\b(?:https?:\/\/|www\.)[^\s<>"'`]+/gi;
+    const NUMBER_SEQUENCE_PATTERN = /[+-]?\d[\d,]*(?:\.\d+)?(?:[-/]\d[\d,]*(?:\.\d+)?)*%?/g;
+
+    function listEscapedMarkupTags(text) {
+        return String(text || '').match(ESCAPED_MARKUP_TAG_PATTERN) || [];
+    }
+
+    function countChar(text, ch) {
+        return Array.from(String(text || '')).filter(c => c === ch).length;
+    }
+
+    function trimUrlToken(token) {
+        let out = String(token || '').replace(/[.,;:!?，。！？、]+$/g, '');
+        const closingPairs = { ')': '(', ']': '[', '}': '{' };
+        while (out) {
+            const close = out[out.length - 1];
+            const open = closingPairs[close];
+            if (!open) break;
+            if (countChar(out, close) <= countChar(out, open)) break;
+            out = out.slice(0, -1);
+        }
+        return out;
+    }
+
+    function listUrls(text) {
+        return (String(text || '').match(URL_PATTERN) || [])
+            .map(trimUrlToken)
+            .filter(Boolean);
+    }
+
+    function stripNumberPreservationNoise(text) {
+        return String(text || '')
+            .replace(TOKEN_PATTERN, ' ')
+            .replace(ESCAPED_MARKUP_TAG_PATTERN, ' ')
+            .replace(URL_PATTERN, ' ');
+    }
+
+    function listNumberSequences(text) {
+        return stripNumberPreservationNoise(text).match(NUMBER_SEQUENCE_PATTERN) || [];
+    }
+
+    function buildOrderedPreservationMismatch(id, expected, actual, kind) {
+        if (!expected.length && !actual.length) return null;
+        if (expected.length === actual.length && expected.every((token, index) => token === actual[index])) return null;
+        return { id, expected, actual, kind };
+    }
 
     // 순서 있는 플레이스홀더 리스트 (중복 보존).
     //   extractPlaceholders는 Set 으로 중복을 떨구어 `%s %s` 순서 검사에는 쓰면 안 된다.
@@ -386,10 +433,14 @@
     // - charLimitOver: segment.char_limit이 있을 때 final 길이가 limit 초과 (없으면 origin_string 길이 * 2.5 + 30 임시 cap)
     // - placeholderOrderMismatch: source/target placeholder 출현 순서가 다름
     // - tbTermsMissed: tbTerms Map에 source가 있지만 final이 target을 포함하지 않음
+    // - escapedTagMismatch/urlMismatch/numberSequenceMismatch: 프롬프트 계약상 보존 토큰 drift
     function computeTranslationWarnings(items, sourceById, tbTerms, opts = {}) {
         const charLimitOver = [];
         const placeholderOrderMismatch = [];
         const tbTermsMissed = [];
+        const escapedTagMismatch = [];
+        const urlMismatch = [];
+        const numberSequenceMismatch = [];
         const tb = tbTerms instanceof Map ? tbTerms : null;
         // TB 매칭 옵션. 기본값은 기존 동작 유지 (case-sensitive, minLen=1).
         const tbCaseSensitive = opts.tbCaseSensitive !== false;
@@ -440,6 +491,30 @@
                 });
             }
 
+            const escapedTagWarning = buildOrderedPreservationMismatch(
+                id,
+                listEscapedMarkupTags(src),
+                listEscapedMarkupTags(finalText),
+                'escaped-tag'
+            );
+            if (escapedTagWarning) escapedTagMismatch.push(escapedTagWarning);
+
+            const urlWarning = buildOrderedPreservationMismatch(
+                id,
+                listUrls(src),
+                listUrls(finalText),
+                'url'
+            );
+            if (urlWarning) urlMismatch.push(urlWarning);
+
+            const numberWarning = buildOrderedPreservationMismatch(
+                id,
+                listNumberSequences(src),
+                listNumberSequences(finalText),
+                'number-sequence'
+            );
+            if (numberWarning) numberSequenceMismatch.push(numberWarning);
+
             // tb terms
             // caseSensitive/minLen 옵션 적용. 기본은 기존 동작.
             // tb는 Map<src, target[]>라 다수 target 중 하나라도
@@ -465,7 +540,7 @@
                 if (missed.length) tbTermsMissed.push({ id, terms: missed });
             }
         }
-        return { charLimitOver, placeholderOrderMismatch, tbTermsMissed };
+        return { charLimitOver, placeholderOrderMismatch, tbTermsMissed, escapedTagMismatch, urlMismatch, numberSequenceMismatch };
     }
 
     function validatePhase3Compact(phase12Compact, phase3Compact, segmentSource, options = {}) {

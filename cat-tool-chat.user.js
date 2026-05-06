@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.28
+// @version      0.8.29
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,29 +14,29 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.28)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.29)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~307
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............  ~529
     //   §3  Activity ring (감사 로그)                          ............  ~836
     //   §4  API 래퍼 (apiJson, maskSensitive)                  ............ ~1034
-    //   §5  Batch compact workflow helpers                     ............ ~1225
-    //   §6  번역 입력창 탐색 & 값 주입                         ............ ~1943
-    //   §7  세션 관리 (TTL 자동 정리)                          ............ ~2085
-    //   §8  IndexedDB ring 백업 (snapshots)                    ............ ~2751
-    //   §9  시스템 프롬프트 관리                               ............ ~3145
-    //   §10 활성 세그먼트 식별 / 통합 상태                     ............ ~3543
-    //   §11 applied-from-batch 추적                            ............ ~3720
-    //   §12 리뷰 override (run+id 키)                          ............ ~3924
-    //   §13 batch → chat 시드 (importBatchResultToChat)        ............ ~4295
-    //   §14 컨텍스트 수집 / 프롬프트 조립 (§14a/§14b)         ............ ~4389
-    //   §15 Batch workflow state + prompt builders             ............ ~4462
-    //   §16 모달 UI (HTML 템플릿 + CSS)                        ............ ~5148
-    //   §17 이벤트 핸들러 (배치/리뷰/세션/워크스페이스)        ............ ~6612
-    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ............ ~9444
-    //   §19 채팅 흐름                                          ............ ~9659
-    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ........... ~10104
-    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ............ ~11883
+    //   §5  Batch compact workflow helpers                     ............ ~1226
+    //   §6  번역 입력창 탐색 & 값 주입                         ............ ~2002
+    //   §7  세션 관리 (TTL 자동 정리)                          ............ ~2144
+    //   §8  IndexedDB ring 백업 (snapshots)                    ............ ~2810
+    //   §9  시스템 프롬프트 관리                               ............ ~3204
+    //   §10 활성 세그먼트 식별 / 통합 상태                     ............ ~3602
+    //   §11 applied-from-batch 추적                            ............ ~3779
+    //   §12 리뷰 override (run+id 키)                          ............ ~3983
+    //   §13 batch → chat 시드 (importBatchResultToChat)        ............ ~4354
+    //   §14 컨텍스트 수집 / 프롬프트 조립 (§14a/§14b)         ............ ~4448
+    //   §15 Batch workflow state + prompt builders             ............ ~4521
+    //   §16 모달 UI (HTML 템플릿 + CSS)                        ............ ~5207
+    //   §17 이벤트 핸들러 (배치/리뷰/세션/워크스페이스)        ............ ~6673
+    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ............ ~9552
+    //   §19 채팅 흐름                                          ............ ~9767
+    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ........... ~10212
+    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ............ ~11991
     // ========================================================================
     // 버전 주석 정책 (v0.7.15~):
     //   - v0.7.x : 변경 맥락이 살아있을 동안 inline 유지
@@ -307,7 +307,7 @@ ${buildTmsUiThemeVars(rootSelector)}
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.28';
+    const SCRIPT_VERSION = '0.8.29';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -1323,6 +1323,53 @@ ${buildTmsUiThemeVars(rootSelector)}
     }
 
     const TOKEN_PATTERN = buildTokenPattern();
+    const ESCAPED_MARKUP_TAG_PATTERN = /&lt;\/?[a-zA-Z][^<>]*?&gt;/g;
+    const URL_PATTERN = /\b(?:https?:\/\/|www\.)[^\s<>"'`]+/gi;
+    const NUMBER_SEQUENCE_PATTERN = /[+-]?\d[\d,]*(?:\.\d+)?(?:[-/]\d[\d,]*(?:\.\d+)?)*%?/g;
+
+    function listEscapedMarkupTags(text) {
+        return String(text || '').match(ESCAPED_MARKUP_TAG_PATTERN) || [];
+    }
+
+    function countChar(text, ch) {
+        return Array.from(String(text || '')).filter(c => c === ch).length;
+    }
+
+    function trimUrlToken(token) {
+        let out = String(token || '').replace(/[.,;:!?，。！？、]+$/g, '');
+        const closingPairs = { ')': '(', ']': '[', '}': '{' };
+        while (out) {
+            const close = out[out.length - 1];
+            const open = closingPairs[close];
+            if (!open) break;
+            if (countChar(out, close) <= countChar(out, open)) break;
+            out = out.slice(0, -1);
+        }
+        return out;
+    }
+
+    function listUrls(text) {
+        return (String(text || '').match(URL_PATTERN) || [])
+            .map(trimUrlToken)
+            .filter(Boolean);
+    }
+
+    function stripNumberPreservationNoise(text) {
+        return String(text || '')
+            .replace(TOKEN_PATTERN, ' ')
+            .replace(ESCAPED_MARKUP_TAG_PATTERN, ' ')
+            .replace(URL_PATTERN, ' ');
+    }
+
+    function listNumberSequences(text) {
+        return stripNumberPreservationNoise(text).match(NUMBER_SEQUENCE_PATTERN) || [];
+    }
+
+    function buildOrderedPreservationMismatch(id, expected, actual, kind) {
+        if (!expected.length && !actual.length) return null;
+        if (expected.length === actual.length && expected.every((token, index) => token === actual[index])) return null;
+        return { id, expected, actual, kind };
+    }
 
     // 순서 있는 플레이스홀더 리스트 (중복 보존).
     //   extractPlaceholders는 Set 으로 중복을 떨구어 `%s %s` 순서 검사에는 쓰면 안 된다.
@@ -1609,10 +1656,14 @@ ${buildTmsUiThemeVars(rootSelector)}
     // - charLimitOver: segment.char_limit이 있을 때 final 길이가 limit 초과 (없으면 origin_string 길이 * 2.5 + 30 임시 cap)
     // - placeholderOrderMismatch: source/target placeholder 출현 순서가 다름
     // - tbTermsMissed: tbTerms Map에 source가 있지만 final이 target을 포함하지 않음
+    // - escapedTagMismatch/urlMismatch/numberSequenceMismatch: 프롬프트 계약상 보존 토큰 drift
     function computeTranslationWarnings(items, sourceById, tbTerms, opts = {}) {
         const charLimitOver = [];
         const placeholderOrderMismatch = [];
         const tbTermsMissed = [];
+        const escapedTagMismatch = [];
+        const urlMismatch = [];
+        const numberSequenceMismatch = [];
         const tb = tbTerms instanceof Map ? tbTerms : null;
         // TB 매칭 옵션. 기본값은 기존 동작 유지 (case-sensitive, minLen=1).
         const tbCaseSensitive = opts.tbCaseSensitive !== false;
@@ -1663,6 +1714,30 @@ ${buildTmsUiThemeVars(rootSelector)}
                 });
             }
 
+            const escapedTagWarning = buildOrderedPreservationMismatch(
+                id,
+                listEscapedMarkupTags(src),
+                listEscapedMarkupTags(finalText),
+                'escaped-tag'
+            );
+            if (escapedTagWarning) escapedTagMismatch.push(escapedTagWarning);
+
+            const urlWarning = buildOrderedPreservationMismatch(
+                id,
+                listUrls(src),
+                listUrls(finalText),
+                'url'
+            );
+            if (urlWarning) urlMismatch.push(urlWarning);
+
+            const numberWarning = buildOrderedPreservationMismatch(
+                id,
+                listNumberSequences(src),
+                listNumberSequences(finalText),
+                'number-sequence'
+            );
+            if (numberWarning) numberSequenceMismatch.push(numberWarning);
+
             // tb terms
             // caseSensitive/minLen 옵션 적용. 기본은 기존 동작.
             // tb는 Map<src, target[]>라 다수 target 중 하나라도
@@ -1688,7 +1763,7 @@ ${buildTmsUiThemeVars(rootSelector)}
                 if (missed.length) tbTermsMissed.push({ id, terms: missed });
             }
         }
-        return { charLimitOver, placeholderOrderMismatch, tbTermsMissed };
+        return { charLimitOver, placeholderOrderMismatch, tbTermsMissed, escapedTagMismatch, urlMismatch, numberSequenceMismatch };
     }
 
     function validatePhase3Compact(phase12Compact, phase3Compact, segmentSource, options = {}) {
@@ -5291,6 +5366,7 @@ ${buildTmsUiThemeVars(rootSelector)}
                     <option value="warn-charlimit">⚠ 길이 초과</option>
                     <option value="warn-order">⚠ placeholder 순서</option>
                     <option value="warn-tb">⚠ TB 용어 누락</option>
+                    <option value="warn-preserve">⚠ 보존 토큰</option>
                 </select>
             </label>
             <label class="tw-review-filter-label">정렬
@@ -5798,6 +5874,7 @@ ${sharedThemeVars}
 .tw-review-warn-chip:hover { filter: brightness(1.25); }
 .tw-review-warn-chip.tw-review-warn-tb { background: rgba(244, 114, 182, 0.14); color: #f9a8d4; border-color: rgba(244, 114, 182, 0.35); }
 .tw-review-warn-chip.tw-review-warn-order { background: rgba(96, 165, 250, 0.14); color: #93c5fd; border-color: rgba(96, 165, 250, 0.35); }
+.tw-review-warn-chip.tw-review-warn-preserve { background: rgba(250, 204, 21, 0.14); color: #fde68a; border-color: rgba(250, 204, 21, 0.35); }
 .tw-review-table {
     flex: 1; overflow: auto; border: 1px solid #333; border-radius: 10px; background: #151515;
 }
@@ -6930,6 +7007,7 @@ ${sharedThemeVars}
             const kind = warnChip.classList.contains('tw-review-warn-tb') ? 'TB 용어'
                 : warnChip.classList.contains('tw-review-warn-order') ? 'placeholder 순서'
                 : warnChip.classList.contains('tw-review-warn-charlimit') ? '길이'
+                : warnChip.classList.contains('tw-review-warn-preserve') ? '보존 토큰'
                 : '검증';
             const detail = warnChip.getAttribute('title') || '상세 없음';
             toast(`⚠ ${kind} — ${detail}`, 'warn', 6000);
@@ -7251,6 +7329,40 @@ ${sharedThemeVars}
     } catch (_) {}
 
     // 검증 객체에서 실패 사유를 짧은 토큰 배열로 추출. 간단 표시용.
+    function getPreservationWarningEntries(warnings) {
+        if (!warnings) return [];
+        const specs = [
+            { key: 'escapedTagMismatch', label: 'escaped tag' },
+            { key: 'urlMismatch', label: 'URL' },
+            { key: 'numberSequenceMismatch', label: '숫자' },
+        ];
+        const entries = [];
+        for (const spec of specs) {
+            for (const item of (warnings[spec.key] || [])) {
+                entries.push({ ...item, label: spec.label });
+            }
+        }
+        return entries;
+    }
+
+    function collectPreservationWarningIds(warnings) {
+        const ids = new Set();
+        for (const item of getPreservationWarningEntries(warnings)) ids.add(normalizeId(item.id));
+        return ids;
+    }
+
+    function formatPreservationWarningDetails(warnings, id) {
+        const targetId = normalizeId(id);
+        const parts = getPreservationWarningEntries(warnings)
+            .filter(item => normalizeId(item.id) === targetId)
+            .map(item => {
+                const expected = (item.expected || []).join(' → ') || '없음';
+                const actual = (item.actual || []).join(' → ') || '없음';
+                return `${item.label} 예상: ${expected} / 실제: ${actual}`;
+            });
+        return parts.join(' | ') || '보존 토큰 차이';
+    }
+
     function summarizeValidationIssues(validation) {
         if (!validation) return [];
         const tokens = [];
@@ -7320,14 +7432,16 @@ ${sharedThemeVars}
             state: p45v ? (p45v.ok ? 'ok' : 'fail') : 'pending',
             changed, kept, total: revisions.length,
         };
-        // warn-only (phase45 우선, 없으면 phase3 폴백)
-        const warnSrc = (p45v?.warnings ? p45v : (run.phase3?.validation || {})).warnings || {};
+        // warn-only (유효한 phase45만 우선, 실패한 phase45면 실제 렌더 기준인 phase3 폴백)
+        const warnSrc = (p45v?.ok && p45v?.warnings ? p45v : (run.phase3?.validation || {})).warnings || {};
+        const preserveWarningIds = collectPreservationWarningIds(warnSrc);
         const warns = {
             charLimit: (warnSrc.charLimitOver || []).length,
             order: (warnSrc.placeholderOrderMismatch || []).length,
             tb: (warnSrc.tbTermsMissed || []).length,
+            preserve: preserveWarningIds.size,
         };
-        warns.total = warns.charLimit + warns.order + warns.tb;
+        warns.total = warns.charLimit + warns.order + warns.tb + warns.preserve;
         return { segments, phase3: p3, phase45: p45, warns, lastError: run.lastError || null };
     }
 
@@ -7626,6 +7740,7 @@ ${sharedThemeVars}
             if (stats.warns.charLimit) warnDetails.push({ value: stats.warns.charLimit, label: '길이', filter: 'warn-charlimit' });
             if (stats.warns.order) warnDetails.push({ value: stats.warns.order, label: '순서', filter: 'warn-order' });
             if (stats.warns.tb) warnDetails.push({ value: stats.warns.tb, label: '용어', filter: 'warn-tb' });
+            if (stats.warns.preserve) warnDetails.push({ value: stats.warns.preserve, label: '보존', filter: 'warn-preserve' });
             // 각 warn 종류별 카드
             for (const w of warnDetails) {
                 cards.push({
@@ -8784,11 +8899,12 @@ ${sharedThemeVars}
         const phase45Validation = run.phase45?.validation || {};
         const missingPlaceholderIds = new Set((phase45Validation.missingPlaceholders || []).map(item => normalizeId(item.id)));
         const hanjaIds = new Set((phase45Validation.hanjaLike || []).map(id => normalizeId(id)));
-        // warn-only 분류 (phase45 우선, 없으면 phase3로 폴백)
-        const warnSource = (phase45Validation.warnings ? phase45Validation : (run.phase3?.validation || {})).warnings || {};
+        // warn-only 분류 (유효한 phase45만 우선, 실패한 phase45면 실제 렌더 기준인 phase3로 폴백)
+        const warnSource = (usePhase45 && phase45Validation.warnings ? phase45Validation : (run.phase3?.validation || {})).warnings || {};
         const warnCharLimitIds = new Set((warnSource.charLimitOver || []).map(w => normalizeId(w.id)));
         const warnOrderIds = new Set((warnSource.placeholderOrderMismatch || []).map(w => normalizeId(w.id)));
         const warnTbIds = new Set((warnSource.tbTermsMissed || []).map(w => normalizeId(w.id)));
+        const warnPreserveIds = collectPreservationWarningIds(warnSource);
 
         const stateOrder = { override: 0, edit: 1, keep: 2, none: 3 };
         const descriptors = translations.map(item => {
@@ -8821,6 +8937,7 @@ ${sharedThemeVars}
                 warnCharLimit: warnCharLimitIds.has(id),
                 warnOrder: warnOrderIds.has(id),
                 warnTb: warnTbIds.has(id),
+                warnPreserve: warnPreserveIds.has(id),
             };
         });
 
@@ -8841,6 +8958,7 @@ ${sharedThemeVars}
                 case 'warn-charlimit': return d.warnCharLimit;
                 case 'warn-order': return d.warnOrder;
                 case 'warn-tb': return d.warnTb;
+                case 'warn-preserve': return d.warnPreserve;
                 case 'all':
                 default: return true;
             }
@@ -8882,13 +9000,15 @@ ${sharedThemeVars}
             charLimit: warnCharLimitIds.size,
             order: warnOrderIds.size,
             tb: warnTbIds.size,
+            preserve: warnPreserveIds.size,
         };
-        const warnSum = warnTotals.charLimit + warnTotals.order + warnTotals.tb;
+        const warnSum = warnTotals.charLimit + warnTotals.order + warnTotals.tb + warnTotals.preserve;
         if (warnSum > 0) {
             chips.push('<span class="tw-summary-divider"></span>');
             if (warnTotals.charLimit) chips.push(`<span class="tw-summary-chip tw-summary-chip-warn" title="길이 제한 초과"><span class="tw-summary-chip-label">⚠ 길이</span> <b>${warnTotals.charLimit}</b></span>`);
             if (warnTotals.order) chips.push(`<span class="tw-summary-chip tw-summary-chip-warn" title="placeholder 순서 불일치"><span class="tw-summary-chip-label">⚠ 순서</span> <b>${warnTotals.order}</b></span>`);
             if (warnTotals.tb) chips.push(`<span class="tw-summary-chip tw-summary-chip-warn" title="TB(용어집) 누락"><span class="tw-summary-chip-label">⚠ 용어</span> <b>${warnTotals.tb}</b></span>`);
+            if (warnTotals.preserve) chips.push(`<span class="tw-summary-chip tw-summary-chip-warn" title="escaped tag, URL, 숫자 보존 차이"><span class="tw-summary-chip-label">⚠ 보존</span> <b>${warnTotals.preserve}</b></span>`);
         }
         if (reviewView.filter !== 'all') {
             chips.push('<span class="tw-summary-divider"></span>');
@@ -8954,6 +9074,10 @@ ${sharedThemeVars}
                 const w = (warnSource.tbTermsMissed || []).find(x => normalizeId(x.id) === id);
                 const tip = w ? `누락된 용어: ${(w.terms || []).map(t => `${t.src}→${t.expected}`).join(', ')}` : 'TB 용어 누락';
                 warnChips.push(`<span class="tw-review-warn-chip tw-review-warn-tb" title="${escapeHtml(tip)}">⚠ 용어</span>`);
+            }
+            if (d.warnPreserve) {
+                const tip = formatPreservationWarningDetails(warnSource, id);
+                warnChips.push(`<span class="tw-review-warn-chip tw-review-warn-preserve" title="${escapeHtml(tip)}">⚠ 보존</span>`);
             }
             const warnChipsHtml = warnChips.length ? `<div class="tw-review-warn-row">${warnChips.join('')}</div>` : '';
             return `
@@ -11971,6 +12095,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             extractStringIdFromItem,
             collectPhase12CategoryIds,
             TOKEN_PATTERN_PARTS, buildTokenPattern, containsCjkIdeograph,
+            listEscapedMarkupTags, listUrls, listNumberSequences,
             resolveFinalCandidate,
             // diff
             diffWords, tokenizeForDiff, renderDiffHtml,

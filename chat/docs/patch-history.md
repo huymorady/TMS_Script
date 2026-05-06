@@ -26,7 +26,7 @@ git log --date=short --pretty=format:"%h`t%ad`t%s" --reverse -- cat-tool-chat.us
 | 2026-04-30 | `0.7.15` ~ `0.7.37` | 안전성 하드닝 | race, 저장 실패, import/restore, placeholder/TB 검증, debug surface를 집중 보강 |
 | 2026-04-30 ~ 2026-05-01 | `0.7.38` ~ `0.7.48` | 카테고리/Phase 프롬프트 개편 | V3.1 workflow 프롬프트, 카테고리 가이드라인, Phase 슬롯 UI를 본격 도입 |
 | 2026-05-04 | `0.7.49` ~ `0.7.51` | 빠른 known issue 해소와 빌드 기반 | 단일 파일이 커지기 전에 build/watch/최신성 검사 기반을 마련 |
-| 2026-05-04 ~ 2026-05-06 | `0.8.0` ~ `0.8.28` | 모듈 분리와 helper 분해, 백업 복구성/API 계약/채팅·저장소·재시도·검증·DOM 안정성·프롬프트 설정·워크스페이스/생명주기 신뢰 계약 보강, UI theme token bridge, known issue burn-down | `cat-tool-chat.user.js`를 빌드 산출물로 전환하고 소스를 섹션별로 관리 |
+| 2026-05-04 ~ 2026-05-06 | `0.8.0` ~ `0.8.29` | 모듈 분리와 helper 분해, 백업 복구성/API 계약/채팅·저장소·재시도·검증·DOM 안정성·프롬프트 설정·워크스페이스/생명주기 신뢰 계약 보강, UI theme token bridge, known issue burn-down | `cat-tool-chat.user.js`를 빌드 산출물로 전환하고 소스를 섹션별로 관리 |
 | 2026-05-04 ~ 2026-05-05 | 문서 허브 | 참고문서 정립 | 작업 진입점, UI 지도, 상태 지도, 검증 매트릭스, API 계약/검증 백로그를 별도 문서로 분리 |
 
 ---
@@ -138,7 +138,7 @@ git log --date=short --pretty=format:"%h`t%ad`t%s" --reverse -- cat-tool-chat.us
 
 여기서 중요한 변화는 기능보다 관리 방식이다. 단일 userscript가 너무 길어지기 시작했기 때문에, build/watch/최신성 검사 기반을 먼저 마련했다.
 
-### 8. v0.8.0 ~ v0.8.28: 소스 분리와 helper 분해
+### 8. v0.8.0 ~ v0.8.29: 소스 분리와 helper 분해
 
 | 버전/커밋 | 날짜 | 핵심 |
 |---|---|---|
@@ -177,6 +177,7 @@ git log --date=short --pretty=format:"%h`t%ad`t%s" --reverse -- cat-tool-chat.us
 | `0.8.26` / 이번 커밋 | 2026-05-06 | known issue burn-down: 오래된 run 수동 정리가 `BATCH_RUNS` 저장 성공 뒤에만 override/session/applied cleanup을 수행하도록 원자성 보강 |
 | `0.8.27` / 이번 커밋 | 2026-05-06 | known issue burn-down: Phase 1 category ids를 top-level `cats`와 `groups[].cats` union으로 수집하고, 카탈로그상 유효 category가 없으면 실패 처리해 활성 카테고리 축소를 방지 |
 | `0.8.28` / 이번 커밋 | 2026-05-06 | known issue burn-down: `pollTask()` FAILURE traceback을 preview 없는 forced `maskSensitive()` 요약으로 바꿔 `lastError`/batch log/toast에 원문 traceback이 흐르지 않게 방어 |
+| `0.8.29` / 이번 커밋 | 2026-05-06 | known issue burn-down: escaped tag, URL, 숫자 sequence 보존 검증을 hard placeholder gate가 아닌 warn-only preservation mismatch로 추가하고 review UI에서 `보존 토큰` 경고로 노출. 실패한 Phase 4+5 warning은 실제 렌더 기준인 Phase 3로 폴백 |
 
 이 시기의 핵심은 "배포 파일은 하나, 원본은 여러 파일" 전략이다. Tampermonkey 배포 요구는 유지하면서도, 실제 작업은 작은 파일과 named helper 중심으로 바꿨다.
 
