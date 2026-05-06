@@ -311,11 +311,42 @@
         return error;
     }
 
+    function collectPhase12CategoryIds(phase12Compact) {
+        const out = [];
+        if (Array.isArray(phase12Compact?.cats)) {
+            out.push(...phase12Compact.cats);
+        }
+        const groups = Array.isArray(phase12Compact?.groups) ? phase12Compact.groups : [];
+        for (const group of groups) {
+            if (Array.isArray(group?.cats)) out.push(...group.cats);
+        }
+        return out;
+    }
+
+    function collectKnownPhase12CategoryIds(categoryIds) {
+        const out = [];
+        if (Array.isArray(categoryIds)) {
+            for (const value of categoryIds) {
+                const id = (typeof value === 'object' && value) ? Number(value.id) : Number(value);
+                if (Number.isInteger(id) && CATEGORY_ID_SET.has(id)) out.push(id);
+            }
+        }
+        return out;
+    }
+
     function validatePhase12Compact(phase12Compact, segmentSource) {
         const expectedIds = segmentSource.map(seg => normalizeId(seg.id));
         const groups = Array.isArray(phase12Compact?.groups) ? phase12Compact.groups : [];
         const groupedIds = groups.flatMap(group => Array.isArray(group.ids) ? group.ids.map(normalizeId) : []);
         const coverage = analyzeIdCoverage(expectedIds, groupedIds);
+        const categoryIds = collectPhase12CategoryIds(phase12Compact);
+        const knownCategoryIds = collectKnownPhase12CategoryIds(categoryIds);
+        const hasTopLevelCats = Array.isArray(phase12Compact?.cats);
+        const groupsMissingCats = groups
+            .map((group, index) => ({ group, index }))
+            .filter(({ group }) => !Array.isArray(group?.cats))
+            .map(({ group, index }) => ({ index, gid: group.gid || null }));
+        const categoryContractOk = knownCategoryIds.length > 0;
         const invalidGroups = groups
             .map((group, index) => ({ group, index }))
             .filter(({ group }) =>
@@ -329,9 +360,14 @@
             ok: phase12Compact?.phase === '1+2' &&
                 groups.length > 0 &&
                 coverage.ok &&
+                categoryContractOk &&
                 invalidGroups.length === 0,
             coverage,
             invalidGroups,
+            categoryIdsCount: categoryIds.length,
+            knownCategoryIdsCount: knownCategoryIds.length,
+            hasTopLevelCats,
+            groupsMissingCats,
             groupsCount: groups.length,
         };
     }

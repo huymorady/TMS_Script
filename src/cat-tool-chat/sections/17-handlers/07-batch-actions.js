@@ -457,11 +457,10 @@
             delete run.validations['3'];
             delete run.validations['4+5'];
             run.status = validation.ok ? 'phase12_ready' : 'failed';
-            // Phase 1+2 성공 시점에 활성 카테고리를 동기화한다.
-            //   compact 스키마: 최상위 cats:[13,2] 또는 그룹별 cats가 합쳐진 형태.
-            //   실패 시 또는 cats 누락 시 [0]만 남겨 공통 가이드는 유지.
+            // Phase 1+2 성공 시점에 top-level/group-level category source를 함께 동기화한다.
+            //   category source가 전혀 없으면 validation에서 실패 처리한다.
             if (validation.ok) {
-                const rawCats = Array.isArray(parsed?.cats) ? parsed.cats : [];
+                const rawCats = collectPhase12CategoryIds(parsed);
                 const categoryMeta = normalizeActiveCategoryIdsWithMeta(rawCats);
                 run.activeCategoryIds = categoryMeta.ids;
                 run.activeCategoryMeta = categoryMeta.meta;

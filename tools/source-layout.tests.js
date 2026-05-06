@@ -1622,3 +1622,46 @@ test("prompt config and category snapshots are migration backed", () => {
     "normal chat send should pass the explicit workflow-mode flag",
   );
 });
+
+test("phase12 category ids are collected from top-level and group cats", () => {
+  const compact = readCompactHelpersSource();
+  const batchActions = readBatchActionsSource();
+  const hotkeys = readHotkeysSource();
+
+  assert.ok(
+    compact.includes("function collectPhase12CategoryIds("),
+    "Phase 1 category collector should exist",
+  );
+  assert.ok(
+    compact.includes("const categoryIds = collectPhase12CategoryIds(phase12Compact);"),
+    "Phase 1 validation should use the shared category collector",
+  );
+  assert.ok(
+    compact.includes("const knownCategoryIds = collectKnownPhase12CategoryIds(categoryIds);"),
+    "Phase 1 validation should count catalog-valid category ids",
+  );
+  assert.ok(
+    compact.includes("knownCategoryIds.length > 0"),
+    "validation should reject Phase 1 output without valid cats",
+  );
+  assert.ok(
+    compact.includes("groupsMissingCats"),
+    "validation should report groups missing cats when top-level cats is absent",
+  );
+  assert.ok(
+    batchActions.includes("const rawCats = collectPhase12CategoryIds(parsed);"),
+    "Phase 1 storage should use the shared category collector",
+  );
+  assert.ok(
+    !batchActions.includes("Array.isArray(parsed?.cats) ? parsed.cats : []"),
+    "Phase 1 storage should not read only top-level cats",
+  );
+  assert.ok(
+    hotkeys.includes("validatePhase12Compact, validatePhase3Compact"),
+    "test hook should expose Phase 1 validation",
+  );
+  assert.ok(
+    hotkeys.includes("collectPhase12CategoryIds"),
+    "test hook should expose the Phase 1 category collector",
+  );
+});

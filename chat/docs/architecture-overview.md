@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.26 기준)
+# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.27 기준)
 
 대상 파일: `cat-tool-chat.user.js` (배포용 단일 IIFE), `src/cat-tool-chat/` (manifest 기반 원본), `src/shared/ui-theme.js` (chat UI token bridge).
 관련 문서:
@@ -30,7 +30,7 @@
 | §2 | 유틸리티 | L198 | DOM 헬퍼, `lsGet/Set` (손상 시 격리/정리), 로깅, URL params, `twConfirm`, debug surface setting helper |
 | §3 | Activity ring | L361 | 200건 ring buffer 감사 로그 + LS 동기화 + meta copy + 디버그 surface 게이트 |
 | §4 | API 래퍼 | L567 | `apiJson`, `callPrefixPromptTran`, `pollTask`, stale 응답 가드 |
-| §5 | Batch helpers | L736 | 응답 정규화, ID coverage, token pattern builder, placeholder/한자 검증 |
+| §5 | Batch helpers | L736 | 응답 정규화, ID coverage, token pattern builder, placeholder/한자 검증, Phase 1 category union |
 | §6 | textarea 탐색·주입 | L1406 | selector/depth 기반 `findTranslationTextarea(Strict)`, native setter + Vue 이벤트 |
 | §7 | 세션 관리 | L1496 | 세션 CRUD, 30일 TTL 자동 정리, workspace stats 집계, 오래된 run 수동 정리 |
 | §8 | IndexedDB ring 백업 | L2098 | 5-슬롯 round-robin, threshold/phase45 trigger, 복원 |
@@ -69,6 +69,8 @@ happy path 한 번을 함수 체인으로 따라가면:
 5. `executeBatchPhaseTask()` — prompt 생성, attempt_id 주입, API 호출, poll, `fetchOk` 기반 결과 readback, stale 확인, 검증
 6. `handleBatchPhaseSuccess()` — `run.phaseXX = {raw, parsed, validation}` 저장
 7. `handleBatchPhaseFailure()` — workflowCode별 상태 매핑과 사용자 알림
+
+Phase 1 결과의 활성 카테고리는 `collectPhase12CategoryIds()`가 top-level `cats`와 `groups[].cats`를 함께 수집한 뒤 저장한다. 카탈로그상 유효한 category source가 전혀 없으면 검증 실패로 처리해 기본 `[0]`만 남는 축소를 막는다. 일부 group에 `cats`가 없더라도 다른 source에서 유효 category를 찾으면 통과하고, 누락 group은 validation metadata에 남긴다.
 
 ### 3.3 검토 → 적용
 1. `renderReviewTable()` (§17/§20) — phase3 + phase45 revision + override + applied 배지 통합. 시작 시 render token을 갱신해 이전 async chunk를 무효화한다.
@@ -162,6 +164,7 @@ happy path 한 번을 함수 체인으로 따라가면:
 | DOM batch seed tag + chat action snapshots | §19 | v0.8.21 |
 | Chat session save-failure guard | §19 | v0.8.25 |
 | Manual run prune save-before-cleanup | §7 | v0.8.26 |
+| Phase 1 category union | §5/§17 | v0.8.27 |
 
 ---
 

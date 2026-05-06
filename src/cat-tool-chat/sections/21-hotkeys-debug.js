@@ -85,9 +85,10 @@
     if (typeof globalThis !== 'undefined' && globalThis.__TMS_TEST_HOOK__) {
         globalThis.__TMS_TEST_EXPORTS__ = {
             // validators
-            validatePhase3Compact, validatePhase45Compact, computeTranslationWarnings,
+            validatePhase12Compact, validatePhase3Compact, validatePhase45Compact, computeTranslationWarnings,
             extractPlaceholders, analyzeIdCoverage, normalizeId,
             extractStringIdFromItem,
+            collectPhase12CategoryIds,
             TOKEN_PATTERN_PARTS, buildTokenPattern, containsCjkIdeograph,
             resolveFinalCandidate,
             // diff

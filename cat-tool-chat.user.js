@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.26
+// @version      0.8.27
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,29 +14,29 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.26)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.27)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~307
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............  ~529
     //   §3  Activity ring (감사 로그)                          ............  ~836
     //   §4  API 래퍼 (apiJson, maskSensitive)                  ............ ~1034
     //   §5  Batch compact workflow helpers                     ............ ~1217
-    //   §6  번역 입력창 탐색 & 값 주입                         ............ ~1899
-    //   §7  세션 관리 (TTL 자동 정리)                          ............ ~2041
-    //   §8  IndexedDB ring 백업 (snapshots)                    ............ ~2707
-    //   §9  시스템 프롬프트 관리                               ............ ~3101
-    //   §10 활성 세그먼트 식별 / 통합 상태                     ............ ~3499
-    //   §11 applied-from-batch 추적                            ............ ~3676
-    //   §12 리뷰 override (run+id 키)                          ............ ~3880
-    //   §13 batch → chat 시드 (importBatchResultToChat)        ............ ~4251
-    //   §14 컨텍스트 수집 / 프롬프트 조립 (§14a/§14b)         ............ ~4345
-    //   §15 Batch workflow state + prompt builders             ............ ~4418
-    //   §16 모달 UI (HTML 템플릿 + CSS)                        ............ ~5104
-    //   §17 이벤트 핸들러 (배치/리뷰/세션/워크스페이스)        ............ ~6568
-    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ............ ~9401
-    //   §19 채팅 흐름                                          ............ ~9616
-    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ........... ~10061
-    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ............ ~11840
+    //   §6  번역 입력창 탐색 & 값 주입                         ............ ~1922
+    //   §7  세션 관리 (TTL 자동 정리)                          ............ ~2064
+    //   §8  IndexedDB ring 백업 (snapshots)                    ............ ~2730
+    //   §9  시스템 프롬프트 관리                               ............ ~3124
+    //   §10 활성 세그먼트 식별 / 통합 상태                     ............ ~3522
+    //   §11 applied-from-batch 추적                            ............ ~3699
+    //   §12 리뷰 override (run+id 키)                          ............ ~3903
+    //   §13 batch → chat 시드 (importBatchResultToChat)        ............ ~4274
+    //   §14 컨텍스트 수집 / 프롬프트 조립 (§14a/§14b)         ............ ~4368
+    //   §15 Batch workflow state + prompt builders             ............ ~4441
+    //   §16 모달 UI (HTML 템플릿 + CSS)                        ............ ~5127
+    //   §17 이벤트 핸들러 (배치/리뷰/세션/워크스페이스)        ............ ~6591
+    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ............ ~9423
+    //   §19 채팅 흐름                                          ............ ~9638
+    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ........... ~10083
+    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ............ ~11862
     // ========================================================================
     // 버전 주석 정책 (v0.7.15~):
     //   - v0.7.x : 변경 맥락이 살아있을 동안 inline 유지
@@ -307,7 +307,7 @@ ${buildTmsUiThemeVars(rootSelector)}
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.26';
+    const SCRIPT_VERSION = '0.8.27';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -1525,11 +1525,42 @@ ${buildTmsUiThemeVars(rootSelector)}
         return error;
     }
 
+    function collectPhase12CategoryIds(phase12Compact) {
+        const out = [];
+        if (Array.isArray(phase12Compact?.cats)) {
+            out.push(...phase12Compact.cats);
+        }
+        const groups = Array.isArray(phase12Compact?.groups) ? phase12Compact.groups : [];
+        for (const group of groups) {
+            if (Array.isArray(group?.cats)) out.push(...group.cats);
+        }
+        return out;
+    }
+
+    function collectKnownPhase12CategoryIds(categoryIds) {
+        const out = [];
+        if (Array.isArray(categoryIds)) {
+            for (const value of categoryIds) {
+                const id = (typeof value === 'object' && value) ? Number(value.id) : Number(value);
+                if (Number.isInteger(id) && CATEGORY_ID_SET.has(id)) out.push(id);
+            }
+        }
+        return out;
+    }
+
     function validatePhase12Compact(phase12Compact, segmentSource) {
         const expectedIds = segmentSource.map(seg => normalizeId(seg.id));
         const groups = Array.isArray(phase12Compact?.groups) ? phase12Compact.groups : [];
         const groupedIds = groups.flatMap(group => Array.isArray(group.ids) ? group.ids.map(normalizeId) : []);
         const coverage = analyzeIdCoverage(expectedIds, groupedIds);
+        const categoryIds = collectPhase12CategoryIds(phase12Compact);
+        const knownCategoryIds = collectKnownPhase12CategoryIds(categoryIds);
+        const hasTopLevelCats = Array.isArray(phase12Compact?.cats);
+        const groupsMissingCats = groups
+            .map((group, index) => ({ group, index }))
+            .filter(({ group }) => !Array.isArray(group?.cats))
+            .map(({ group, index }) => ({ index, gid: group.gid || null }));
+        const categoryContractOk = knownCategoryIds.length > 0;
         const invalidGroups = groups
             .map((group, index) => ({ group, index }))
             .filter(({ group }) =>
@@ -1543,9 +1574,14 @@ ${buildTmsUiThemeVars(rootSelector)}
             ok: phase12Compact?.phase === '1+2' &&
                 groups.length > 0 &&
                 coverage.ok &&
+                categoryContractOk &&
                 invalidGroups.length === 0,
             coverage,
             invalidGroups,
+            categoryIdsCount: categoryIds.length,
+            knownCategoryIdsCount: knownCategoryIds.length,
+            hasTopLevelCats,
+            groupsMissingCats,
             groupsCount: groups.length,
         };
     }
@@ -9112,11 +9148,10 @@ ${sharedThemeVars}
             delete run.validations['3'];
             delete run.validations['4+5'];
             run.status = validation.ok ? 'phase12_ready' : 'failed';
-            // Phase 1+2 성공 시점에 활성 카테고리를 동기화한다.
-            //   compact 스키마: 최상위 cats:[13,2] 또는 그룹별 cats가 합쳐진 형태.
-            //   실패 시 또는 cats 누락 시 [0]만 남겨 공통 가이드는 유지.
+            // Phase 1+2 성공 시점에 top-level/group-level category source를 함께 동기화한다.
+            //   category source가 전혀 없으면 validation에서 실패 처리한다.
             if (validation.ok) {
-                const rawCats = Array.isArray(parsed?.cats) ? parsed.cats : [];
+                const rawCats = collectPhase12CategoryIds(parsed);
                 const categoryMeta = normalizeActiveCategoryIdsWithMeta(rawCats);
                 run.activeCategoryIds = categoryMeta.ids;
                 run.activeCategoryMeta = categoryMeta.meta;
@@ -11922,9 +11957,10 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
     if (typeof globalThis !== 'undefined' && globalThis.__TMS_TEST_HOOK__) {
         globalThis.__TMS_TEST_EXPORTS__ = {
             // validators
-            validatePhase3Compact, validatePhase45Compact, computeTranslationWarnings,
+            validatePhase12Compact, validatePhase3Compact, validatePhase45Compact, computeTranslationWarnings,
             extractPlaceholders, analyzeIdCoverage, normalizeId,
             extractStringIdFromItem,
+            collectPhase12CategoryIds,
             TOKEN_PATTERN_PARTS, buildTokenPattern, containsCjkIdeograph,
             resolveFinalCandidate,
             // diff

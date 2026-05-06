@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.26)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.27)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -486,6 +486,44 @@ Workspace > 오래된 run 정리
 주의:
 - `pruneOldRuns`는 자체 정책으로 삭제 후보를 이미 계산하므로 저장 단계에서 §15 자동 GC가 다시 돌면 안 된다.
 - 저장 실패 시 부속 기록을 지우지 않는다. 그래야 run은 남아 있는데 override/session/applied만 사라지는 부분 손실을 피할 수 있다.
+
+---
+
+## v0.8.27 Phase 1 category union 지도
+
+위치:
+- `src/cat-tool-chat/sections/05-batch-compact-helpers.js`
+- `src/cat-tool-chat/sections/17-handlers/07-batch-actions.js`
+- `src/cat-tool-chat/sections/21-hotkeys-debug.js`
+- `tools/source-layout.tests.js`
+- `tests/cat-tool-chat-pure.test.js`
+
+| 함수/상태 | 현재 위치 | 역할 |
+|---|---:|---|
+| `collectPhase12CategoryIds` | `05-batch-compact-helpers.js` | Phase 1 결과의 top-level `cats`와 모든 `groups[].cats`를 한 배열로 수집 |
+| `collectKnownPhase12CategoryIds` | `05-batch-compact-helpers.js` | 수집된 cats 중 `CATEGORY_CATALOG`에 있는 유효 ID만 검증용으로 계산 |
+| `validatePhase12Compact` category contract | `05-batch-compact-helpers.js` | 카탈로그상 유효한 top-level 또는 group category source가 하나도 없으면 invalid 처리 |
+| `storePhaseResult` Phase 1 branch | `17-handlers/07-batch-actions.js` | 저장 시 `collectPhase12CategoryIds(parsed)`를 `normalizeActiveCategoryIdsWithMeta`에 전달 |
+| `__TMS_TEST_EXPORTS__` | `21-hotkeys-debug.js` | 순수 테스트에서 Phase 1 validation과 category collector를 검증할 수 있게 노출 |
+
+현재 연결:
+
+```text
+Phase 1 parse result
+-> validatePhase12Compact
+   -> collectPhase12CategoryIds
+   -> collectKnownPhase12CategoryIds
+   -> knownCategoryIds.length === 0이면 invalid
+-> storePhaseResult
+   -> collectPhase12CategoryIds(parsed)
+   -> normalizeActiveCategoryIdsWithMeta
+   -> run.activeCategoryIds / activeCategoryMeta
+```
+
+주의:
+- top-level `cats`만 강제하지 않는다. 모델이 group별 cats만 반환해도 의미 있는 category 정보면 보존한다.
+- 일부 group의 `cats`가 비어 있어도 다른 source에서 유효 category를 찾으면 통과하고, 누락 group은 `groupsMissingCats` metadata에 남긴다.
+- top-level과 group cats가 모두 없거나 알 수 없는 ID만 있으면 Phase 3/4+5에 카테고리 가이드라인을 주입할 근거가 없으므로 Phase 1 검증 실패로 처리한다.
 
 ---
 

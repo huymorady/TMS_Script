@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.26)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.27)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -148,6 +148,8 @@
 - `extractOrderedPlaceholders(text)` → Array (순서·중복 보존)
 - `findUnmatchedPlaceholders(src, dst)`
 - `containsCjkIdeograph(text)` — 보호 토큰 제거 후 Han ideograph 존재 여부 판정
+- `collectPhase12CategoryIds(phase12Compact)` — Phase 1 top-level `cats`와 `groups[].cats`를 같은 저장/검증 입력으로 수집
+- `collectKnownPhase12CategoryIds(categoryIds)` — 수집된 cats 중 `CATEGORY_CATALOG`에 있는 유효 ID만 Phase 1 검증용으로 계산
 - 검증: `checkPlaceholderOrder`, `checkHanjaCount`, `checkTbMatch`(caseSensitive/minLen)
 
 **주의사항.**
@@ -158,6 +160,7 @@
 - v0.7.25 #C4-P2-24: `\p{Script=Han}/u`로 CJK Extensions A-G 커버
 - v0.8.12: duplicate placeholder order는 `listPlaceholders` 기반 회귀 테스트로 고정
 - v0.8.16: 보호 토큰 패턴은 `TOKEN_PATTERN_PARTS` 조각과 `buildTokenPattern`으로 구성한다. `containsCjkIdeograph`는 Hangul/Hiragana/Katakana false positive를 테스트로 막는다
+- v0.8.27: Phase 1 category ids는 top-level `cats`와 `groups[].cats` union으로 수집한다. 카탈로그상 유효한 category source가 없으면 Phase 1 validation은 실패한다
 
 ---
 
@@ -526,6 +529,7 @@ run = {
 - v0.8.3: 선택/전체/수정만 적용 버튼은 `applyBatchAndRender`를 통해 공통 후처리를 공유한다.
 - v0.8.4: `attachHandlers`는 review table 세부 액션을 직접 알지 않고 `attachReviewTableHandlers`에 위임한다.
 - v0.8.23: `invalidateReviewTablePendingChunks()`가 `renderReviewTable()` 시작 시 token과 `_pendingFlush`를 먼저 무효화해 early return 뒤 남은 async chunk가 stale row를 붙이지 못하게 한다.
+- v0.8.27: `storePhaseResult()`는 Phase 1 성공 시 `collectPhase12CategoryIds(parsed)`를 사용해 group-only cats 출력도 활성 카테고리에 반영한다.
 
 ---
 
