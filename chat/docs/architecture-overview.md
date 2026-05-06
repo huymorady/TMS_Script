@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.30 기준)
+# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.31 기준)
 
 대상 파일: `cat-tool-chat.user.js` (배포용 단일 IIFE), `src/cat-tool-chat/` (manifest 기반 원본), `src/shared/ui-theme.js` (chat UI token bridge).
 관련 문서:
@@ -168,6 +168,7 @@ Phase 1 결과의 활성 카테고리는 `collectPhase12CategoryIds()`가 top-le
 | Task failure traceback forced masking | §4 | v0.8.28 |
 | Warn-only preservation checks | §5/§17 | v0.8.29 |
 | TB extractor row-array contract | §5/§17 | v0.8.30 |
+| Applied summary signature drift check | §11/§17 | v0.8.31 |
 
 ---
 

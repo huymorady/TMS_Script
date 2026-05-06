@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.30)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.31)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -190,6 +190,10 @@ ensureSchemaVersion
 
 renderReviewTable
 -> getAppliedFromBatch
+-> getAppliedFromBatchTextState
+
+renderBatchSummaryCards
+-> computeAppliedStats
 -> getAppliedFromBatchTextState
 
 onReviewOverrideGc

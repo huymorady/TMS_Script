@@ -304,6 +304,10 @@ function readBatchActionsSource() {
   return fs.readFileSync(batchActionsPath, "utf8");
 }
 
+function readBatchRenderSource() {
+  return fs.readFileSync(batchRenderPath, "utf8");
+}
+
 function readAttachHandlersSource() {
   return fs.readFileSync(attachHandlersPath, "utf8");
 }
@@ -1567,6 +1571,24 @@ test("applied and override storage migrations are explicit", () => {
     const haystack = `${sessions}\n${backup}`;
     assert.ok(haystack.includes(snippet), `restore/import callers should pass Set contract: ${snippet}`);
   });
+});
+
+test("batch summary applied stats compare v2 records by signature helper", () => {
+  const batchRender = readBatchRenderSource();
+  const start = batchRender.indexOf("function computeAppliedStats(run) {");
+  const end = batchRender.indexOf("// 카드 클릭", start);
+  assert.ok(start >= 0 && end > start, "computeAppliedStats body should be findable");
+  const body = batchRender.slice(start, end);
+
+  assert.ok(
+    body.includes("getAppliedFromBatchTextState(a, ta.value)") &&
+      body.includes("getAppliedFromBatchTextState(a, cur)"),
+    "summary applied stats should use the same signature comparison helper as review rows",
+  );
+  assert.ok(
+    !body.includes("a.text"),
+    "summary applied stats should not read removed full-text snapshots",
+  );
 });
 
 test("pruneOldRuns saves remaining runs before related cleanup", () => {

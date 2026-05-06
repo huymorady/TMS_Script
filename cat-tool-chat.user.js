@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.30
+// @version      0.8.31
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,7 +14,7 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.30)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.31)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~307
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............  ~529
@@ -307,7 +307,7 @@ ${buildTmsUiThemeVars(rootSelector)}
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.30';
+    const SCRIPT_VERSION = '0.8.31';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -7801,12 +7801,12 @@ ${sharedThemeVars}
             out.count += 1;
             const ta = findTranslationTextareaForStringId(id);
             if (ta) {
-                if (ta.value !== a.text) out.drifted += 1;
+                if (getAppliedFromBatchTextState(a, ta.value) === 'drifted') out.drifted += 1;
             } else {
                 const seg = segmentById.get(id);
                 const cur = seg?.active_result?.result;
                 if (typeof cur === 'string') {
-                    if (cur !== a.text) out.drifted += 1;
+                    if (getAppliedFromBatchTextState(a, cur) === 'drifted') out.drifted += 1;
                 } else {
                     out.unknown += 1;
                 }
@@ -12121,7 +12121,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             fetchActiveResultSnapshot, formatTaskFailureTraceback,
             normalizeBatchNotesChunkSize, isRetryableBatchNotesError,
             // 배치 패널 카드 통계
-            buildBatchSummaryStats,
+            buildBatchSummaryStats, computeAppliedStats,
             // IDB backup helpers
             openBackupDb, buildBackupSnapshot, _stripRunForBackup,
             // storage/maintenance helpers

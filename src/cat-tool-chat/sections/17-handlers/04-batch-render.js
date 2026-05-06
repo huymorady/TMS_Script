@@ -466,12 +466,12 @@
             out.count += 1;
             const ta = findTranslationTextareaForStringId(id);
             if (ta) {
-                if (ta.value !== a.text) out.drifted += 1;
+                if (getAppliedFromBatchTextState(a, ta.value) === 'drifted') out.drifted += 1;
             } else {
                 const seg = segmentById.get(id);
                 const cur = seg?.active_result?.result;
                 if (typeof cur === 'string') {
-                    if (cur !== a.text) out.drifted += 1;
+                    if (getAppliedFromBatchTextState(a, cur) === 'drifted') out.drifted += 1;
                 } else {
                     out.unknown += 1;
                 }

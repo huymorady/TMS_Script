@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.30 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.31 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)와 Oracle 보조 리뷰(2026-05-06)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -67,7 +67,7 @@
 ### §16 / §17 (UI · 핸들러)
 | 라인 | 분류 | 내용 | 권장 |
 |---|---|---|---|
-| `17-handlers/04-batch-render.js` L421-L437 | 상태 표시 | `computeAppliedStats()`가 v2 applied record의 제거된 `text` 필드와 비교해 summary card의 drift 수를 오판할 수 있음 | review table과 동일하게 `getAppliedFromBatchTextState()` helper를 사용 |
+| - | - | 현재 활성 이슈 없음 | - |
 
 ### §18 / §19 (Show/Hide · 채팅)
 | 라인 | 분류 | 내용 | 권장 |
@@ -132,6 +132,7 @@
 | §5/§9 0.8.29 | 보존 검증 | escaped HTML/XML tag, URL, 숫자 sequence를 `TOKEN_PATTERN_PARTS` hard gate에 넣지 않고 `computeTranslationWarnings()`의 warn-only preservation mismatch로 분리. review 필터/summary chip에서 `보존 토큰`으로 확인 가능 |
 | §17 0.8.29 | 경고 필터 | 실패한 Phase 4+5 결과가 있을 때 warning source를 Phase 4+5가 아닌 실제 렌더 기준(Phase 3)으로 맞춰 review table warn chip/filter와 summary 기준을 통일 |
 | §5 0.8.30 | TB 요약 | `extractVisibleTbTerms()`와 `extractBatchApiTerms()`가 raw `{source,target}` row 배열을 반환하도록 바꿔 같은 source의 다중 target을 extractor 단계에서 덮어쓰지 않게 수정. merge/de-dup/sort는 `buildBatchTbSummary()`가 계속 담당 |
+| §16/§17 0.8.31 | 상태 표시 | `computeAppliedStats()`가 review table과 같은 `getAppliedFromBatchTextState()` helper로 v2 applied signature를 비교하도록 수정해 summary card drift 오판을 방지 |
 
 ---
 

@@ -112,7 +112,7 @@
             fetchActiveResultSnapshot, formatTaskFailureTraceback,
             normalizeBatchNotesChunkSize, isRetryableBatchNotesError,
             // 배치 패널 카드 통계
-            buildBatchSummaryStats,
+            buildBatchSummaryStats, computeAppliedStats,
             // IDB backup helpers
             openBackupDb, buildBackupSnapshot, _stripRunForBackup,
             // storage/maintenance helpers
