@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.29)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.30)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -518,6 +518,45 @@ pollTask
 - `maskSensitive()`는 verbose 모드에서 원문을 반환할 수 있으므로, 사용자 표시 오류 경로에서는 반드시 `force:true`를 함께 사용한다.
 - `maskSensitive()`의 `head` preview도 traceback 앞부분을 담을 수 있으므로, traceback 사용자 표시 경로에서는 `headChars:0`을 사용한다.
 - raw traceback은 `lastError`, batch log, toast로 흘러가면 안 된다.
+
+---
+
+## v0.8.30 TB extractor multi-target 지도
+
+위치:
+- `src/cat-tool-chat/sections/05-batch-compact-helpers.js`
+- `src/cat-tool-chat/sections/17-handlers/07-batch-actions.js`
+- `src/cat-tool-chat/sections/21-hotkeys-debug.js`
+- `tools/source-layout.tests.js`
+- `tests/cat-tool-chat-pure.test.js`
+
+| 함수/상태 | 현재 위치 | 역할 |
+|---|---:|---|
+| `normalizeTbTermRow` | `05-batch-compact-helpers.js` | source/target을 trim하고 둘 다 있을 때만 `{source,target}` row로 정규화 |
+| `extractBatchApiTerms` | `05-batch-compact-helpers.js` | `segments[].match_terms[]`를 raw row 배열로 수집. 같은 source의 다른 target을 여기서 덮어쓰지 않는다 |
+| `extractVisibleTbTerms` | `05-batch-compact-helpers.js` | DOM tooltip TB term을 raw row 배열로 수집. 같은 source의 다른 tooltip target을 여기서 덮어쓰지 않는다 |
+| `buildBatchTbSummary` | `05-batch-compact-helpers.js` | API row와 visible row를 `Map<src,target[]>`로 합쳐 exact duplicate target만 제거하고 source 정렬 후 row 배열로 반환 |
+| `validateParsedPhase` TB fallback | `17-handlers/07-batch-actions.js` | 레거시/초기 run에서 visible TB fallback을 row object로 읽어 `Map<src,target[]>` 검증 입력을 만든다 |
+| `__TMS_TEST_EXPORTS__` | `21-hotkeys-debug.js` | 순수 테스트에서 TB row extractor와 summary merge를 직접 검증할 수 있게 노출 |
+
+현재 연결:
+
+```text
+onBatchCollect
+-> buildBatchTbSummary(segments)
+   -> extractBatchApiTerms(segments)  // raw rows
+   -> extractVisibleTbTerms()         // raw rows
+   -> merge/de-dup/sort
+-> run.tbSummary
+-> validateParsedPhase
+   -> Map<src,target[]>
+   -> computeTranslationWarnings TB check
+```
+
+주의:
+- extractor는 수집만 담당한다. 같은 source의 target 접기, exact duplicate 제거, 정렬은 `buildBatchTbSummary()`가 맡는다.
+- target 순서는 입력 순서를 보존한다. source 정렬은 summary 반환 직전에만 적용한다.
+- `computeTranslationWarnings()`는 `Map<src,target[]>`에서 target 중 하나라도 final에 있으면 TB 누락으로 보지 않는다.
 
 ---
 

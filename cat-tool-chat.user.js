@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.29
+// @version      0.8.30
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,29 +14,29 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.29)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.30)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~307
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............  ~529
     //   §3  Activity ring (감사 로그)                          ............  ~836
     //   §4  API 래퍼 (apiJson, maskSensitive)                  ............ ~1034
     //   §5  Batch compact workflow helpers                     ............ ~1226
-    //   §6  번역 입력창 탐색 & 값 주입                         ............ ~2002
-    //   §7  세션 관리 (TTL 자동 정리)                          ............ ~2144
-    //   §8  IndexedDB ring 백업 (snapshots)                    ............ ~2810
-    //   §9  시스템 프롬프트 관리                               ............ ~3204
-    //   §10 활성 세그먼트 식별 / 통합 상태                     ............ ~3602
-    //   §11 applied-from-batch 추적                            ............ ~3779
-    //   §12 리뷰 override (run+id 키)                          ............ ~3983
-    //   §13 batch → chat 시드 (importBatchResultToChat)        ............ ~4354
-    //   §14 컨텍스트 수집 / 프롬프트 조립 (§14a/§14b)         ............ ~4448
-    //   §15 Batch workflow state + prompt builders             ............ ~4521
-    //   §16 모달 UI (HTML 템플릿 + CSS)                        ............ ~5207
-    //   §17 이벤트 핸들러 (배치/리뷰/세션/워크스페이스)        ............ ~6673
-    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ............ ~9552
-    //   §19 채팅 흐름                                          ............ ~9767
-    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ........... ~10212
-    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ............ ~11991
+    //   §6  번역 입력창 탐색 & 값 주입                         ............ ~2023
+    //   §7  세션 관리 (TTL 자동 정리)                          ............ ~2165
+    //   §8  IndexedDB ring 백업 (snapshots)                    ............ ~2831
+    //   §9  시스템 프롬프트 관리                               ............ ~3225
+    //   §10 활성 세그먼트 식별 / 통합 상태                     ............ ~3623
+    //   §11 applied-from-batch 추적                            ............ ~3800
+    //   §12 리뷰 override (run+id 키)                          ............ ~4004
+    //   §13 batch → chat 시드 (importBatchResultToChat)        ............ ~4375
+    //   §14 컨텍스트 수집 / 프롬프트 조립 (§14a/§14b)         ............ ~4469
+    //   §15 Batch workflow state + prompt builders             ............ ~4542
+    //   §16 모달 UI (HTML 템플릿 + CSS)                        ............ ~5228
+    //   §17 이벤트 핸들러 (배치/리뷰/세션/워크스페이스)        ............ ~6694
+    //   §18 모달 Show/Hide + 세그먼트 자동 감지                ............ ~9573
+    //   §19 채팅 흐름                                          ............ ~9788
+    //   §20 시스템 프롬프트/설정 패널 (모달 우측)              ........... ~10233
+    //   §21 단축키 등록 (Alt+Z) + 디버그 export                ............ ~12012
     // ========================================================================
     // 버전 주석 정책 (v0.7.15~):
     //   - v0.7.x : 변경 맥락이 살아있을 동안 inline 유지
@@ -307,7 +307,7 @@ ${buildTmsUiThemeVars(rootSelector)}
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.29';
+    const SCRIPT_VERSION = '0.8.30';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -1959,24 +1959,28 @@ ${buildTmsUiThemeVars(rootSelector)}
         };
     }
 
+    function normalizeTbTermRow(source, target) {
+        const s = String(source || '').trim();
+        const t = String(target || '').trim();
+        return s && t ? { source: s, target: t } : null;
+    }
+
     function extractVisibleTbTerms() {
-        const terms = new Map();
+        const terms = [];
         const spans = document.querySelectorAll('div.origin_string[data-type="origin_string"] span.vb[data-tooltip]');
         for (const span of spans) {
-            const source = span.textContent?.trim();
-            const target = span.getAttribute('data-tooltip')?.trim();
-            if (source && target) terms.set(source, target);
+            const row = normalizeTbTermRow(span.textContent, span.getAttribute('data-tooltip'));
+            if (row) terms.push(row);
         }
         return terms;
     }
 
     function extractBatchApiTerms(segments) {
-        const terms = new Map();
+        const terms = [];
         for (const seg of (segments || [])) {
             for (const term of (seg.match_terms || [])) {
-                const source = term.trans?.['zh-Hans'] || term.trans?.zh || '';
-                const target = term.trans?.ko || '';
-                if (source && target) terms.set(source, target);
+                const row = normalizeTbTermRow(term.trans?.['zh-Hans'] || term.trans?.zh, term.trans?.ko);
+                if (row) terms.push(row);
             }
         }
         return terms;
@@ -1998,8 +2002,8 @@ ${buildTmsUiThemeVars(rootSelector)}
                 merged.set(source, [target]);
             }
         }
-        for (const [source, target] of extractBatchApiTerms(segments)) _push(source, target);
-        for (const [source, target] of extractVisibleTbTerms()) _push(source, target);
+        for (const term of extractBatchApiTerms(segments)) _push(term?.source, term?.target);
+        for (const term of extractVisibleTbTerms()) _push(term?.source, term?.target);
         return Array.from(merged.entries())
             .sort((a, b) => a[0].localeCompare(b[0], 'zh-Hans'))
             .flatMap(([source, targets]) => targets.map(target => ({ source, target })));
@@ -9258,7 +9262,7 @@ ${sharedThemeVars}
             for (const t of run.tbSummary) _addTb(t?.source, t?.target);
         } else {
             try {
-                for (const [s, d] of extractVisibleTbTerms()) _addTb(s, d);
+                for (const t of extractVisibleTbTerms()) _addTb(t?.source, t?.target);
             } catch (_) { /* DOM 미준비 — 빈 Map로 진행 */ }
         }
         const opts = { tbTerms };
@@ -12096,6 +12100,7 @@ ${label ? `<div class="tw-msg-role">${label}</div>` : ''}
             collectPhase12CategoryIds,
             TOKEN_PATTERN_PARTS, buildTokenPattern, containsCjkIdeograph,
             listEscapedMarkupTags, listUrls, listNumberSequences,
+            normalizeTbTermRow, extractVisibleTbTerms, extractBatchApiTerms, buildBatchTbSummary,
             resolveFinalCandidate,
             // diff
             diffWords, tokenizeForDiff, renderDiffHtml,

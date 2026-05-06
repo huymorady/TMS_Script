@@ -91,6 +91,7 @@
             collectPhase12CategoryIds,
             TOKEN_PATTERN_PARTS, buildTokenPattern, containsCjkIdeograph,
             listEscapedMarkupTags, listUrls, listNumberSequences,
+            normalizeTbTermRow, extractVisibleTbTerms, extractBatchApiTerms, buildBatchTbSummary,
             resolveFinalCandidate,
             // diff
             diffWords, tokenizeForDiff, renderDiffHtml,

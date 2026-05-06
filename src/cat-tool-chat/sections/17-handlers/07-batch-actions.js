@@ -443,7 +443,7 @@
             for (const t of run.tbSummary) _addTb(t?.source, t?.target);
         } else {
             try {
-                for (const [s, d] of extractVisibleTbTerms()) _addTb(s, d);
+                for (const t of extractVisibleTbTerms()) _addTb(t?.source, t?.target);
             } catch (_) { /* DOM 미준비 — 빈 Map로 진행 */ }
         }
         const opts = { tbTerms };

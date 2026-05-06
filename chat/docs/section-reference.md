@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.29)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.30)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -153,6 +153,7 @@
 - `containsCjkIdeograph(text)` — 보호 토큰 제거 후 Han ideograph 존재 여부 판정
 - `collectPhase12CategoryIds(phase12Compact)` — Phase 1 top-level `cats`와 `groups[].cats`를 같은 저장/검증 입력으로 수집
 - `collectKnownPhase12CategoryIds(categoryIds)` — 수집된 cats 중 `CATEGORY_CATALOG`에 있는 유효 ID만 Phase 1 검증용으로 계산
+- `normalizeTbTermRow()`, `extractVisibleTbTerms()`, `extractBatchApiTerms()`, `buildBatchTbSummary()` — TB 원자료는 row 배열로 수집하고, merge/de-dup/sort는 summary 단계에서 수행
 - 검증: `checkPlaceholderOrder`, `checkHanjaCount`, `checkTbMatch`(caseSensitive/minLen)
 
 **주의사항.**
@@ -165,6 +166,7 @@
 - v0.8.16: 보호 토큰 패턴은 `TOKEN_PATTERN_PARTS` 조각과 `buildTokenPattern`으로 구성한다. `containsCjkIdeograph`는 Hangul/Hiragana/Katakana false positive를 테스트로 막는다
 - v0.8.27: Phase 1 category ids는 top-level `cats`와 `groups[].cats` union으로 수집한다. 카탈로그상 유효한 category source가 없으면 Phase 1 validation은 실패한다
 - v0.8.29: escaped HTML/XML tag, URL, 숫자 sequence는 `TOKEN_PATTERN_PARTS` hard gate에 넣지 않는다. `computeTranslationWarnings()`의 `escapedTagMismatch`/`urlMismatch`/`numberSequenceMismatch`로만 노출해 `ok` 판정은 막지 않는다. 실패한 Phase 4+5가 있으면 review warning source는 실제 렌더 기준인 Phase 3로 폴백한다
+- v0.8.30: TB extractor는 `Map<src,target>`가 아니라 raw `{source,target}` row 배열을 반환한다. 같은 source의 다중 target은 extractor에서 접지 않고, `buildBatchTbSummary()`가 최종 중복 제거와 정렬을 담당한다
 
 ---
 

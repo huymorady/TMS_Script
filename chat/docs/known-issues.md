@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.29 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.30 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)와 Oracle 보조 리뷰(2026-05-06)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -37,7 +37,7 @@
 ### §4 / §5 (API · 검증)
 | 라인 | 분류 | 내용 | 권장 |
 |---|---|---|---|
-| `05-batch-compact-helpers.js` L628-L668 | TB 요약 | 부분 유효: `buildBatchTbSummary()`는 다중 target을 보존하지만, 입력 extractor(`extractVisibleTbTerms`, `extractBatchApiTerms`)가 `Map<src,target>`로 같은 source의 target을 먼저 접어 일부 용어 후보가 누락될 수 있음 | extractor도 row 배열 또는 `Map<src,target[]>`를 반환하게 바꾸고 API 내부/visible 내부 중복 target 보존 테스트 추가 |
+| - | - | 현재 활성 이슈 없음 | - |
 
 ### §6 / §7 (DOM · 세션)
 | 라인 | 분류 | 내용 | 권장 |
@@ -131,6 +131,7 @@
 | §4 0.8.28 | 민감 로그 | `pollTask()` FAILURE traceback을 `formatTaskFailureTraceback()` + `maskSensitive(..., {headChars:0, force:true})` 경로로 요약해 사용자 표시 오류에 원문 traceback preview가 노출되지 않도록 수정 |
 | §5/§9 0.8.29 | 보존 검증 | escaped HTML/XML tag, URL, 숫자 sequence를 `TOKEN_PATTERN_PARTS` hard gate에 넣지 않고 `computeTranslationWarnings()`의 warn-only preservation mismatch로 분리. review 필터/summary chip에서 `보존 토큰`으로 확인 가능 |
 | §17 0.8.29 | 경고 필터 | 실패한 Phase 4+5 결과가 있을 때 warning source를 Phase 4+5가 아닌 실제 렌더 기준(Phase 3)으로 맞춰 review table warn chip/filter와 summary 기준을 통일 |
+| §5 0.8.30 | TB 요약 | `extractVisibleTbTerms()`와 `extractBatchApiTerms()`가 raw `{source,target}` row 배열을 반환하도록 바꿔 같은 source의 다중 target을 extractor 단계에서 덮어쓰지 않게 수정. merge/de-dup/sort는 `buildBatchTbSummary()`가 계속 담당 |
 
 ---
 

@@ -1310,6 +1310,50 @@ test("token language and final candidate helpers are explicit", () => {
   });
 });
 
+test("TB extractors preserve duplicate-source targets until summary merge", () => {
+  const compact = readCompactHelpersSource();
+  const batchActions = readBatchActionsSource();
+  const hotkeys = readHotkeysSource();
+
+  [
+    "function normalizeTbTermRow(",
+    "function extractVisibleTbTerms(",
+    "function extractBatchApiTerms(",
+    "function buildBatchTbSummary(",
+  ].forEach((snippet) => {
+    assert.ok(compact.includes(snippet), `compact helpers should include ${snippet}`);
+  });
+
+  const visibleStart = compact.indexOf("function extractVisibleTbTerms()");
+  const batchStart = compact.indexOf("function extractBatchApiTerms(segments)");
+  const summaryStart = compact.indexOf("function buildBatchTbSummary(segments)");
+  assert.ok(visibleStart > -1 && batchStart > -1 && summaryStart > -1);
+  const visibleBody = compact.slice(visibleStart, batchStart);
+  const batchBody = compact.slice(batchStart, summaryStart);
+  const summaryBody = compact.slice(summaryStart, compact.indexOf("function formatBatchTbSummary", summaryStart));
+
+  assert.ok(visibleBody.includes("const terms = []"), "visible extractor should collect raw rows");
+  assert.ok(batchBody.includes("const terms = []"), "API extractor should collect raw rows");
+  assert.ok(!visibleBody.includes("new Map("), "visible extractor must not collapse duplicate sources");
+  assert.ok(!batchBody.includes("new Map("), "API extractor must not collapse duplicate sources");
+  assert.ok(summaryBody.includes("for (const term of extractBatchApiTerms(segments))"));
+  assert.ok(summaryBody.includes("for (const term of extractVisibleTbTerms())"));
+  assert.ok(summaryBody.includes("_push(term?.source, term?.target)"));
+
+  assert.ok(
+    batchActions.includes("for (const t of extractVisibleTbTerms()) _addTb(t?.source, t?.target);"),
+    "fallback visible TB builder should consume row objects",
+  );
+  [
+    "normalizeTbTermRow",
+    "extractVisibleTbTerms",
+    "extractBatchApiTerms",
+    "buildBatchTbSummary",
+  ].forEach((snippet) => {
+    assert.ok(hotkeys.includes(snippet), `${snippet} should be exposed for local tests`);
+  });
+});
+
 test("review UI exposes warn-only preservation warnings", () => {
   const modalTemplate = readModalTemplateSource();
   const modalStyles = readModalStylesSource();

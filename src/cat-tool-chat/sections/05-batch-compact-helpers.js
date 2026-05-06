@@ -736,24 +736,28 @@
         };
     }
 
+    function normalizeTbTermRow(source, target) {
+        const s = String(source || '').trim();
+        const t = String(target || '').trim();
+        return s && t ? { source: s, target: t } : null;
+    }
+
     function extractVisibleTbTerms() {
-        const terms = new Map();
+        const terms = [];
         const spans = document.querySelectorAll('div.origin_string[data-type="origin_string"] span.vb[data-tooltip]');
         for (const span of spans) {
-            const source = span.textContent?.trim();
-            const target = span.getAttribute('data-tooltip')?.trim();
-            if (source && target) terms.set(source, target);
+            const row = normalizeTbTermRow(span.textContent, span.getAttribute('data-tooltip'));
+            if (row) terms.push(row);
         }
         return terms;
     }
 
     function extractBatchApiTerms(segments) {
-        const terms = new Map();
+        const terms = [];
         for (const seg of (segments || [])) {
             for (const term of (seg.match_terms || [])) {
-                const source = term.trans?.['zh-Hans'] || term.trans?.zh || '';
-                const target = term.trans?.ko || '';
-                if (source && target) terms.set(source, target);
+                const row = normalizeTbTermRow(term.trans?.['zh-Hans'] || term.trans?.zh, term.trans?.ko);
+                if (row) terms.push(row);
             }
         }
         return terms;
@@ -775,8 +779,8 @@
                 merged.set(source, [target]);
             }
         }
-        for (const [source, target] of extractBatchApiTerms(segments)) _push(source, target);
-        for (const [source, target] of extractVisibleTbTerms()) _push(source, target);
+        for (const term of extractBatchApiTerms(segments)) _push(term?.source, term?.target);
+        for (const term of extractVisibleTbTerms()) _push(term?.source, term?.target);
         return Array.from(merged.entries())
             .sort((a, b) => a[0].localeCompare(b[0], 'zh-Hans'))
             .flatMap(([source, targets]) => targets.map(target => ({ source, target })));
