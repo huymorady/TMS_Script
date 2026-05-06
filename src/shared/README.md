@@ -2,6 +2,8 @@
 
 이 폴더는 여러 Tampermonkey 스크립트에서 반복되는 작은 helper를 모아두는 준비 공간이다. 아직 모든 스크립트가 이 파일들을 사용하지는 않는다. 실제 적용은 각 스크립트의 `manifest.json`에 `../shared/<file>.js`를 추가한 뒤, 중복 local helper를 제거하는 순서로 진행한다.
 
+공통화 작업을 잠시 멈추거나 다시 시작할 때는 `docs/shared-common-elements-handoff.md`를 먼저 본다. 이 문서에는 현재 적용 범위, 패치 노트, 남은 작업, 재시작 순서가 정리되어 있다.
+
 현재 첫 적용 예시는 `src/cat-tool-lookup/manifest.json`이다. `html.js`, `dom-value.js`, `panel.js`, `ui-theme.js`를 IIFE 안에 먼저 조립하고, `10-main.js`에서는 같은 이름의 local helper를 제거했다. lookup UI는 `tms-ui-*` class를 붙이고, 위치/크기/스크롤처럼 해당 팝업에만 필요한 CSS만 로컬 chunk에 남긴다.
 
 두 번째 적용 예시는 `src/cat-tool-shortcuts/manifest.json`이다. `dom-value.js`, `panel.js`, `hotkeys.js`, `clipboard.js`, `ui-theme.js`를 공유하고, 선택 상태에 따라 갈리는 단축키 업무 분기는 shortcut chunk에 남긴다. 도움말 패널과 토스트는 `tms-ui-*` class를 붙이고, 위치/크기/스크롤/애니메이션처럼 shortcuts에만 필요한 CSS만 로컬 chunk에 남긴다.

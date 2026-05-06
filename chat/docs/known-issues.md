@@ -1,6 +1,6 @@
 # TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.22 기준)
 
-서브에이전트 코드 리뷰(2026-04 시점)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
+서브에이전트 코드 리뷰(2026-04 시점)와 Oracle 보조 리뷰(2026-05-06)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
 
 운영 원칙:
@@ -15,7 +15,13 @@
 
 | § | 라인 | 분류 | 내용 | 권장 조치 |
 |---|---|---|---|---|
-| - | - | 현재 활성 이슈 없음 | - | - |
+| §17 | `17-handlers/07-batch-actions.js` L18 / L271 | 렌더 정합성 | `renderReviewTable()`의 early return 경로가 기존 chunk 렌더 token을 무효화하지 않아, 50행 초과 review 렌더 중 run 전환/초기화/비교 모드 진입 시 stale row가 다시 붙을 수 있음 | 함수 시작부에서 `summaryEl/tableEl` 확보 직후 token 증가와 `_pendingFlush=null`을 수행하고, 모든 return 경로가 이전 chunk를 취소하도록 테스트 추가 |
+| §12 | `12-review-overrides.js` L95-L130 | 저장소 실패 처리 | `setReviewOverride()` / `clearReviewOverride()`가 `saveReviewOverrides()` 실패 boolean을 무시해 override 저장 실패를 성공 toast/log/backup counter처럼 처리할 수 있음 | 저장/삭제 함수가 boolean 또는 예외로 실패를 전파하고, final edit/chat override/revert 호출부에서 실패 toast와 성공 로그 차단 |
+| §19 | `19-chat-flow.js` L122 / L198 | 세션 영속화 | `onSend()`가 `setSession()` 실패를 확인하지 않아 입력창 삭제와 API 호출/응답 표시가 진행되고, 새로고침 뒤 채팅 이력이 사라질 수 있음 | user message 저장 실패 시 API 호출 전 중단하고 입력값을 보존. AI 응답 저장 실패 시 비영속 응답 상태와 복사/재시도 경로 제공 |
+| §7 | `07-sessions.js` L218-L228 | 정리 원자성 | `pruneOldRuns()`가 `saveBatchRuns(remaining)` 성공 전 override/session cleanup을 먼저 수행하고, applied-from-batch cleanup도 누락해 부분 손실 또는 stale applied 기록을 남길 수 있음 | `saveBatchRuns(..., {skipGc:true})` 성공 확인 후 관련 override/session/applied cleanup을 수행하고 실패 시 cleanup을 하지 않거나 rollback |
+| §5/§17 | `05-batch-compact-helpers.js` L314 / `17-handlers/07-batch-actions.js` L459 | Phase 검증 | Phase 1 검증이 top-level `cats` 누락을 통과시키고 `storePhaseResult()`는 `parsed.cats`만 읽어, `groups[].cats`만 온 경우 활성 카테고리가 `[0]`으로 축소될 수 있음 | `validatePhase12Compact()`에서 `cats` 계약을 검증하거나 `parsed.cats`와 `groups[].cats` union을 정규화해 `activeCategoryIds`에 반영 |
+| §4 | `04-api.js` L117-L125 | 민감 로그 | `pollTask()`의 `FAILURE` 분기가 서버 `traceback`을 `maskSensitive()` 없이 Error message에 넣어 lastError/log/toast로 전파할 수 있음 | traceback은 길이/hash/head 요약으로 마스킹하고, 원문은 verbose/debug 경로에서만 제한적으로 확인 |
+| §5/§9 | `05-batch-compact-helpers.js` L87-L102 / `09-prompts.js` L83 | 보존 검증 | 프롬프트 계약은 escaped tag, URL, 숫자 보존을 요구하지만 `TOKEN_PATTERN_PARTS`는 placeholder/printf/실제 tag 중심이라 `&lt;...&gt;`, URL, 숫자 변형을 놓칠 수 있음 | escaped HTML/XML tag, URL, 숫자 sequence 검증을 warn-only부터 추가하고 단계별 회귀 테스트 작성 |
 
 ---
 
@@ -37,7 +43,7 @@
 ### §4 / §5 (API · 검증)
 | 라인 | 분류 | 내용 | 권장 |
 |---|---|---|---|
-| - | - | 현재 활성 이슈 없음 | - |
+| `05-batch-compact-helpers.js` L628-L668 | TB 요약 | 부분 유효: `buildBatchTbSummary()`는 다중 target을 보존하지만, 입력 extractor(`extractVisibleTbTerms`, `extractBatchApiTerms`)가 `Map<src,target>`로 같은 source의 target을 먼저 접어 일부 용어 후보가 누락될 수 있음 | extractor도 row 배열 또는 `Map<src,target[]>`를 반환하게 바꾸고 API 내부/visible 내부 중복 target 보존 테스트 추가 |
 
 ### §6 / §7 (DOM · 세션)
 | 라인 | 분류 | 내용 | 권장 |
@@ -67,7 +73,8 @@
 ### §16 / §17 (UI · 핸들러)
 | 라인 | 분류 | 내용 | 권장 |
 |---|---|---|---|
-| - | - | 현재 활성 이슈 없음 | - |
+| `17-handlers/04-batch-render.js` L421-L437 | 상태 표시 | `computeAppliedStats()`가 v2 applied record의 제거된 `text` 필드와 비교해 summary card의 drift 수를 오판할 수 있음 | review table과 동일하게 `getAppliedFromBatchTextState()` helper를 사용 |
+| `17-handlers/07-batch-actions.js` L76-L84 | 경고 필터 | Phase 4+5 검증 실패 상태에서도 `warnings`가 있으면 review table warn chip/filter가 실패한 Phase 4+5 기준을 참조할 수 있음 | warn source 선택 조건을 `usePhase45 && phase45Validation.warnings`로 제한하고 summary/review 기준을 통일 |
 
 ### §18 / §19 (Show/Hide · 채팅)
 | 라인 | 분류 | 내용 | 권장 |

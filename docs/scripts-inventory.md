@@ -2,6 +2,8 @@
 
 이 문서는 `chat/` 허브 밖에 있는 루트 userscript까지 포함해, 저장소 전체 스크립트의 관리 기준을 한눈에 보기 위한 기준표다.
 
+공통 helper와 UI theme 적용 작업의 중단/재개 맥락은 `docs/shared-common-elements-handoff.md`를 함께 본다.
+
 ## 스크립트 목록
 
 | 파일 | 역할 | 현재 관리 방식 | 분리 기준 |
