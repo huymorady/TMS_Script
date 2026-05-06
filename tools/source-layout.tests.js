@@ -1295,6 +1295,48 @@ test("DOM targeting and responsive review UI helpers are explicit", () => {
   );
 });
 
+test("review table render invalidates pending chunks before early returns", () => {
+  const source = readBatchActionsSource();
+  const renderStart = source.indexOf("    function renderReviewTable() {");
+  assert.notEqual(renderStart, -1, "renderReviewTable should exist");
+
+  const helperIndex = source.indexOf("    function invalidateReviewTablePendingChunks()");
+  assert.notEqual(helperIndex, -1, "review render invalidation helper should be defined near renderReviewTable");
+  assert.ok(
+    helperIndex < renderStart,
+    "review render invalidation helper should be defined before renderReviewTable",
+  );
+
+  const renderEnd = source.indexOf("    async function onBatchCollect()", renderStart);
+  assert.notEqual(renderEnd, -1, "renderReviewTable should end before batch collect");
+  const renderSource = source.slice(renderStart, renderEnd);
+  const modalEarlyReturnIndex = renderSource.indexOf("if (!modalEl) return;");
+  assert.notEqual(modalEarlyReturnIndex, -1, "renderReviewTable should still guard missing modal");
+  const firstEarlyReturnIndex = renderSource.indexOf("if (!run?.phase3?.parsed)");
+  assert.notEqual(firstEarlyReturnIndex, -1, "renderReviewTable should still guard missing Phase 2 data");
+  const beforeModalEarlyReturn = renderSource.slice(0, modalEarlyReturnIndex);
+  const beforeFirstEarlyReturn = renderSource.slice(0, firstEarlyReturnIndex);
+
+  assert.match(
+    beforeModalEarlyReturn,
+    /const\s+myToken\s*=\s*invalidateReviewTablePendingChunks\(\);/,
+    "renderReviewTable should invalidate pending chunks before modal-state early returns",
+  );
+  assert.match(
+    beforeFirstEarlyReturn,
+    /const\s+myToken\s*=\s*invalidateReviewTablePendingChunks\(\);/,
+    "renderReviewTable should invalidate pending chunks before data-state early returns",
+  );
+  assert.ok(
+    renderSource.includes("renderReviewTable._pendingFlush = null;"),
+    "invalidation should clear any pending synchronous flush hook",
+  );
+  assert.ok(
+    !renderSource.includes("renderReviewTable._token = (renderReviewTable._token || 0) + 1;\n        const myToken = renderReviewTable._token;"),
+    "token creation should not remain inside the first chunk render block",
+  );
+});
+
 test("applied and override storage migrations are explicit", () => {
   const constants = readConstantsSource();
   const applied = readAppliedFromBatchSource();

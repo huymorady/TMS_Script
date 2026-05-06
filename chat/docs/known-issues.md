@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.22 기준)
+# TMS CAT Tool Userscript — 알려진 이슈 / 개선 후보 (v0.8.23 기준)
 
 서브에이전트 코드 리뷰(2026-04 시점)와 Oracle 보조 리뷰(2026-05-06)로 식별한 이슈 카탈로그. 향후 패치 우선순위 기준 자료.
 관련 문서: [architecture-overview.md](architecture-overview.md), [section-reference.md](section-reference.md).
@@ -15,7 +15,6 @@
 
 | § | 라인 | 분류 | 내용 | 권장 조치 |
 |---|---|---|---|---|
-| §17 | `17-handlers/07-batch-actions.js` L18 / L271 | 렌더 정합성 | `renderReviewTable()`의 early return 경로가 기존 chunk 렌더 token을 무효화하지 않아, 50행 초과 review 렌더 중 run 전환/초기화/비교 모드 진입 시 stale row가 다시 붙을 수 있음 | 함수 시작부에서 `summaryEl/tableEl` 확보 직후 token 증가와 `_pendingFlush=null`을 수행하고, 모든 return 경로가 이전 chunk를 취소하도록 테스트 추가 |
 | §12 | `12-review-overrides.js` L95-L130 | 저장소 실패 처리 | `setReviewOverride()` / `clearReviewOverride()`가 `saveReviewOverrides()` 실패 boolean을 무시해 override 저장 실패를 성공 toast/log/backup counter처럼 처리할 수 있음 | 저장/삭제 함수가 boolean 또는 예외로 실패를 전파하고, final edit/chat override/revert 호출부에서 실패 toast와 성공 로그 차단 |
 | §19 | `19-chat-flow.js` L122 / L198 | 세션 영속화 | `onSend()`가 `setSession()` 실패를 확인하지 않아 입력창 삭제와 API 호출/응답 표시가 진행되고, 새로고침 뒤 채팅 이력이 사라질 수 있음 | user message 저장 실패 시 API 호출 전 중단하고 입력값을 보존. AI 응답 저장 실패 시 비영속 응답 상태와 복사/재시도 경로 제공 |
 | §7 | `07-sessions.js` L218-L228 | 정리 원자성 | `pruneOldRuns()`가 `saveBatchRuns(remaining)` 성공 전 override/session cleanup을 먼저 수행하고, applied-from-batch cleanup도 누락해 부분 손실 또는 stale applied 기록을 남길 수 있음 | `saveBatchRuns(..., {skipGc:true})` 성공 확인 후 관련 override/session/applied cleanup을 수행하고 실패 시 cleanup을 하지 않거나 rollback |
@@ -130,6 +129,7 @@
 | §20/§21 0.8.20 | 성능/신뢰/문서 | 워크스페이스 stats 캐시와 명시적 무효화, 초기화 전 백업 성공 확인 toast, Alt+Z 정책 A/B/C helper 문서화를 추가 |
 | §18/§19 0.8.21 | 생명주기/렌더/상태 | BigInt lifecycle token, `renderSegmentContext`, DOM 기반 batch seed run tag, chat action/adopt stringId snapshot으로 남은 Show/Hide·채팅 이슈를 정리 |
 | §16 0.8.22 | UI 기반 | `src/shared/ui-theme.js`를 chat manifest에 연결하고 기존 `--tw-*` 토큰을 공통 `--tms-ui-*` 토큰과 브리지 |
+| §17 0.8.23 | 렌더 정합성 | `renderReviewTable()` 시작 시 pending chunk token을 무효화해 run 전환/초기화/비교 모드 진입 뒤 stale review row가 다시 붙는 위험을 차단 |
 
 ---
 

@@ -1,5 +1,12 @@
 
+    function invalidateReviewTablePendingChunks() {
+        renderReviewTable._token = (renderReviewTable._token || 0) + 1;
+        renderReviewTable._pendingFlush = null;
+        return renderReviewTable._token;
+    }
+
     function renderReviewTable() {
+        const myToken = invalidateReviewTablePendingChunks();
         if (!modalEl) return;
         reviewView.needsRender = false;
         reviewView.hasRendered = true;
@@ -267,9 +274,7 @@
     <div><input class="tw-review-select-all" type="checkbox" title="전체 선택"></div><div>ID</div><div>그룹</div><div>원문</div><div>Phase 2</div><div>Phase 3</div><div>최종 후보</div><div>동작</div>
 </div>`;
 
-        // 첫 청크는 동기 렌더 (50행 또는 전체) — 이전 토큰의 비동기 청크를 무효화
-        renderReviewTable._token = (renderReviewTable._token || 0) + 1;
-        const myToken = renderReviewTable._token;
+        // 첫 청크는 동기 렌더 (50행 또는 전체). token은 함수 시작에서 이미 갱신했다.
         const firstChunk = filtered.slice(0, REVIEW_CHUNK_SIZE).map(buildRowHtml).join('');
         tableEl.innerHTML = headHtml + firstChunk;
 

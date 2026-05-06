@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.22)
+# TMS CAT Tool Userscript — 모듈별 레퍼런스 (v0.8.23)
 
 대상 파일: `cat-tool-chat.user.js` (배포 파일), `src/cat-tool-chat/sections/*.js` 및 `src/cat-tool-chat/sections/*/*.js` (원본 섹션). 라인 번호는 ±10줄 오차 가능 (편집 후 표류).
 상위 문서: [architecture-overview.md](architecture-overview.md). 소스 위치와 함수 역할 문서화 규칙은 [source-navigation.md](source-navigation.md). 이슈는 [known-issues.md](known-issues.md).
@@ -521,6 +521,7 @@ run = {
 - v0.8.3: compact mode / prompt log toggle은 `toggleLsFlag`를 통해 상태 표시와 저장 방식을 맞춘다.
 - v0.8.3: 선택/전체/수정만 적용 버튼은 `applyBatchAndRender`를 통해 공통 후처리를 공유한다.
 - v0.8.4: `attachHandlers`는 review table 세부 액션을 직접 알지 않고 `attachReviewTableHandlers`에 위임한다.
+- v0.8.23: `invalidateReviewTablePendingChunks()`가 `renderReviewTable()` 시작 시 token과 `_pendingFlush`를 먼저 무효화해 early return 뒤 남은 async chunk가 stale row를 붙이지 못하게 한다.
 
 ---
 

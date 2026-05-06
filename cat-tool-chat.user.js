@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         TMS CAT Tool - 대화형 번역 워크플로우
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      0.8.22
+// @version      0.8.23
 // @description  Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용)
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js
@@ -14,7 +14,7 @@
     'use strict';
 
     // ========================================================================
-    // 📑 모듈 ToC (v0.8.22)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
+    // 📑 모듈 ToC (v0.8.23)  —  빌드 산출물 기준 대략적 라인 범위 (편집 후 ±20줄 오차 가능)
     // ------------------------------------------------------------------------
     //   §1  상수 & 설정 (LS_KEYS, SCHEMA, BACKUP, ...)        ............  ~307
     //   §2  유틸리티 (lsGet/Set, escapeHtml, twConfirm, ...)  ............  ~529
@@ -307,7 +307,7 @@ ${buildTmsUiThemeVars(rootSelector)}
     // §1  상수 & 설정
     // ========================================================================
     // @version 헤더와 동기화. 콘솔 banner / 진단 출력의 단일 소스.
-    const SCRIPT_VERSION = '0.8.22';
+    const SCRIPT_VERSION = '0.8.23';
 
     const LS_KEYS = {
         SYSTEM_PROMPTS: 'tms_workflow_system_prompts_v1',
@@ -8591,7 +8591,14 @@ ${sharedThemeVars}
         toast(`#${id} chat 다듬기 모드로 전환됨`, 'success');
     }
 
+    function invalidateReviewTablePendingChunks() {
+        renderReviewTable._token = (renderReviewTable._token || 0) + 1;
+        renderReviewTable._pendingFlush = null;
+        return renderReviewTable._token;
+    }
+
     function renderReviewTable() {
+        const myToken = invalidateReviewTablePendingChunks();
         if (!modalEl) return;
         reviewView.needsRender = false;
         reviewView.hasRendered = true;
@@ -8859,9 +8866,7 @@ ${sharedThemeVars}
     <div><input class="tw-review-select-all" type="checkbox" title="전체 선택"></div><div>ID</div><div>그룹</div><div>원문</div><div>Phase 2</div><div>Phase 3</div><div>최종 후보</div><div>동작</div>
 </div>`;
 
-        // 첫 청크는 동기 렌더 (50행 또는 전체) — 이전 토큰의 비동기 청크를 무효화
-        renderReviewTable._token = (renderReviewTable._token || 0) + 1;
-        const myToken = renderReviewTable._token;
+        // 첫 청크는 동기 렌더 (50행 또는 전체). token은 함수 시작에서 이미 갱신했다.
         const firstChunk = filtered.slice(0, REVIEW_CHUNK_SIZE).map(buildRowHtml).join('');
         tableEl.innerHTML = headHtml + firstChunk;
 

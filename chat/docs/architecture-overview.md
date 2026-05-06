@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.22 기준)
+# TMS CAT Tool Userscript — 아키텍처 개요 (v0.8.23 기준)
 
 대상 파일: `cat-tool-chat.user.js` (배포용 단일 IIFE), `src/cat-tool-chat/` (manifest 기반 원본), `src/shared/ui-theme.js` (chat UI token bridge).
 관련 문서:
@@ -71,7 +71,7 @@ happy path 한 번을 함수 체인으로 따라가면:
 7. `handleBatchPhaseFailure()` — workflowCode별 상태 매핑과 사용자 알림
 
 ### 3.3 검토 → 적용
-1. `renderReviewTable()` (§17/§20) — phase3 + phase45 revision + override + applied 배지 통합
+1. `renderReviewTable()` (§17/§20) — phase3 + phase45 revision + override + applied 배지 통합. 시작 시 render token을 갱신해 이전 async chunk를 무효화한다.
 2. 사용자 인라인 편집 → `setReviewOverride(runId, stringId, text)` (§12) → 카운터 bump → 임계 도달 시 `triggerBackupAsync()` (§8)
 3. 일괄 적용 버튼 → `applyBatchAndRender()` (§17) → `applyBatchTranslationsByIds()` (§17) →
    - `findStringItemByStringId` (§6) → `findTranslationTextarea` (§6)

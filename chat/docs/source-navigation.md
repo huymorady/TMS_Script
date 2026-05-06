@@ -1,4 +1,4 @@
-# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.22)
+# TMS CAT Tool Userscript - 소스 위치 / 함수 역할 안내 (v0.8.23)
 
 이 문서는 `cat-tool-chat` 소스를 볼 때 "어느 파일에서 무엇을 찾아야 하는지"를 빠르게 확인하기 위한 기준 문서다.
 
@@ -356,6 +356,34 @@ injectStyles
 주의:
 - chat은 작은 팝업과 달리 `tms-ui-*` class를 대량 적용하지 않는다.
 - UI 구조 변경 없이 색/반경/그림자/font/input 토큰만 먼저 공통화한다.
+
+---
+
+## v0.8.23 review render token helper 지도
+
+위치:
+- `src/cat-tool-chat/sections/17-handlers/07-batch-actions.js`
+- `tools/source-layout.tests.js`
+
+| 함수/테스트 | 현재 위치 | 역할 |
+|---|---:|---|
+| `invalidateReviewTablePendingChunks` | `07-batch-actions.js` | `renderReviewTable()` 호출 시작마다 render token을 갱신하고 `_pendingFlush`를 비워 이전 async chunk를 무효화 |
+| `review table render invalidates pending chunks before early returns` | `source-layout.tests.js` | early return보다 먼저 token invalidation이 실행되는 구조를 고정 |
+
+현재 연결:
+
+```text
+renderReviewTable
+-> invalidateReviewTablePendingChunks
+   -> renderReviewTable._token 증가
+   -> renderReviewTable._pendingFlush = null
+-> 데이터 없음 / 검증 실패 / 비교 모드 early return
+-> 이전 async renderNextChunk는 token mismatch로 종료
+```
+
+주의:
+- `requestIdleCallback` 자체를 취소하지 않고 token guard로 stale chunk를 막는다.
+- `renderNextChunk`와 `_pendingFlush`의 `myToken` 비교를 제거하면 race 방어가 깨진다.
 
 ---
 
