@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CAT Tool - 번역 조회 팝업
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      3.1
+// @version      3.3
 // @description  Alt+Q → 팝업 열기/닫기 / Alt+W → 현재 세그먼트 매칭 삽입 / Alt+Shift+W → 전체 일괄 삽입
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-lookup.user.js
@@ -369,7 +369,7 @@ ${buildTmsUiThemeVars(rootSelector)}
   //  상수 정의
   // ═══════════════════════════════════════
 
-  const SCRIPT_VERSION = '3.1';
+  const SCRIPT_VERSION = '3.3';
   const LOG_PREFIX = '[번역 조회]';
 
   // DOM 셀렉터
@@ -386,7 +386,7 @@ ${buildTmsUiThemeVars(rootSelector)}
   // 배열의 첫 번째 원소가 "대표 이름"으로 미리보기 등 UI에 표시됨
   const HEADER_ALIASES = {
     SOURCE: ['원문'],
-    TARGET: ['번역문', '최종 수정안'],
+    TARGET: ['번역문', '최종 수정안', '최종 번역문', '수정안'],
   };
   /**
    * 마크다운 표 행을 셀로 분할 (이스케이프된 \| 처리)
@@ -873,8 +873,8 @@ ${buildTmsUiThemeVars(rootSelector)}
     for (let i = 1; i < lines.length; i++) {
       const cells = splitCells(lines[i]);
 
-      // 구분선(---) 건너뛰기
-      if (cells.some(c => /^[-:]+$/.test(c))) continue;
+      // 마크다운 정렬 구분선(:---, ---:, :---:)만 건너뛰기
+      if (cells.length > 0 && cells.every(c => /^:?-{3,}:?$/.test(c))) continue;
 
       if (cells.length > Math.max(srcIdx, tgtIdx)) {
         const source = unescapeCell(cells[srcIdx]);
