@@ -73,7 +73,10 @@
       padding: 4px 8px;
       font-size: 11px;
     }
-    #cat-lookup-preview .tms-ui-table td { word-break: break-all; }
+    #cat-lookup-preview .tms-ui-table td {
+      word-break: break-all;
+      white-space: pre-wrap;
+    }
   `;
   document.head.appendChild(style);
   document.body.appendChild(panel);
@@ -83,10 +86,40 @@
   // ═══════════════════════════════════════
 
   // 드래그
-  makeDraggable(document.getElementById('cat-lookup-header'), panel);
+  const headerEl = document.getElementById('cat-lookup-header');
+  const titleEl = document.getElementById('cat-lookup-title');
+  makeDraggable(headerEl, panel);
+
+  // 드래그 이동(>3px) 직후의 클릭으로는 접기/펼치기가 발동하지 않도록 보호
+  let suppressTitleClick = false;
+  headerEl.addEventListener('mousedown', (event) => {
+    if (event.target && event.target.closest && event.target.closest('button, input, textarea, select, a, [data-no-drag]')) {
+      return;
+    }
+    suppressTitleClick = false;
+    const startX = event.clientX;
+    const startY = event.clientY;
+    function onMove(moveEvent) {
+      if (Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) > 3) {
+        suppressTitleClick = true;
+      }
+    }
+    function onUp() {
+      document.removeEventListener('mousemove', onMove);
+      if (suppressTitleClick) {
+        setTimeout(() => { suppressTitleClick = false; }, 0);
+      }
+    }
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp, { once: true });
+  });
 
   // 접기/펼치기
-  document.getElementById('cat-lookup-title').addEventListener('click', () => {
+  titleEl.addEventListener('click', () => {
+    if (suppressTitleClick) {
+      suppressTitleClick = false;
+      return;
+    }
     panel.classList.toggle('collapsed');
   });
 
@@ -103,12 +136,17 @@
 
   function updatePreview() {
     const entries = Object.entries(lookupData);
+    const keyOnlyEntries = Object.values(keyedData).filter(entry => {
+      const norm = normalize(entry?.source || '');
+      return norm && Object.prototype.hasOwnProperty.call(conflictData, norm);
+    });
     const conflicts = Object.values(conflictData);
-    if (entries.length === 0 && conflicts.length === 0) {
+    if (entries.length === 0 && keyOnlyEntries.length === 0 && conflicts.length === 0) {
       document.getElementById('cat-lookup-preview').innerHTML = '';
       return;
     }
 
+    const keyLabel = HEADER_ALIASES.KEY[0];
     const srcLabel = HEADER_ALIASES.SOURCE[0];
     const tgtLabel = HEADER_ALIASES.TARGET[0];
     let html = '';
@@ -118,10 +156,23 @@
       html += `<table class="tms-ui-table" style="margin-bottom:8px;"><tr><th>충돌 ${srcLabel}</th><th>후보 ${tgtLabel}</th></tr>`;
       for (const item of conflicts.slice(0, 10)) {
         const candidates = item.targets.map((t, idx) => `${idx + 1}) ${t}`).join('\n');
-        html += `<tr><td>${escapeHtml(item.source)}</td><td style="white-space:pre-wrap;">${escapeHtml(candidates)}</td></tr>`;
+        html += `<tr><td>${escapeHtml(item.source)}</td><td>${escapeHtml(candidates)}</td></tr>`;
       }
       if (conflicts.length > 10) {
         html += `<tr><td colspan="2" class="tms-ui-muted" style="text-align:center;">... 외 충돌 ${conflicts.length - 10}건</td></tr>`;
+      }
+      html += '</table>';
+    }
+
+    if (keyOnlyEntries.length > 0) {
+      html += `<div class="tms-ui-muted" style="margin-bottom:6px;font-size:11px;font-weight:700;">🔑 키 분기 항목 (${keyOnlyEntries.length}건)</div>`;
+      html += `<table class="tms-ui-table" style="margin-bottom:8px;"><tr><th>${keyLabel}</th><th>${srcLabel}</th><th>${tgtLabel}</th></tr>`;
+      const showKeyed = keyOnlyEntries.slice(-20);
+      for (const item of showKeyed) {
+        html += `<tr><td>${escapeHtml(item.key)}</td><td>${escapeHtml(item.source)}</td><td>${escapeHtml(item.target)}</td></tr>`;
+      }
+      if (keyOnlyEntries.length > 20) {
+        html += `<tr><td colspan="3" class="tms-ui-muted" style="text-align:center;">... 외 키 분기 ${keyOnlyEntries.length - 20}건</td></tr>`;
       }
       html += '</table>';
     }

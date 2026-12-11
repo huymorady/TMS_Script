@@ -15,46 +15,52 @@
       return;
     }
 
-    // 헤더 행에서 열 인덱스 자동 감지 (별칭 + 괄호 부가정보 + 대소문자 무시)
-    const headerCells = rows[0];
-    let keyIdx = -1;
-    let srcIdx = -1;
-    let tgtIdx = -1;
-
-    for (let i = 0; i < headerCells.length; i++) {
-      if (keyIdx === -1 && matchHeaderAlias(headerCells[i], HEADER_ALIASES.KEY)) {
-        keyIdx = i;
-        continue;
-      }
-      if (srcIdx === -1 && matchHeaderAlias(headerCells[i], HEADER_ALIASES.SOURCE)) {
-        srcIdx = i;
-        continue;
-      }
-      if (tgtIdx === -1 && matchHeaderAlias(headerCells[i], HEADER_ALIASES.TARGET)) {
-        tgtIdx = i;
-      }
-    }
-
-    if (srcIdx === -1 || tgtIdx === -1) {
-      const srcList = HEADER_ALIASES.SOURCE.join(' / ');
-      const tgtList = HEADER_ALIASES.TARGET.join(' / ');
-      document.getElementById('cat-lookup-status').textContent =
-        `⚠ 헤더에서 원문 열(${srcList})과 번역문 열(${tgtList})을 찾을 수 없습니다.`;
-      return;
-    }
-
+    let activeHeader = null;
+    const matchedHeaders = [];
     let parsed = 0;
 
-    for (let i = 1; i < rows.length; i++) {
+    for (let i = 0; i < rows.length; i++) {
       const cells = rows[i];
 
-      // 마크다운 정렬 구분선(:---, ---:, :---:)만 건너뛰기
-      if (cells.length > 0 && cells.every(c => /^:?-{3,}:?$/.test(c))) continue;
+      // 다음 행이 GFM 구분선(| - | - |, | :--- | 등)이면 현재 행은 새 테이블의 헤더
+      if (i + 1 < rows.length && isSeparatorRow(rows[i + 1])) {
+        const detected = detectTableHeader(cells);
+        activeHeader = detected;
+        if (detected) matchedHeaders.push(detected);
+        i++; // 구분선 행 건너뛰기
+        continue;
+      }
 
-      if (cells.length > Math.max(srcIdx, tgtIdx)) {
-        const source = unescapeCell(cells[srcIdx]);
-        const target = unescapeCell(cells[tgtIdx]);
-        const key = (keyIdx !== -1 && cells.length > keyIdx) ? unescapeCell(cells[keyIdx]).trim() : '';
+      // 단독 구분선 행은 건너뛰기
+      if (isSeparatorRow(cells)) continue;
+
+      // 구분선 없이 시작하는 단일 테이블 하위 호환
+      if (!activeHeader && i === 0) {
+        const detected = detectTableHeader(cells);
+        if (detected) {
+          activeHeader = detected;
+          matchedHeaders.push(detected);
+          continue;
+        }
+      }
+
+      if (!activeHeader) continue;
+
+      // 테이블 내부에 반복 등장한 헤더 행 건너뛰기
+      if (
+        cells.length > Math.max(activeHeader.srcIdx, activeHeader.tgtIdx)
+        && matchHeaderAlias(cells[activeHeader.srcIdx], HEADER_ALIASES.SOURCE)
+        && matchHeaderAlias(cells[activeHeader.tgtIdx], HEADER_ALIASES.TARGET)
+      ) {
+        continue;
+      }
+
+      if (cells.length > Math.max(activeHeader.srcIdx, activeHeader.tgtIdx)) {
+        const source = unescapeCell(cells[activeHeader.srcIdx]);
+        const target = unescapeCell(cells[activeHeader.tgtIdx]);
+        const key = (activeHeader.keyIdx !== -1 && cells.length > activeHeader.keyIdx)
+          ? unescapeCell(cells[activeHeader.keyIdx]).trim()
+          : '';
 
         if (source && normalize(source) && target && target.trim()) {
           registerEntry(source, target, key);
@@ -63,12 +69,28 @@
       }
     }
 
+    if (matchedHeaders.length === 0) {
+      const srcList = HEADER_ALIASES.SOURCE.join(' / ');
+      const tgtList = HEADER_ALIASES.TARGET.join(' / ');
+      document.getElementById('cat-lookup-status').textContent =
+        `⚠ 헤더에서 원문 열(${srcList})과 번역문 열(${tgtList})을 찾을 수 없습니다.`;
+      return;
+    }
+
     rebuildIndex();
-    saveToSession();
+    const savedToSession = saveToSession();
+    const storageWarn = savedToSession ? '' : ' (⚠ 세션 저장 실패: 새로고침 시 초기화됨)';
 
     const conflictCount = Object.keys(conflictData).length;
-    const headerSummary = `원문="${headerCells[srcIdx]}", 번역문="${headerCells[tgtIdx]}"`
-      + (keyIdx !== -1 ? `, 키="${headerCells[keyIdx]}"` : '');
+    const uniqueSummaries = [];
+    for (const h of matchedHeaders) {
+      const s = `원문="${h.srcLabel}", 번역문="${h.tgtLabel}"`
+        + (h.keyIdx !== -1 ? `, 키="${h.keyLabel}"` : '');
+      if (!uniqueSummaries.includes(s)) uniqueSummaries.push(s);
+    }
+    const headerSummary = matchedHeaders.length > 1
+      ? `${matchedHeaders.length}개 표 (${uniqueSummaries.join(' / ')})`
+      : uniqueSummaries[0];
 
     document.getElementById('cat-lookup-count').textContent = dataCount;
     if (conflictCount > 0) {
@@ -76,10 +98,10 @@
         ? `중복 원문 충돌 ${conflictCount}건 (키 미일치 시 자동 매칭 제외)`
         : `중복 원문 충돌 ${conflictCount}건 (자동 매칭 제외)`;
       document.getElementById('cat-lookup-status').textContent =
-        `⚠️ ${parsed}건 파싱 완료 (총 ${dataCount}건 저장, ${conflictNote}) — ${headerSummary}`;
+        `⚠️ ${parsed}건 파싱 완료 (총 ${dataCount}건 저장, ${conflictNote}) — ${headerSummary}${storageWarn}`;
     } else {
       document.getElementById('cat-lookup-status').textContent =
-        `✅ ${parsed}건 파싱 완료 (총 ${dataCount}건 저장) — ${headerSummary}`;
+        `✅ ${parsed}건 파싱 완료 (총 ${dataCount}건 저장) — ${headerSummary}${storageWarn}`;
     }
 
     updatePreview();
@@ -107,8 +129,14 @@
       console.log(`${LOG_PREFIX} 번역 입력창에 포커스가 없습니다.`);
       return;
     }
+    if (active.disabled || active.readOnly) {
+      console.warn(`${LOG_PREFIX} 편집 불가 입력창(disabled/readOnly)이라 삽입을 건너뛰었습니다.`);
+      if (window.catToast) window.catToast('⚠️ 편집할 수 없는 입력창입니다.');
+      return;
+    }
 
-    const sourceText = findOriginForTextarea(active);
+    const rawOrigin = findRawOriginForTextarea(active);
+    const sourceText = rawOrigin ? rawOrigin.trim() : null;
     if (!sourceText) {
       console.log(`${LOG_PREFIX} 원문을 찾을 수 없습니다.`);
       return;
@@ -130,7 +158,7 @@
       return;
     }
 
-    setTextareaValue(active, convertTranslationForOrigin(resolved.translation, sourceText));
+    setTextareaValue(active, convertTranslationForOrigin(resolved.translation, rawOrigin));
     console.log(`${LOG_PREFIX} 매칭 삽입: "${sourceText}" → "${resolved.translation}"`);
     if (window.catToast) window.catToast('✅ 매칭 삽입 완료');
   }
@@ -193,6 +221,10 @@
     return rows.length === 1 ? getBulkRowFields(rows[0]) : null;
   }
 
+  function normalizeLineEndings(text) {
+    return String(text ?? '').replace(/\r\n?/g, '\n');
+  }
+
   async function insertAll() {
     if (bulkInsertRunning || (dataCount === 0 && Object.keys(conflictData).length === 0)) return;
     bulkInsertRunning = true;
@@ -216,7 +248,8 @@
         }
         seen.add(fields.id);
         if (fields.textarea.value.trim()) { stats.existing++; continue; }
-        const sourceText = fields.source.textContent.trim();
+        const rawSourceText = normalizeLineEndings(fields.source.textContent);
+        const sourceText = rawSourceText.trim();
         const resolved = sourceText ? resolveTranslation(sourceText, fields.rowKey) : { status: 'none' };
         if (resolved.status === 'conflict') {
           stats.conflict++;
@@ -232,14 +265,14 @@
           rowKey: fields.rowKey,
           matchedByKey: resolved.matchedByKey,
           sourceText,
-          value: convertTranslationForOrigin(resolved.translation, sourceText),
+          value: convertTranslationForOrigin(resolved.translation, rawSourceText),
         });
       }
       const currentTarget = item => {
         if (lookupFileContext().key !== context.key) throw new Error('작업 파일이 변경되어 중단했습니다.');
         const fields = lookupRowById(item.id);
         if (!fields || fields.textarea.disabled || fields.textarea.readOnly
-            || fields.source.textContent.trim() !== item.sourceText) return null;
+            || normalizeLineEndings(fields.source.textContent).trim() !== item.sourceText) return null;
         if (item.matchedByKey && fields.rowKey !== item.rowKey) return null;
         // A refresh may already show our saved value; never replace another edit.
         return !fields.textarea.value.trim() || fields.textarea.value === item.value ? fields : null;
@@ -251,8 +284,9 @@
         // through the same endpoint as native blur, without firing blur/focus.
         const before = await readLookupSegment(context, item.id);
         if (!currentTarget(item)) { stats.conflict++; continue; }
-        if (before.origin_string?.trim() !== item.sourceText
-            || (item.matchedByKey && before.context != null && String(before.context).trim() !== item.rowKey)
+        if (typeof before.origin_string !== 'string'
+            || normalizeLineEndings(before.origin_string).trim() !== item.sourceText
+            || (item.matchedByKey && String(before.context ?? '').trim() !== item.rowKey)
             || (before.active_result.result !== '' && before.active_result.result !== item.value)) {
           stats.conflict++;
           continue;
@@ -264,11 +298,17 @@
           });
         }
         const saved = await readLookupSegment(context, item.id);
-        if (saved.active_result.result !== item.value || saved.origin_string?.trim() !== item.sourceText) {
+        if (saved.active_result.result !== item.value
+            || typeof saved.origin_string !== 'string'
+            || normalizeLineEndings(saved.origin_string).trim() !== item.sourceText) {
           throw new Error(`#${item.id} 초안 저장 재조회 불일치. 추가 입력을 중단했습니다.`);
         }
         const fields = currentTarget(item);
-        if (!fields) { stats.conflict++; continue; }
+        if (!fields) {
+          console.warn(`${LOG_PREFIX} #${item.id} 서버 초안은 이미 저장되었으나 화면 입력창이 변경/분리되어 DOM 반영을 건너뛰었습니다.`);
+          stats.conflict++;
+          continue;
+        }
         if (fields.textarea.value !== item.value) setTextareaValue(fields.textarea, item.value);
         await new Promise(resolve => setTimeout(resolve, 0));
         const verified = currentTarget(item);

@@ -246,11 +246,102 @@
       '| MAIL_WARN_2 | 请您停止违规操作！ | 경고 2번 번역 |',
     ].join('\n');
     parseInput();
+    check(document.getElementById('cat-lookup-preview').textContent.includes('키 분기 항목'), 'preview missing keyed disambiguation table');
+    check(document.getElementById('cat-lookup-preview').textContent.includes('MAIL_WARN_1'), 'preview missing key label');
     const keyedStats = await insertAll();
     check(keyedStats.inserted === 2 && keyedStats.conflict === 1 && posts === 2, `keyed disambiguation stats mismatch: ${JSON.stringify({keyedStats, posts})}`);
     check(keyRow1.querySelector('textarea').value === '경고 1번 번역', 'keyRow1 mismatch');
     check(keyRow2.querySelector('textarea').value === '경고 2번 번역', 'keyRow2 mismatch');
     check(noKeyRow.querySelector('textarea').value === '', 'unkeyed duplicate row was written');
+    cases++;
+
+    // Case 15 (T3 & T4): \r\n server origin normalization, strict null/missing context check, post-save detach warning, and <br> leading/trailing break preservation
+    reset();
+    const crlfRow = row(1, '\n<br>第一行<br>第二行\n');
+    server.get('1').origin_string = '\r\n<br>第一行<br>第二行\r\n';
+    const nullCtxRow = row(2, '同源键', '', 'CTX_OK');
+    server.get('2').context = null;
+    const validCtxRow = row(3, '同源键', '', 'CTX_REAL');
+    const detachAfterSaveRow = row(4, '保存后分离');
+    registerEntry('\n<br>第一行<br>第二行\n', '\n<br>첫째 줄<br>둘째 줄\n', '');
+    registerEntry('同源键', '키A 번역', 'CTX_OK');
+    registerEntry('同源键', '키B 번역', 'CTX_REAL');
+    registerEntry('保存后分离', '저장 후 분리됨', '');
+    rebuildIndex();
+    const origFetch15 = window.fetch;
+    const warns15 = [];
+    const origWarn15 = console.warn;
+    console.warn = (...args) => warns15.push(args.join(' '));
+    let saved4Reads = 0;
+    window.fetch = async (url, options = {}) => {
+      const res = await origFetch15(url, options);
+      if (options.method !== 'POST' && String(url).includes('id=4')) {
+        saved4Reads++;
+        if (saved4Reads === 2) detachAfterSaveRow.remove();
+      }
+      return res;
+    };
+    const t3Stats = await insertAll();
+    window.fetch = origFetch15;
+    console.warn = origWarn15;
+    check(t3Stats.inserted === 2 && t3Stats.conflict === 2 && posts === 3, `T3/T4 stats mismatch: ${JSON.stringify({t3Stats, posts})}`);
+    check(crlfRow.querySelector('textarea').value === '\n<br>\n첫째 줄<br>\n둘째 줄\n', `T4 leading/trailing br mismatch: ${JSON.stringify(crlfRow.querySelector('textarea').value)}`);
+    check(nullCtxRow.querySelector('textarea').value === '', 'null server context was not rejected');
+    check(validCtxRow.querySelector('textarea').value === '키B 번역', 'valid server context failed');
+    check(server.get('4').active_result.result === '저장 후 분리됨', 'server draft 4 was not saved');
+    check(warns15.some(w => w.includes('서버 초안은 이미 저장')), `missing distinct post-save detach warning: ${JSON.stringify(warns15)}`);
+    cases++;
+
+    // Case 16 (T1, T2, UX2, UX3): Korean IME hotkeys + repeat/metaKey guards, readOnly Alt+W guard, drag-vs-click collapse guard, preview pre-wrap
+    reset();
+    document.body.innerHTML = '';
+    document.body.append(panel);
+    panel.classList.remove('visible', 'collapsed');
+    // Alt+Q under Korean IME (key='ㅂ', code='KeyQ') opens panel
+    document.dispatchEvent(new KeyboardEvent('keydown', { altKey: true, key: 'ㅂ', code: 'KeyQ', bubbles: true, cancelable: true }));
+    check(panel.classList.contains('visible'), 'Korean IME Alt+Q did not open panel');
+    // Meta+Alt+Q and repeat Alt+Q are ignored
+    document.dispatchEvent(new KeyboardEvent('keydown', { altKey: true, metaKey: true, key: 'q', code: 'KeyQ', bubbles: true, cancelable: true }));
+    check(panel.classList.contains('visible'), 'Meta+Alt+Q should be ignored');
+    document.dispatchEvent(new KeyboardEvent('keydown', { altKey: true, repeat: true, key: 'q', code: 'KeyQ', bubbles: true, cancelable: true }));
+    check(panel.classList.contains('visible'), 'Repeat Alt+Q should be ignored');
+
+    // Drag > 3px on header/title suppresses immediate click collapse
+    const title = document.getElementById('cat-lookup-title');
+    title.dispatchEvent(new MouseEvent('mousedown', { clientX: 50, clientY: 50, bubbles: true }));
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: 70, clientY: 50, bubbles: true }));
+    document.dispatchEvent(new MouseEvent('mouseup', { clientX: 70, clientY: 50, bubbles: true }));
+    title.click();
+    check(!panel.classList.contains('collapsed'), 'Drag movement accidentally toggled collapse');
+    await new Promise(resolve => setTimeout(resolve, 10));
+    // Plain click toggles collapse
+    title.dispatchEvent(new MouseEvent('mousedown', { clientX: 70, clientY: 50, bubbles: true }));
+    document.dispatchEvent(new MouseEvent('mouseup', { clientX: 70, clientY: 50, bubbles: true }));
+    title.click();
+    check(panel.classList.contains('collapsed'), 'Plain click did not toggle collapse');
+    title.click();
+    check(!panel.classList.contains('collapsed'), 'Second plain click did not expand');
+
+    // Korean IME Alt+W inserts into editable textarea and refuses readOnly textarea
+    const imeRow = row(10, '韩文输入测试');
+    const roRow = row(11, '韩文输入测试');
+    roRow.querySelector('textarea').readOnly = true;
+    data({ '韩文输入测试': '한글 IME 테스트' });
+    imeRow.querySelector('textarea').focus();
+    document.dispatchEvent(new KeyboardEvent('keydown', { altKey: true, key: 'ㅈ', code: 'KeyW', bubbles: true, cancelable: true }));
+    check(imeRow.querySelector('textarea').value === '한글 IME 테스트', 'Korean IME Alt+W failed to insert');
+    roRow.querySelector('textarea').focus();
+    const toasts16 = [];
+    window.catToast = msg => toasts16.push(msg);
+    document.dispatchEvent(new KeyboardEvent('keydown', { altKey: true, key: 'ㅈ', code: 'KeyW', bubbles: true, cancelable: true }));
+    check(roRow.querySelector('textarea').value === '', 'Alt+W mutated readOnly textarea');
+    check(toasts16.some(t => t.includes('편집할 수 없는 입력창')), 'Alt+W missing readOnly warning toast');
+    delete window.catToast;
+
+    // Preview table cells use white-space: pre-wrap (UX2)
+    updatePreview();
+    const previewCell = document.querySelector('#cat-lookup-preview .tms-ui-table td');
+    check(previewCell && getComputedStyle(previewCell).whiteSpace === 'pre-wrap', 'preview td missing white-space: pre-wrap');
     cases++;
     document.body.innerHTML = '';
     const result = document.createElement('pre'); result.id = 'test-result';

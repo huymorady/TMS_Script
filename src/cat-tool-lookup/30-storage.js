@@ -61,9 +61,29 @@
     delete normalizedIndex[normSource];
   }
 
+  function getCompositeNormSource(compositeKey) {
+    const sepIdx = compositeKey.indexOf(KEY_SEP);
+    return sepIdx === -1 ? '' : compositeKey.slice(sepIdx + 1);
+  }
+
+  function quarantineConflictingKeyedEntries(normSource, target) {
+    for (const [compositeKey, targets] of Object.entries(keyedConflicts)) {
+      if (getCompositeNormSource(compositeKey) === normSource && !targets.includes(target)) {
+        targets.push(target);
+      }
+    }
+    for (const [compositeKey, entry] of Object.entries(keyedData)) {
+      if (getCompositeNormSource(compositeKey) === normSource && entry.target !== target) {
+        keyedConflicts[compositeKey] = [entry.target, target];
+        delete keyedData[compositeKey];
+      }
+    }
+  }
+
   /**
    * 파싱된 단일 항목 등록:
    *  - 선택 키(Text_key / context)가 있으면 (키 + 정규화 원문) 인덱스에도 기록
+   *  - 키 없는 항목이 기존 keyedData의 동일 원문과 충돌하면 해당 keyedData도 충돌로 격리
    *  - 동일 정규화 원문에 동일 번역문이 오면 중복 제거 (충돌 아님)
    *  - 동일 정규화 원문에 서로 다른 번역문이 오면 conflictData로 격리하고 원문 단독 자동 매칭 제외
    */
@@ -86,6 +106,8 @@
       } else {
         keyedData[compositeKey] = { key: cleanKey, source, target };
       }
+    } else {
+      quarantineConflictingKeyedEntries(normSource, target);
     }
 
     if (Object.prototype.hasOwnProperty.call(conflictData, normSource)) {
@@ -106,7 +128,7 @@
     normalizedIndex[normSource] = target;
   }
 
-  /** sessionStorage 저장 */
+  /** sessionStorage 저장 (성공 여부 반환) */
   function saveToSession() {
     try {
       const payload = {
@@ -117,8 +139,10 @@
         keyedConflicts,
       };
       sessionStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      return true;
     } catch (e) {
-      console.log(`${LOG_PREFIX} sessionStorage 저장 실패`);
+      console.warn(`${LOG_PREFIX} sessionStorage 저장 실패`, e);
+      return false;
     }
   }
 
@@ -157,10 +181,12 @@
     keyedData = {};
     keyedConflicts = {};
     dataCount = 0;
-    saveToSession();
+    const saved = saveToSession();
     document.getElementById('cat-lookup-input').value = '';
     document.getElementById('cat-lookup-count').textContent = '0';
-    document.getElementById('cat-lookup-status').textContent = '데이터가 초기화되었습니다.';
+    document.getElementById('cat-lookup-status').textContent = saved
+      ? '데이터가 초기화되었습니다.'
+      : '데이터가 초기화되었습니다. (⚠ 세션 저장 실패)';
     document.getElementById('cat-lookup-preview').innerHTML = '';
     console.log(`${LOG_PREFIX} 데이터 초기화`);
   }

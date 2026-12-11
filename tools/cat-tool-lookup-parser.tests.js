@@ -32,7 +32,7 @@ function createLookupHarness(input, options = {}) {
         return [];
       },
     },
-    sessionStorage: {
+    sessionStorage: options.sessionStorage || {
       getItem(k) {
         return store.has(k) ? store.get(k) : null;
       },
@@ -329,4 +329,188 @@ test("insertCurrent (Alt+W) refuses conflicted duplicates with toast and allows 
   vm.runInContext("insertCurrent()", h2.context);
   assert.equal(taKeyed.value, "번역 2");
   assert.ok(h2.toasts.some(t => t.includes("매칭 삽입 완료")));
+});
+
+test("C1: unclosed leading double quote in split dialogue never eats subsequent cells or rows", () => {
+  const input = [
+    "| 원문 | 번역문 |",
+    "| --- | --- |",
+    '| "你好 | 「안녕 |',
+    '| "再见 | "잘 가 |',
+    '| 结尾引号" | 끝따옴표" |',
+    '| 正常行 | 정상 행 |',
+    '| "\n多行""引号""\n" | "\n멀티라인""따옴표""\n" |',
+  ].join("\n");
+
+  const { context, elements } = createLookupHarness(input);
+  vm.runInContext("parseInput()", context);
+
+  const lookupData = JSON.parse(vm.runInContext("JSON.stringify(lookupData)", context));
+  assert.equal(lookupData['"你好'], '「안녕');
+  assert.equal(lookupData['"再见'], '"잘 가');
+  assert.equal(lookupData['结尾引号"'], '끝따옴표"');
+  assert.equal(lookupData["正常行"], "정상 행");
+  assert.equal(lookupData['\n多行"引号"\n'], '\n멀티라인"따옴표"\n');
+  assert.match(elements["cat-lookup-status"].textContent, /5건 파싱 완료/);
+});
+
+test("C2 & UX1: multi-table layout switching, leading/trailing non-translation tables, short separators, repeated headers, bold headers, and target priority", () => {
+  const input = [
+    "| 항목 | 건수 |",
+    "| - | - |",
+    "| 총계 | 3 |",
+    "",
+    "| **원문** (zh-CN) | **번역문** | __수정안__ | **최종 수정안** (ko-KR) |",
+    "| :- | :-: | -: | - |",
+    "| 你好 | 초안1 | 수정1 | 최종1 |",
+    "| **원문** (zh-CN) | **번역문** | __수정안__ | **최종 수정안** (ko-KR) |",
+    "| 再见 | 초안2 | 수정2 | 최종2 |",
+    "",
+    "| `Text_key` | 번호 | `원문` | 번역문 | 최종 번역문 |",
+    "| - | - | - | - | - |",
+    "| K_MULTI | 1 | 世界 | 일반세계 | 최종번역세계 |",
+    "",
+    "| 용어 | 비고 |",
+    "| - | - |",
+    "| 馆长 | 관장님 |",
+  ].join("\n");
+
+  const { context, elements } = createLookupHarness(input);
+  vm.runInContext("parseInput()", context);
+
+  const lookupData = JSON.parse(vm.runInContext("JSON.stringify(lookupData)", context));
+  assert.deepEqual(lookupData, {
+    "你好": "최종1",
+    "再见": "최종2",
+    "世界": "최종번역세계",
+  });
+  assert.equal(vm.runInContext('findTranslation("世界", "K_MULTI")', context), "최종번역세계");
+  assert.equal(vm.runInContext('findTranslation("총계")', context), null);
+  assert.equal(vm.runInContext('findTranslation("馆长")', context), null);
+  assert.match(elements["cat-lookup-status"].textContent, /3건 파싱 완료/);
+  assert.match(elements["cat-lookup-status"].textContent, /2개 표/);
+});
+
+test("UX1: target header priority prefers 최종 수정안 > 최종 번역문 > 수정안 > 번역문 regardless of column order", () => {
+  const cases = [
+    ["| 원문 | 번역문 | 수정안 | 최종 번역문 | 최종 수정안 |\n| - | - | - | - | - |\n| A | 4 | 3 | 2 | 1 |", "1"],
+    ["| 원문 | 최종 수정안 | 번역문 |\n| - | - | - |\n| A | 1 | 4 |", "1"],
+    ["| 원문 | 번역문 | 수정안 | 최종 번역문 |\n| - | - | - | - |\n| A | 4 | 3 | 2 |", "2"],
+    ["| 원문 | 번역문 | 수정안 |\n| - | - | - |\n| A | 4 | 3 |", "3"],
+  ];
+  for (const [input, expected] of cases) {
+    const { context } = createLookupHarness(input);
+    vm.runInContext("parseInput()", context);
+    assert.equal(vm.runInContext('findTranslation("A")', context), expected);
+  }
+});
+
+test("T2: insertCurrent (Alt+W) rejects readOnly and disabled textareas with warning toast", () => {
+  const input = "| 원문 | 번역문 |\n| --- | --- |\n| 你好 | 안녕하세요 |";
+  for (const flags of [{ readOnly: true, disabled: false }, { readOnly: false, disabled: true }]) {
+    const ta = {
+      tagName: "TEXTAREA",
+      value: "기존값",
+      readOnly: flags.readOnly,
+      disabled: flags.disabled,
+      closest(sel) {
+        return sel === ".string-item"
+          ? { getAttribute: () => "", querySelector: () => ({ textContent: "你好" }) }
+          : null;
+      },
+    };
+    const h = createLookupHarness(input, { activeElement: ta });
+    vm.runInContext("parseInput()", h.context);
+    h.toasts.length = 0;
+    vm.runInContext("insertCurrent()", h.context);
+    assert.equal(ta.value, "기존값");
+    assert.ok(h.toasts.some(t => t.includes("편집할 수 없는 입력창")));
+  }
+});
+
+test("T4: convertTranslationForOrigin preserves leading <br>, leading/trailing newlines, and ignores pure DOM edge spaces", () => {
+  const { context } = createLookupHarness("");
+
+  // Leading <br> on <br> origin
+  assert.equal(
+    vm.runInContext('convertTranslationForOrigin("<br>첫째 줄<br><br>둘째 줄", "<br>第一行<br><br>第二行")', context),
+    "<br>\n첫째 줄<br>\n<br>\n둘째 줄",
+  );
+
+  // Leading & trailing \n preserved when origin is raw
+  assert.equal(
+    vm.runInContext('convertTranslationForOrigin("\\n첫째 줄<br>둘째 줄\\n", "\\n第一行<br>第二行\\n")', context),
+    "\n첫째 줄<br>\n둘째 줄\n",
+  );
+
+  // Leading & trailing \n on translation preserved even when origin was trimmed
+  assert.equal(
+    vm.runInContext('convertTranslationForOrigin("\\n\\n첫째 줄<br>둘째 줄\\n", "第一行<br>第二行")', context),
+    "\n\n첫째 줄<br>\n둘째 줄\n",
+  );
+
+  // Pure spaces around raw DOM origin do NOT pollute translation
+  assert.equal(
+    vm.runInContext('convertTranslationForOrigin("첫째 줄<br>둘째 줄", "  第一行<br>第二行  ")', context),
+    "첫째 줄<br>\n둘째 줄",
+  );
+});
+
+test("T5: unescapeCell preserves single quotes and single-line dialogue quotes while unwrapping CSV/multiline quotes", () => {
+  const { context } = createLookupHarness("");
+  const run = value => vm.runInContext(`unescapeCell(${JSON.stringify(value)})`, context);
+
+  assert.equal(run("'你好'"), "'你好'");
+  assert.equal(run('"欢迎光临！"'), '"欢迎光临！"');
+  assert.equal(run('"<link=""store?{{X}}"">"'), '<link="store?{{X}}">');
+  assert.equal(run('<link=""store?{{X}}"">'), '<link="store?{{X}}">');
+  assert.equal(run('"""欢迎光临！"""'), '"欢迎光临！"');
+  assert.equal(run('"\n첫째 줄\n둘째 줄\n"'), "\n첫째 줄\n둘째 줄\n");
+  assert.equal(run('"\n""인용"" 포함\n"'), '\n"인용" 포함\n');
+});
+
+test("T6: keyless conflicting 2nd paste quarantines existing keyedData for the same source", () => {
+  const firstKeyed = [
+    "| Text_key | 원문 | 번역문 |",
+    "| --- | --- | --- |",
+    "| K1 | 标题 | 제목 A |",
+  ].join("\n");
+  const secondKeyless = [
+    "| 원문 | 번역문 |",
+    "| --- | --- |",
+    "| 标题 | 제목 B |",
+  ].join("\n");
+
+  const { context, elements } = createLookupHarness(firstKeyed);
+  vm.runInContext("parseInput()", context);
+  assert.equal(vm.runInContext('findTranslation("标题", "K1")', context), "제목 A");
+
+  // Identical keyless paste should NOT cause conflict
+  elements["cat-lookup-input"].value = "| 원문 | 번역문 |\n| --- | --- |\n| 标题 | 제목 A |";
+  vm.runInContext("parseInput()", context);
+  assert.equal(vm.runInContext('findTranslation("标题", "K1")', context), "제목 A");
+
+  // Conflicting keyless paste MUST quarantine K1 as well
+  elements["cat-lookup-input"].value = secondKeyless;
+  vm.runInContext("parseInput()", context);
+  const rKeyed = JSON.parse(vm.runInContext('JSON.stringify(resolveTranslation("标题", "K1"))', context));
+  const rPlain = JSON.parse(vm.runInContext('JSON.stringify(resolveTranslation("标题", ""))', context));
+  assert.equal(rKeyed.status, "conflict");
+  assert.deepEqual(rKeyed.targets, ["제목 A", "제목 B"]);
+  assert.equal(rPlain.status, "conflict");
+  assert.equal(vm.runInContext('findTranslation("标题", "K1")', context), null);
+  assert.equal(vm.runInContext("dataCount", context), 0);
+});
+
+test("UX4: saveToSession returns false on storage error and parseInput appends warning to status", () => {
+  const input = "| 원문 | 번역문 |\n| --- | --- |\n| 你好 | 안녕하세요 |";
+  const failingStorage = {
+    getItem() { return null; },
+    setItem() { throw new Error("QuotaExceededError"); },
+  };
+  const { context, elements } = createLookupHarness(input, { sessionStorage: failingStorage });
+  vm.runInContext("parseInput()", context);
+  assert.equal(vm.runInContext('findTranslation("你好")', context), "안녕하세요");
+  assert.match(elements["cat-lookup-status"].textContent, /1건 파싱 완료/);
+  assert.match(elements["cat-lookup-status"].textContent, /세션 저장 실패/);
 });

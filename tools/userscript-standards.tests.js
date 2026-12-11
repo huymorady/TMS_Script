@@ -283,13 +283,13 @@ test("cat-tool-lookup applies shared UI theme classes", () => {
 test("cat-tool-lookup splits source chunks and preserves markdown empty cells", () => {
   const sourceRoot = path.join(repoRoot, "src", "cat-tool-lookup");
   const mainSource = fs.readFileSync(path.join(sourceRoot, "10-main.js"), "utf8");
-  assert.doesNotMatch(mainSource, /function\s+splitCells\s*\(/);
+  assert.doesNotMatch(mainSource, /function\s+parseTableRows\s*\(/);
   assert.doesNotMatch(mainSource, /function\s+parseInput\s*\(/);
   assert.doesNotMatch(mainSource, /document\.addEventListener\('keydown'/);
   assert.doesNotMatch(mainSource, /panel\.innerHTML\s*=/);
 
   const chunks = {
-    "20-parser.js": [/function\s+splitCells\s*\(/, /function\s+convertTranslationForOrigin\s*\(/],
+    "20-parser.js": [/function\s+parseTableRows\s*\(/, /function\s+convertTranslationForOrigin\s*\(/],
     "30-storage.js": [/let\s+lookupData\s*=/, /function\s+findTranslation\s*\(/],
     "40-ui.js": [/panel\.innerHTML\s*=/, /function\s+updatePreview\s*\(/],
     "50-actions.js": [/function\s+parseInput\s*\(/, /function\s+insertCurrent\s*\(/, /function\s+insertAll\s*\(/],
@@ -305,12 +305,12 @@ test("cat-tool-lookup splits source chunks and preserves markdown empty cells", 
   const sandbox = {};
   vm.runInNewContext(parserSource, sandbox);
   assert.deepEqual(
-    Array.from(sandbox.splitCells("| key | 원문 |  | 번역문 |")),
+    Array.from(sandbox.parseTableRows("| key | 원문 |  | 번역문 |")[0]),
     ["key", "원문", "", "번역문"],
     "inner empty markdown cells must keep their column position",
   );
   assert.deepEqual(
-    Array.from(sandbox.splitCells("| a \\| b | c |")),
+    Array.from(sandbox.parseTableRows("| a \\| b | c |")[0]),
     ["a | b", "c"],
     "escaped pipe stays inside the cell",
   );

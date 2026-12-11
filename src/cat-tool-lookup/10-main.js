@@ -2,14 +2,8 @@
   //  상수 정의
   // ═══════════════════════════════════════
 
-  const SCRIPT_VERSION = '3.6.1';
+  const SCRIPT_VERSION = '3.6.2';
   const LOG_PREFIX = '[번역 조회]';
-
-  // DOM 셀렉터
-  const SEL = {
-    ORIGIN: '.origin_string',
-    TEXTAREA: 'textarea.n-input__textarea-el',
-  };
 
   // sessionStorage 키
   const STORAGE_KEY = 'cat-lookup-data';
@@ -21,3 +15,6 @@
     SOURCE: ['원문'],
     TARGET: ['번역문', '최종 수정안', '최종 번역문', '수정안'],
   };
+
+  // 동일 표에 번역문 후보 열이 여러 개일 때 우선 선택 순서
+  const TARGET_HEADER_PRIORITY = ['최종 수정안', '최종 번역문', '수정안', '번역문'];
