@@ -2,22 +2,32 @@
     return String(key || "").toLowerCase();
   }
 
+  function matchesShortcutKey(event, key) {
+    const normalized = normalizeShortcutKey(key);
+    if (!normalized) return false;
+    if (normalizeShortcutKey(event.key) === normalized) return true;
+    if (/^[a-z]$/.test(normalized) && event.code === `Key${normalized.toUpperCase()}`) return true;
+    return false;
+  }
+
   function isPlainAltKey(event, key) {
     return !!event
+      && !event.repeat
       && event.altKey
       && !event.ctrlKey
       && !event.shiftKey
       && !event.metaKey
-      && normalizeShortcutKey(event.key) === normalizeShortcutKey(key);
+      && matchesShortcutKey(event, key);
   }
 
   function isAltShiftKey(event, key) {
     return !!event
+      && !event.repeat
       && event.altKey
       && event.shiftKey
       && !event.ctrlKey
       && !event.metaKey
-      && normalizeShortcutKey(event.key) === normalizeShortcutKey(key);
+      && matchesShortcutKey(event, key);
   }
 
   function consumeShortcut(event) {

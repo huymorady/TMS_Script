@@ -128,8 +128,9 @@
     const srcTagsSorted = [...srcTags].sort();
     const tgtTagsSorted = [...tgtTags].sort();
     const issues = [];
+    const sameTagSet = srcTagsSorted.join('\u0000') === tgtTagsSorted.join('\u0000');
 
-    if (srcTagsSorted.join(',') !== tgtTagsSorted.join(',')) {
+    if (!sameTagSet) {
       const missingTags = [...srcTagsSorted];
       const extraTags = [...tgtTagsSorted];
       for (const tag of srcTagsSorted) {
@@ -145,7 +146,7 @@
       issues.push(makeQaIssue(seg, QA_LABELS.TAG_MISMATCH, detail || '태그 개수가 다릅니다.'));
     }
 
-    if (srcTagsSorted.join(',') === tgtTagsSorted.join(',') && srcTags.join(',') !== tgtTags.join(',')) {
+    if (sameTagSet && srcTags.join('\u0000') !== tgtTags.join('\u0000')) {
       issues.push(makeQaIssue(seg, QA_LABELS.TAG_ORDER, `원문: ${srcTags.join(' ')} → 번역문: ${tgtTags.join(' ')}`));
     }
     return issues;
@@ -159,9 +160,15 @@
       : [];
   }
 
+  function endsWithSinglePeriod(text) {
+    const trimmed = String(text || '').trimEnd();
+    if (/(?:\.{2,}|…+)$/.test(trimmed)) return false;
+    return /[。.]$/.test(trimmed);
+  }
+
   function checkPeriodMismatch(seg) {
-    const srcEndsWithPeriod = /[。.]\s*$/.test(seg.sourceText);
-    const tgtEndsWithPeriod = /[。.]\s*$/.test(seg.targetText);
+    const srcEndsWithPeriod = endsWithSinglePeriod(seg.sourceText);
+    const tgtEndsWithPeriod = endsWithSinglePeriod(seg.targetText);
     if (srcEndsWithPeriod === tgtEndsWithPeriod) return [];
     const detail = srcEndsWithPeriod
       ? '원문은 마침표로 끝나지만 번역문은 아닙니다.'
@@ -171,12 +178,23 @@
 
   function checkRepeatCharacters(seg) {
     const issues = [];
-    const repeatRegex = /([가-힣]{1,4})\1/g;
-    let repMatch;
-    while ((repMatch = repeatRegex.exec(seg.targetText)) !== null) {
-      issues.push(makeQaIssue(seg, QA_LABELS.REPEAT_CHAR, `"${repMatch[1]}" 반복 → "${repMatch[0]}"`, {
-        selectStart: repMatch.index,
-        selectEnd: repMatch.index + repMatch[0].length,
+    const tgt = seg.targetText;
+    const tripleSyllableRegex = /([가-힣])\1{2,}/g;
+    let match;
+    while ((match = tripleSyllableRegex.exec(tgt)) !== null) {
+      issues.push(makeQaIssue(seg, QA_LABELS.REPEAT_CHAR, `"${match[1]}" 연속 반복 → "${match[0]}"`, {
+        selectStart: match.index,
+        selectEnd: match.index + match[0].length,
+      }));
+    }
+
+    const repeatedWordRegex = /(^|\s)([가-힣]{2,})\s+\2(?=\s|$|[.,!?])/g;
+    while ((match = repeatedWordRegex.exec(tgt)) !== null) {
+      const start = match.index + match[1].length;
+      const phrase = match[0].slice(match[1].length);
+      issues.push(makeQaIssue(seg, QA_LABELS.REPEAT_CHAR, `"${match[2]}" 단어 반복 → "${phrase}"`, {
+        selectStart: start,
+        selectEnd: start + phrase.length,
       }));
     }
     return issues;
@@ -184,70 +202,36 @@
 
   function checkPlaceholderSpacing(seg) {
     const issues = [];
-    const placeholderPattern = /\{[^}]+\}|%[sd]|%\d+\$[sd]/g;
-    let phMatch;
-    while ((phMatch = placeholderPattern.exec(seg.sourceText)) !== null) {
-      const ph = phMatch[0];
-      const phIdx = seg.targetText.indexOf(ph);
-      if (phIdx < 0) continue;
+    const tgt = seg.targetText;
+    const brokenPlaceholderRegex = /\{\s+[^{}]*\}|\{[^{}]*\s+\}|%\s+(?:\d+\$)?[@sd]|%\d+\$\s+[@sd]/g;
+    let match;
+    while ((match = brokenPlaceholderRegex.exec(tgt)) !== null) {
+      const token = match[0];
+      if (seg.sourceText.includes(token)) continue;
+      issues.push(makeQaIssue(seg, QA_LABELS.PLACEHOLDER_SPACE, `플레이스홀더 내부 공백: "${token}"`, {
+        selectStart: match.index,
+        selectEnd: match.index + token.length,
+      }));
+    }
 
-      const srcBefore = phMatch.index > 0 ? seg.sourceText[phMatch.index - 1] === ' ' : false;
-      const srcAfter = phMatch.index + ph.length < seg.sourceText.length
-        ? seg.sourceText[phMatch.index + ph.length] === ' '
-        : false;
-      const tgtBefore = phIdx > 0 ? seg.targetText[phIdx - 1] === ' ' : false;
-      const tgtAfter = phIdx + ph.length < seg.targetText.length ? seg.targetText[phIdx + ph.length] === ' ' : false;
-
-      const diffs = [];
-      if (srcBefore !== tgtBefore) diffs.push(`앞 공백 ${srcBefore ? '있음→없음' : '없음→있음'}`);
-      if (srcAfter !== tgtAfter) diffs.push(`뒤 공백 ${srcAfter ? '있음→없음' : '없음→있음'}`);
-      if (diffs.length > 0) {
-        issues.push(makeQaIssue(seg, QA_LABELS.PLACEHOLDER_SPACE, `${ph}: ${diffs.join(', ')}`, {
-          selectStart: phIdx,
-          selectEnd: phIdx + ph.length,
-        }));
-      }
+    const fullWidthAdjRegex = /\u3000(?=\{[^{}]+\}|%\d+\$[@sd]|%[@sd])|(?:\{[^{}]+\}|%\d+\$[@sd]|%[@sd])\u3000/g;
+    while ((match = fullWidthAdjRegex.exec(tgt)) !== null) {
+      issues.push(makeQaIssue(seg, QA_LABELS.PLACEHOLDER_SPACE, `플레이스홀더 인접 전각 공백: "${match[0]}"`, {
+        selectStart: match.index,
+        selectEnd: match.index + match[0].length,
+      }));
     }
     return issues;
   }
 
-  // AI 검수 상태 (메모리 보관)
-  const aiQAState = {
-    issues: [],          // [{ segNum, originEl, textarea, source:'ai', type, original, suggestion, reason }]
-    inProgress: false,
-    backupForRestore: null,  // 복원 실패 시 보관용
-  };
-
-  function mergeQaIssues(regexIssues, aiIssues) {
-    const allIssues = [
-      ...regexIssues.map(issue => ({ ...issue, source: 'regex' })),
-      ...aiIssues.map(issue => ({ ...issue, source: 'ai' })),
-    ];
-    allIssues.sort((x, y) => {
-      if (x.segNum !== y.segNum) return x.segNum - y.segNum;
-      if (x.source === y.source) return 0;
-      return x.source === 'regex' ? -1 : 1;
-    });
-    return allIssues;
-  }
-
-  function formatQaIssueDetail(issue) {
-    if (issue.source !== 'ai') return issue.detail;
-    return issue.reason
-      ? `${issue.original} → ${issue.suggestion} (${issue.reason})`
-      : `${issue.original} → ${issue.suggestion}`;
-  }
-
-  function renderQaIssuesTable(allIssues) {
+  function renderQaIssuesTable(issues) {
     let html = '<table class="tms-ui-table"><tr><th>#</th><th>유형</th><th>상세</th></tr>';
-    for (let i = 0; i < allIssues.length; i++) {
-      const issue = allIssues[i];
-      const rowCls = issue.source === 'ai' ? 'cat-tb-issue-row ai-issue' : 'cat-tb-issue-row';
-      const typeCls = issue.source === 'ai' ? 'cat-tb-ai-type' : 'cat-tb-warn';
-      html += `<tr class="${rowCls}" data-qa-idx="${i}">`;
+    for (let i = 0; i < issues.length; i++) {
+      const issue = issues[i];
+      html += `<tr class="cat-tb-issue-row" data-qa-idx="${i}">`;
       html += `<td class="cat-tb-seg-num">${issue.segNum}</td>`;
-      html += `<td class="${typeCls}">${escapeHtml(issue.type)}</td>`;
-      html += `<td>${escapeHtml(formatQaIssueDetail(issue))}</td>`;
+      html += `<td class="cat-tb-warn">${escapeHtml(issue.type)}</td>`;
+      html += `<td>${escapeHtml(issue.detail)}</td>`;
       html += `</tr>`;
     }
     html += '</table>';
@@ -255,46 +239,33 @@
   }
 
   function handleQaIssueClick(row, issue) {
-    if (issue.source === 'ai') {
-      navigateToSegment(issue.originEl, issue.textarea);
-      if (issue.suggestion) {
-        copyTextToClipboard(issue.suggestion).then(() => {
-          document.getElementById('cat-tb-status').textContent =
-            `✅ "${issue.suggestion}" 클립보드에 복사됨 → Ctrl+V로 붙여넣기`;
-          if (window.catToast) window.catToast(`📋 "${issue.suggestion}" 복사됨`);
-        });
-      }
-    } else {
-      navigateToSegment(issue.originEl, issue.textarea, issue.selectStart, issue.selectEnd);
-    }
+    navigateToSegment(issue.originEl, issue.textarea, issue.selectStart, issue.selectEnd);
     row.classList.add('cat-tb-copied-flash');
     setTimeout(() => row.classList.remove('cat-tb-copied-flash'), 600);
   }
 
-  function wireQaIssueRows(contentEl, allIssues) {
+  function wireQaIssueRows(contentEl, issues) {
     contentEl.querySelectorAll('.cat-tb-issue-row').forEach(row => {
       row.addEventListener('click', () => {
-        const issue = allIssues[parseInt(row.dataset.qaIdx, 10)];
+        const issue = issues[parseInt(row.dataset.qaIdx, 10)];
         handleQaIssueClick(row, issue);
       });
     });
   }
 
   function displayQA() {
-    const regexIssues = runQAChecks();
-    const aiIssues = aiQAState.issues;
-    const allIssues = mergeQaIssues(regexIssues, aiIssues);
+    const issues = runQAChecks();
     const contentEl = document.getElementById('cat-tb-qa-results');
-    document.getElementById('cat-tb-qa-count').textContent = allIssues.length;
+    document.getElementById('cat-tb-qa-count').textContent = issues.length;
 
-    if (allIssues.length === 0) {
+    if (issues.length === 0) {
       contentEl.innerHTML = '<div class="cat-tb-all-good">✅ QA 체크 완료: 문제가 발견되지 않았습니다!</div>';
       console.log(`${LOG_PREFIX} QA 체크 완료: 문제 없음`);
       return;
     }
 
-    contentEl.innerHTML = renderQaIssuesTable(allIssues);
-    wireQaIssueRows(contentEl, allIssues);
-    console.log(`${LOG_PREFIX} QA 체크: 정규식 ${regexIssues.length}건 + AI ${aiIssues.length}건 = 총 ${allIssues.length}건`);
-    if (window.catToast) window.catToast(`⚠ QA: ${allIssues.length}건 발견`);
+    contentEl.innerHTML = renderQaIssuesTable(issues);
+    wireQaIssueRows(contentEl, issues);
+    console.log(`${LOG_PREFIX} 정규식 QA 체크: ${issues.length}건 발견`);
+    if (window.catToast) window.catToast(`⚠ QA: ${issues.length}건 발견`);
   }

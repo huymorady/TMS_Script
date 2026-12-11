@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CAT 단축키 + 나라 검사 기록 (브라우저 통합)
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      2.5
+// @version      2.5.1
 // @description  TMS 단축키와 나라 자동 검사 통합 · 세그먼트별 기록 · JSON/CSV 내보내기
 // @match        https://tms.skyunion.net/*
 // @match        https://nara-speller.co.kr/*
@@ -15,7 +15,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const SCRIPT_VERSION = '2.5';
+  const SCRIPT_VERSION = '2.5.1';
   function getNativeValueSetter(element) {
     if (!element) return null;
     const doc = element.ownerDocument || document;
@@ -127,16 +127,40 @@
   function makeDraggable(handleEl, panelEl, options = {}) {
     if (!handleEl || !panelEl) return () => {};
     const ignoreSelector = options.ignoreSelector || "button, input, textarea, select, a, [data-no-drag]";
+    const dragThreshold = typeof options.dragThreshold === "number" ? options.dragThreshold : 3;
     let dragging = false;
+    let moved = false;
+    let suppressNextClick = false;
     let startX = 0;
     let startY = 0;
     let panelX = 0;
     let panelY = 0;
+    let panelWidth = 0;
+    let panelHeight = 0;
+
+    function clampPosition(left, top) {
+      const vw = typeof window !== "undefined" && typeof window.innerWidth === "number" ? window.innerWidth : Infinity;
+      const vh = typeof window !== "undefined" && typeof window.innerHeight === "number" ? window.innerHeight : Infinity;
+      const maxLeft = Number.isFinite(vw) ? Math.max(0, vw - panelWidth) : left;
+      const maxTop = Number.isFinite(vh) ? Math.max(0, vh - Math.min(panelHeight, 40)) : top;
+      return {
+        left: Math.min(Math.max(0, left), maxLeft),
+        top: Math.min(Math.max(0, top), maxTop),
+      };
+    }
 
     function onMouseMove(event) {
       if (!dragging) return;
-      panelEl.style.left = `${panelX + event.clientX - startX}px`;
-      panelEl.style.top = `${panelY + event.clientY - startY}px`;
+      const dx = event.clientX - startX;
+      const dy = event.clientY - startY;
+      if (!moved) {
+        if (Math.hypot(dx, dy) <= dragThreshold) return;
+        moved = true;
+        if (options.resetTransform !== false) panelEl.style.transform = "none";
+      }
+      const next = clampPosition(panelX + dx, panelY + dy);
+      panelEl.style.left = `${next.left}px`;
+      panelEl.style.top = `${next.top}px`;
       panelEl.style.right = "auto";
     }
 
@@ -144,29 +168,46 @@
       if (!dragging) return;
       dragging = false;
       document.removeEventListener("mousemove", onMouseMove);
-      if (typeof options.onDragEnd === "function") options.onDragEnd(panelEl);
+      if (moved) {
+        suppressNextClick = true;
+        setTimeout(() => { suppressNextClick = false; }, 0);
+        if (typeof options.onDragEnd === "function") options.onDragEnd(panelEl);
+      }
+    }
+
+    function onClickCapture(event) {
+      if (!suppressNextClick) return;
+      suppressNextClick = false;
+      event.preventDefault();
+      event.stopPropagation();
     }
 
     function onMouseDown(event) {
+      if (event.button !== undefined && event.button !== 0) return;
       if (event.target && event.target.closest && event.target.closest(ignoreSelector)) return;
       const rect = panelEl.getBoundingClientRect();
       dragging = true;
+      moved = false;
+      suppressNextClick = false;
       startX = event.clientX;
       startY = event.clientY;
       panelX = rect.left;
       panelY = rect.top;
-      if (options.resetTransform !== false) panelEl.style.transform = "none";
-      panelEl.style.left = `${panelX}px`;
-      panelEl.style.top = `${panelY}px`;
+      panelWidth = rect.width || 0;
+      panelHeight = rect.height || 0;
       document.addEventListener("mousemove", onMouseMove);
       document.addEventListener("mouseup", onMouseUp, { once: true });
       event.preventDefault();
     }
 
     handleEl.addEventListener("mousedown", onMouseDown);
+    handleEl.addEventListener("click", onClickCapture, true);
     return () => {
       dragging = false;
+      moved = false;
+      suppressNextClick = false;
       handleEl.removeEventListener("mousedown", onMouseDown);
+      handleEl.removeEventListener("click", onClickCapture, true);
       document.removeEventListener("mousemove", onMouseMove);
       document.removeEventListener("mouseup", onMouseUp);
     };
@@ -175,22 +216,32 @@
     return String(key || "").toLowerCase();
   }
 
+  function matchesShortcutKey(event, key) {
+    const normalized = normalizeShortcutKey(key);
+    if (!normalized) return false;
+    if (normalizeShortcutKey(event.key) === normalized) return true;
+    if (/^[a-z]$/.test(normalized) && event.code === `Key${normalized.toUpperCase()}`) return true;
+    return false;
+  }
+
   function isPlainAltKey(event, key) {
     return !!event
+      && !event.repeat
       && event.altKey
       && !event.ctrlKey
       && !event.shiftKey
       && !event.metaKey
-      && normalizeShortcutKey(event.key) === normalizeShortcutKey(key);
+      && matchesShortcutKey(event, key);
   }
 
   function isAltShiftKey(event, key) {
     return !!event
+      && !event.repeat
       && event.altKey
       && event.shiftKey
       && !event.ctrlKey
       && !event.metaKey
-      && normalizeShortcutKey(event.key) === normalizeShortcutKey(key);
+      && matchesShortcutKey(event, key);
   }
 
   function consumeShortcut(event) {
@@ -459,6 +510,7 @@ ${buildTmsUiThemeVars(rootSelector)}
     return style;
   }
   function copyTextWithTextareaFallback(text) {
+    if (!document || !document.body) return false;
     const textarea = document.createElement("textarea");
     textarea.value = String(text == null ? "" : text);
     textarea.setAttribute("readonly", "readonly");
@@ -468,7 +520,7 @@ ${buildTmsUiThemeVars(rootSelector)}
     textarea.select();
     let ok = false;
     try {
-      ok = document.execCommand("copy");
+      ok = Boolean(document.execCommand("copy"));
     } catch (_) {
       ok = false;
     } finally {
@@ -480,8 +532,12 @@ ${buildTmsUiThemeVars(rootSelector)}
   async function copyTextToClipboard(text) {
     const value = String(text == null ? "" : text);
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      await navigator.clipboard.writeText(value);
-      return true;
+      try {
+        await navigator.clipboard.writeText(value);
+        return true;
+      } catch (_) {
+        // Fallback to textarea execCommand when Clipboard API rejects
+      }
     }
     return copyTextWithTextareaFallback(value);
   }
@@ -1590,7 +1646,7 @@ ${buildTmsUiThemeVars(rootSelector)}
   })();
   (function () {
     if (location.hostname !== 'nara-speller.co.kr') return;
-  const SCRIPT_VERSION = '2.5';
+  const SCRIPT_VERSION = '2.5.1';
   const LOG_PREFIX = '[맞춤법 자동검사]';
   const AUTO_MODE_PARAM = 'auto';
   const AUTO_MODE_VALUE = 'true';

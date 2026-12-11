@@ -1,6 +1,6 @@
 # TMS_Script
 
-**현재 기본 설치: [브라우저 통합 v2.5](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-nara-review.user.js)** (`cat-nara-review.user.js`) — CAT 단축키와 나라 맞춤법 자동 검사·결과 기록을 하나로 통합한 기본 스크립트(`@updateURL`/`@downloadURL` 자동 업데이트 지원). 로컬 수신기 없이 Tampermonkey 저장소에 세그먼트와 검사 결과를 보관하고 JSON/CSV로 내보낸다. [설치·내보내기 안내](docs/cat-nara-browser-review.md).
+**현재 기본 설치: [브라우저 통합 v2.5.1](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-nara-review.user.js)** (`cat-nara-review.user.js`) — CAT 단축키와 나라 맞춤법 자동 검사·결과 기록을 하나로 통합한 기본 스크립트(`@updateURL`/`@downloadURL` 자동 업데이트 지원). 로컬 수신기 없이 Tampermonkey 저장소에 세그먼트와 검사 결과를 보관하고 JSON/CSV로 내보낸다. [설치·내보내기 안내](docs/cat-nara-browser-review.md).
 
 > 기존 분리 세트(`cat-tool-shortcuts.user.js`, `nara-speller-auto.user.js`)와 로컬 수신기 CLI는 Git 저장소에서 제거되었으며, 로컬 전용 아카이브(Git 외부)에 참고용으로만 보관되어 있습니다. 이전에 분리 세트를 설치해 두었다면 Tampermonkey에서 비활성화하거나 삭제한 뒤 `cat-nara-review.user.js`만 사용하세요.
 
@@ -15,10 +15,10 @@ tms.skyunion.net 웹 CAT 툴용 Tampermonkey 단축키 스크립트 모음입니
 
 | 파일 | 설명 |
 |---|---|
-| `cat-nara-review.user.js` | **[기본 · v2.5]** CAT 단축키 + 나라 맞춤법 자동 검사/결과 기록 통합 스크립트 (자동 업데이트 지원) |
+| `cat-nara-review.user.js` | **[기본 · v2.5.1]** CAT 단축키 + 나라 맞춤법 자동 검사/결과 기록 통합 스크립트 (자동 업데이트 지원) |
 | `cat-tool-chat.user.js` | AI 번역 워크플로우 모달 (채팅/배치/검토) |
 | `cat-tool-lookup.user.js` | 번역 조회 팝업 (마크다운 테이블 매칭) |
-| `cat-tool-tb.user.js` | TB 도구 (용어 목록 추출 + 검수 + QA) |
+| `cat-tool-tb.user.js` | TB 도구 v6.0 (용어 목록 추출 + 다중 후보 검수 + 14개 정규식 QA) |
 | `tms-api-logger-debug.user.js` | TMS API 호출 확인용 디버그 로거 |
 
 ---
@@ -34,7 +34,7 @@ tms.skyunion.net 웹 CAT 툴용 Tampermonkey 단축키 스크립트 모음입니
 
 아래 링크를 브라우저에서 열면 Tampermonkey 설치 화면이 자동으로 나타납니다.
 
-- **통합본 (CAT 단축키 + 나라 검사, v2.5)**: [cat-nara-review.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-nara-review.user.js) *(자동 업데이트 지원)*
+- **통합본 (CAT 단축키 + 나라 검사, v2.5.1)**: [cat-nara-review.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-nara-review.user.js) *(자동 업데이트 지원)*
 - **AI 번역 워크플로우**: [cat-tool-chat.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js)
 - **번역 조회 팝업**: [cat-tool-lookup.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-lookup.user.js)
 - **TB 도구**: [cat-tool-tb.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-tb.user.js)
@@ -136,24 +136,29 @@ tms.skyunion.net 웹 CAT 툴용 Tampermonkey 단축키 스크립트 모음입니
 
 ---
 
-### TB 도구 스크립트
+### TB 도구 스크립트 (v6.0)
 
 #### TB 도구 팝업 열기/닫기 — `Alt + B`
 
-팝업에는 두 개의 탭이 있습니다.
+한글 IME 상태에서도 동작하며, 팝업에는 세 개의 탭이 있습니다. (기존 AI 맞춤법 검수 모듈은 v6.0에서 제거되어 순수 TB·정규식 QA 전용으로 경량화되었습니다.)
 
 **목록 탭**
-- 현재 파일의 모든 세그먼트에서 TB 용어를 자동 추출합니다.
+- 현재 파일의 유효한 세그먼트 행에서 TB 용어를 자동 추출합니다.
 - 원문 기준 정렬된 테이블로 표시됩니다.
-- 📋 버튼으로 탭 구분 형식으로 클립보드 복사 (엑셀 붙여넣기 가능)
+- 📋 버튼으로 탭 구분(TSV) 형식으로 클립보드 복사 (개행/탭 정제 포함, 엑셀 붙여넣기 가능)
 
-**검수 탭**
+**TB검수 탭**
 - 각 세그먼트의 번역문에 TB 번역어가 올바르게 반영되었는지 검사합니다.
-- 미반영 항목을 세그먼트 번호, 원문 용어, TB 번역어와 함께 표시합니다.
+- 슬래시(`/`)로 구분된 다중 후보 용어(예: `무작위/랜덤`) 중 하나라도 반영되면 통과로 판정하며, 세그먼트 내 중복 태그는 1건으로 정리합니다.
 - 항목 클릭 시:
   - 해당 세그먼트로 자동 스크롤 이동 + 번역 입력창 포커스
-  - TB 번역어를 클립보드에 자동 복사 → `Ctrl+V`로 바로 붙여넣기 가능
+  - 단일 용어 또는 다중 후보의 첫 후보를 클립보드에 자동 복사 → `Ctrl+V`로 바로 붙여넣기 가능
 - 📋 버튼으로 검수 결과를 클립보드에 복사
+
+**QA 탭 (14개 정규식 QA)**
+- 미번역, 원문동일, 앞/뒤/연속 공백, 숫자 불일치(태그 경계 분리·천단위 쉼표 정규화), 괄호/따옴표 짝 불일치, 태그 불일치·순서, 줄바꿈/마침표 불일치(말줄임표 예외), 이상 반복 문자/단어, 플레이스홀더 내부·전각 공백 오류를 검사합니다.
+- 항목 클릭 시 해당 세그먼트로 이동하며 문제 구간을 자동 선택합니다.
+- 📋 버튼으로 QA 결과를 클립보드에 복사
 
 ---
 

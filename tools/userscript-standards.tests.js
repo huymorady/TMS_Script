@@ -48,8 +48,7 @@ function countFunctionLines(source, name) {
   assert.notEqual(startIndex, -1, `${name} function exists`);
 
   for (let i = startIndex + 1; i < lines.length; i++) {
-    if (/^  (?:async\s+)?function\s+[A-Za-z0-9_$]+\s*\(/.test(lines[i])
-      || /^  const\s+aiQAState\s*=/.test(lines[i])) {
+    if (/^  (?:async\s+)?function\s+[A-Za-z0-9_$]+\s*\(/.test(lines[i])) {
       return i - startIndex;
     }
   }
@@ -451,18 +450,18 @@ test("cat-tool-tb uses shared helpers and splits source chunks", () => {
     "../shared/ui-theme.js",
     "10-main.js",
     "20-dom-text-utils.js",
-    "30-api.js",
-    "40-ai-prompt.js",
     "50-panel.js",
     "60-tb-list-validation.js",
     "70-regex-qa.js",
-    "80-ai-check.js",
     "90-clipboard.js",
     "98-load-log.js",
     "99-iife-close.js",
   ]);
 
   assert.equal(fs.existsSync(path.join(sourceRoot, "00-userscript.js")), false, "legacy single source should be removed");
+  assert.equal(fs.existsSync(path.join(sourceRoot, "30-api.js")), false, "removed AI API chunk should stay deleted");
+  assert.equal(fs.existsSync(path.join(sourceRoot, "40-ai-prompt.js")), false, "removed AI prompt chunk should stay deleted");
+  assert.equal(fs.existsSync(path.join(sourceRoot, "80-ai-check.js")), false, "removed AI check chunk should stay deleted");
 
   const mainSource = fs.readFileSync(path.join(sourceRoot, "10-main.js"), "utf8");
   assert.doesNotMatch(mainSource, /function\s+getCsrfToken\s*\(/);
@@ -474,12 +473,9 @@ test("cat-tool-tb uses shared helpers and splits source chunks", () => {
 
   const chunks = {
     "20-dom-text-utils.js": [/function\s+navigateToSegment\s*\(/, /function\s+getSegmentPairs\s*\(/],
-    "30-api.js": [/function\s+getCsrfToken\s*\(/, /async\s+function\s+pollTask\s*\(/],
-    "40-ai-prompt.js": [/function\s+buildQAPrompt\s*\(/, /function\s+validateQAReport\s*\(/],
     "50-panel.js": [/panel\.innerHTML\s*=/, /isPlainAltKey\s*\(\s*e\s*,\s*['"]b['"]\s*\)/i, /consumeShortcut\s*\(\s*e\s*\)/],
     "60-tb-list-validation.js": [/function\s+displayList\s*\(/, /function\s+displayValidation\s*\(/],
-    "70-regex-qa.js": [/function\s+runQAChecks\s*\(/, /const\s+aiQAState\s*=/, /function\s+displayQA\s*\(/],
-    "80-ai-check.js": [/async\s+function\s+runAICheck\s*\(/, /function\s+showRecoveryUI\s*\(/],
+    "70-regex-qa.js": [/function\s+runQAChecks\s*\(/, /function\s+displayQA\s*\(/],
     "90-clipboard.js": [/function\s+copyToClipboard\s*\(/, /copyTextToClipboard\s*\(/],
     "98-load-log.js": [/logLoaded\s*\(/, /SCRIPT_VERSION/],
   };
@@ -495,6 +491,7 @@ test("cat-tool-tb uses shared helpers and splits source chunks", () => {
   assert.doesNotMatch(localSources, /function\s+escapeHtml\s*\(/);
   assert.doesNotMatch(localSources, /function\s+makeDraggable\s*\(/);
   assert.doesNotMatch(localSources, /navigator\.clipboard\.writeText/);
+  assert.doesNotMatch(localSources, /prefix_prompt_tran|aiQAState|runAICheck|QA_REPORT/);
 });
 
 test("cat-tool-tb applies shared UI theme classes", () => {
@@ -510,8 +507,6 @@ test("cat-tool-tb applies shared UI theme classes", () => {
   assert.match(panelSource, /class=["']tms-ui-panel-actions["']/);
   assert.match(panelSource, /class=["']tms-ui-icon-button["']/);
   assert.match(panelSource, /class=["']tms-ui-panel-body["']/);
-  assert.match(panelSource, /class=["']tms-ui-select["']/);
-  assert.match(panelSource, /class=["']tms-ui-button["']/);
   assert.match(panelSource, /class=["']tms-ui-muted["']/);
   assert.doesNotMatch(panelSource, /#2a2a2e|#5ac8a0|#555|#3a3a3e|#1f1f23/);
 
@@ -521,22 +516,16 @@ test("cat-tool-tb applies shared UI theme classes", () => {
 
 test("cat-tool-tb keeps large functions split into focused helpers", () => {
   const sourceRoot = path.join(repoRoot, "src", "cat-tool-tb");
-  const promptSource = fs.readFileSync(path.join(sourceRoot, "40-ai-prompt.js"), "utf8");
   const validationSource = fs.readFileSync(path.join(sourceRoot, "60-tb-list-validation.js"), "utf8");
   const regexSource = fs.readFileSync(path.join(sourceRoot, "70-regex-qa.js"), "utf8");
-  const aiSource = fs.readFileSync(path.join(sourceRoot, "80-ai-check.js"), "utf8");
 
-  assert.ok(countFunctionLines(promptSource, "buildQAPrompt") <= 20, "buildQAPrompt stays as a coordinator");
   assert.ok(countFunctionLines(validationSource, "displayValidation") <= 25, "displayValidation stays as a coordinator");
   assert.ok(countFunctionLines(regexSource, "runQAChecks") <= 15, "runQAChecks stays as a coordinator");
   assert.ok(countFunctionLines(regexSource, "displayQA") <= 35, "displayQA stays as a coordinator");
-  assert.ok(countFunctionLines(aiSource, "runAICheck") <= 55, "runAICheck stays as a coordinator");
-
-  for (const name of ["buildTbPromptBlock", "buildSegmentPromptBlock", "getQaPromptTemplate"]) {
-    assert.match(promptSource, new RegExp(`(?:async\\s+)?function\\s+${name}\\s*\\(`), `${name} exists`);
-  }
 
   for (const name of [
+    "parseTbCandidates",
+    "isTbTermApplied",
     "collectValidationIssues",
     "renderValidationIssues",
     "wireValidationIssueRows",
@@ -556,31 +545,11 @@ test("cat-tool-tb keeps large functions split into focused helpers", () => {
     "checkPeriodMismatch",
     "checkRepeatCharacters",
     "checkPlaceholderSpacing",
-    "mergeQaIssues",
     "renderQaIssuesTable",
     "wireQaIssueRows",
     "handleQaIssueClick",
   ]) {
     assert.match(regexSource, new RegExp(`(?:async\\s+)?function\\s+${name}\\s*\\(`), `${name} exists`);
-  }
-
-  for (const name of [
-    "getSelectedAiModel",
-    "collectAiCheckTargets",
-    "confirmLargeAiCheck",
-    "createAiCheckBackup",
-    "confirmAiCheckRun",
-    "startAiCheckUi",
-    "finishAiCheckUi",
-    "persistAiBackup",
-    "executeAiCheckTask",
-    "extractAndValidateAiReport",
-    "mapAiReportToIssues",
-    "restoreAndVerifyBackup",
-    "clearAiBackup",
-    "handleAiCheckError",
-  ]) {
-    assert.match(aiSource, new RegExp(`(?:async\\s+)?function\\s+${name}\\s*\\(`), `${name} exists`);
   }
 });
 

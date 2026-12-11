@@ -28,20 +28,22 @@
     }));
   }
 
-  /** 텍스트에서 태그를 제거한 순수 텍스트 반환 */
+  /** 텍스트에서 태그를 공백으로 치환한 순수 텍스트 반환 (태그 경계 분리 유지) */
   function stripTags(text) {
-    return text.replace(TAG_PATTERN, '');
+    return text.replace(TAG_PATTERN, ' ');
   }
 
-  /** 텍스트에서 숫자 배열 추출 (태그 내부 제외) */
+  /** 텍스트에서 숫자 배열 추출 (태그 내부 제외, 천단위 쉼표 정규화) */
   function extractNumbers(text) {
     const stripped = stripTags(text);
-    return (stripped.match(NUMBER_PATTERN) || []).sort();
+    return (stripped.match(NUMBER_PATTERN) || [])
+      .map(num => num.replace(/,/g, ''))
+      .sort();
   }
 
-  /** 텍스트에서 태그 배열 추출 */
+  /** 텍스트에서 태그 배열 추출 (등장 순서 유지) */
   function extractTags(text) {
-    return (text.match(TAG_PATTERN) || []).sort();
+    return text.match(TAG_PATTERN) || [];
   }
 
   /** 줄바꿈 개수 세기 */

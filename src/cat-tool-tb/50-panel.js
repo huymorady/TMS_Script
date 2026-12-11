@@ -24,14 +24,6 @@
       <div id="cat-tb-tab-list" class="cat-tb-tab-content active"></div>
       <div id="cat-tb-tab-validate" class="cat-tb-tab-content"></div>
       <div id="cat-tb-tab-qa" class="cat-tb-tab-content">
-        <div id="cat-tb-ai-controls">
-          <div id="cat-tb-ai-row">
-            <span id="cat-tb-ai-label">🤖 AI 검수</span>
-            <select id="cat-tb-ai-model" class="tms-ui-select" title="모델 선택"></select>
-            <button type="button" id="cat-tb-ai-run" class="tms-ui-button" title="AI 맞춤법 검수 실행">검사 실행</button>
-          </div>
-          <div id="cat-tb-ai-status" class="tms-ui-muted">대기 중</div>
-        </div>
         <div id="cat-tb-qa-results"></div>
       </div>
       <div id="cat-tb-status" class="tms-ui-muted"></div>
@@ -104,60 +96,6 @@
     #cat-tb-status { padding: 6px 14px 10px; font-size: 11px; }
     .cat-tb-no-data { padding: 20px; text-align: center; color: var(--tms-ui-muted); }
     .cat-tb-all-good { padding: 20px; text-align: center; color: var(--tms-ui-accent); font-size: 14px; }
-
-    /* ─── AI 검수 컨트롤 (v5.0) ─── */
-    #cat-tb-ai-controls {
-      padding: 8px 0 10px; margin-bottom: 8px;
-      border-bottom: 1px solid var(--tms-ui-border);
-    }
-    #cat-tb-ai-row {
-      display: flex; align-items: center; gap: 8px;
-    }
-    #cat-tb-ai-label {
-      font-size: 12px; font-weight: bold; color: #a855f7;
-    }
-    #cat-tb-ai-model {
-      flex: 1;
-      cursor: pointer;
-    }
-    #cat-tb-ai-model:focus { outline: none; border-color: #a855f7; }
-    #cat-tb-ai-run {
-      background: #a855f7;
-      color: #fff;
-      font-weight: bold;
-    }
-    #cat-tb-ai-run:hover { background: #9333ea; }
-    #cat-tb-ai-run:disabled {
-      background: var(--tms-ui-border);
-      color: var(--tms-ui-muted);
-      cursor: not-allowed;
-    }
-    #cat-tb-ai-status {
-      margin-top: 6px; font-size: 11px;
-      min-height: 14px;
-    }
-    #cat-tb-ai-status.running { color: #d9a94e; }
-    #cat-tb-ai-status.error { color: #e06060; }
-    #cat-tb-ai-status.success { color: var(--tms-ui-accent); }
-
-    /* AI 항목은 보라색 좌측 보더로 정규식과 구분 */
-    .cat-tb-issue-row.ai-issue td:first-child {
-      border-left: 3px solid #a855f7;
-    }
-    .cat-tb-ai-type { color: #c084fc; }
-
-    /* 복원 실패 경고 */
-    #cat-tb-ai-recover {
-      margin-top: 8px; padding: 8px; background: #4a1c1c;
-      border: 1px solid #e06060; border-radius: 4px;
-      font-size: 11px; color: #ffcaca;
-    }
-    #cat-tb-ai-recover button {
-      margin-top: 6px; background: #e06060; color: #fff;
-      border: none; padding: 4px 10px; border-radius: 4px;
-      cursor: pointer; font-size: 11px;
-    }
-    #cat-tb-ai-recover button:hover { background: #c44545; }
   `;
   document.head.appendChild(style);
   document.body.appendChild(panel);
@@ -190,7 +128,6 @@
   });
   document.getElementById('cat-tb-refresh').addEventListener('click', runAll);
   document.getElementById('cat-tb-copy').addEventListener('click', copyToClipboard);
-  document.getElementById('cat-tb-ai-run').addEventListener('click', runAICheck);
 
   // 단축키: Alt+B
   document.addEventListener('keydown', function (e) {
@@ -201,12 +138,6 @@
     } else {
       runAll();
       panel.classList.add('visible');
-      // AI 모델 드롭다운 첫 1회 로딩 (백그라운드)
-      setupModelDropdown();
-      // 미완 백업 감지 시 복원 UI 표시
-      if (aiQAState.backupForRestore && !aiQAState.inProgress) {
-        showRecoveryUI(aiQAState.backupForRestore);
-      }
     }
   }, true);
 

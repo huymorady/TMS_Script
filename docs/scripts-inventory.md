@@ -8,9 +8,9 @@
 
 | 파일 | 역할 | 현재 관리 방식 | 분리 기준 |
 |---|---|---|---|
-| `cat-nara-review.user.js` | **[기본 · v2.5]** TMS 단축키 + 나라 맞춤법 자동 검사/기록 브라우저 통합 | `src/cat-nara-review/` (`shortcuts/`·`nara/` 포함 자급형 chunk) + `src/shared/` 1차 helper(`tms-dom.js` 포함)와 UI theme에서 조립 | 기본 통합본(`@updateURL`/`@downloadURL` 자동 업데이트 지원). 레거시 분리 세트는 Git 외부 로컬 아카이브로 이관 완료 |
+| `cat-nara-review.user.js` | **[기본 · v2.5.1]** TMS 단축키 + 나라 맞춤법 자동 검사/기록 브라우저 통합 | `src/cat-nara-review/` (`shortcuts/`·`nara/` 포함 자급형 chunk) + `src/shared/` 1차 helper(`tms-dom.js` 포함)와 UI theme에서 조립 | 기본 통합본(`@updateURL`/`@downloadURL` 자동 업데이트 지원). 레거시 분리 세트는 Git 외부 로컬 아카이브로 이관 완료 |
 | `cat-tool-chat.user.js` | AI 번역 워크플로우 모달 | `src/cat-tool-chat/` + `src/shared/ui-theme.js` token bridge에서 조립 후 빌드 | 이미 분리 완료. UI theme는 `--tw-*` 토큰이 `--tms-ui-*`를 참조하는 브리지 단계 |
-| `cat-tool-tb.user.js` | TB 목록/검수/QA 팝업 | `src/cat-tool-tb/` DOM/API/prompt/UI/QA/AI/clipboard/log chunk + `src/shared/` 1차 helper(`tms-dom.js` 포함)와 UI theme에서 조립 | shared 적용, 1차 source split, UI theme 적용 완료. API/AI 세부 분리는 후속 필요 시 진행 |
+| `cat-tool-tb.user.js` | TB 목록/검수/정규식 QA 팝업 (v6.0) | `src/cat-tool-tb/` DOM/panel/list-validation/regex-QA/clipboard/log chunk + `src/shared/` 1차 helper(`tms-dom.js` 포함)와 UI theme에서 조립 | shared 적용, source split, UI theme 적용 완료. v6.0에서 AI 검수/API 모듈 제거(로컬 아카이브 보관) 후 순수 TB·정규식 QA 전용으로 경량화 |
 | `cat-tool-lookup.user.js` | 마크다운 표 기반 번역 조회/삽입 | `src/cat-tool-lookup/` parser/storage/UI/actions/hotkeys/log chunk + `src/shared/` 1차 helper(`tms-dom.js` 포함)와 UI theme에서 조립 | shared 적용 예시, 경량 섹션 분리, UI theme 1차 적용 완료 |
 | `tms-api-logger-debug.user.js` | TMS API 호출 디버깅 로그 수집 | `src/tms-api-logger-debug/` fetch/XHR/WebSocket/logger helper chunk에서 조립 | 디버그 전용 스크립트. 평상시 설치 필수 아님 |
 
@@ -24,7 +24,7 @@
 - 공통 helper 보관함은 `src/shared/`다. manifest에서는 `../shared/<파일명>.js` 형태로 포함한다.
 - `cat-nara-review`는 `dom-value.js`, `tms-dom.js`, `panel.js`, `hotkeys.js`, `ui-theme.js`, `clipboard.js`, `log.js`를 manifest로 포함하고, 자체 `shortcuts/`(단축키·검색·CAT 목록·태그·토스트·도움말·로그), TB 추가, `nara/`(준비 대기·자동 실행), 브라우저 저장/내보내기/결과 파싱 chunk로 나뉜다.
 - `cat-tool-lookup`은 1차 shared helper와 UI theme 적용 예시다. `html.js`, `dom-value.js`, `tms-dom.js`, `panel.js`, `ui-theme.js`를 manifest로 포함하고 parser/storage/UI/actions/hotkeys/log chunk로 나뉜다.
-- `cat-tool-tb`는 `html.js`, `tms-dom.js`, `panel.js`, `hotkeys.js`, `clipboard.js`, `log.js`, `ui-theme.js`를 manifest로 포함하고, DOM/API/prompt/panel/list-validation/regex-QA/AI-check/clipboard/log chunk로 나뉜다. TMS API와 AI 검수 정책은 로컬 chunk에 유지한다.
+- `cat-tool-tb`는 `html.js`, `tms-dom.js`, `panel.js`, `hotkeys.js`, `clipboard.js`, `log.js`, `ui-theme.js`를 manifest로 포함하고, DOM/panel/list-validation/regex-QA/clipboard/log chunk로 나뉜다. v6.0부터 AI 검수/TMS API 호출 모듈을 제거하고 순수 TB 목록·검수 및 정규식 QA만 유지한다.
 - `cat-tool-chat`은 `ui-theme.js`를 manifest로 포함하되, 대형 모달 구조를 한 번에 바꾸지 않고 `sections/16-modal/02-styles.js`의 `--tw-*` 토큰을 `--tms-ui-*` 토큰에 연결하는 브리지로 시작한다.
 - `tms-api-logger-debug`는 shared helper 없이 fetch/XHR/WebSocket 로깅 chunk로 나뉜다. 콘솔 헬퍼는 `window.tmsLogs`로 노출하며, 디버깅 목적 외 상시 설치는 권장하지 않는다.
 - 비-chat 구조 정리 계획은 `docs/plans/`에 둔다. 진행 완료된 단계 계획은 `docs/plans/completed/`로 옮긴다.
@@ -69,7 +69,7 @@
 | 드래그 가능한 팝업 | `lookup`, `cat-nara-review`, `tb`, `chat` | 버튼 클릭은 드래그 시작에서 제외 |
 | HTML escape | `chat`, `lookup`, `tb` | 사용자/서버 문자열을 HTML에 넣기 전 escape |
 | UI 테마 토큰 | `lookup`, `cat-nara-review`, `tb`, `chat` | 색상, 패널, 버튼, 입력, 표 스타일을 class 기반 CSS 조각으로 점진 적용 |
-| TMS API 호출 | `chat`, `tb` | CSRF, `X-Requested-With`, task polling 실패 처리 문서화 |
+| TMS API 호출 | `chat` | CSRF, `X-Requested-With`, task polling 실패 처리 문서화 |
 | 단축키 처리 | `chat`, `lookup`, `cat-nara-review`, `tb` | `Alt` 조합은 `preventDefault`와 `stopImmediatePropagation` 사용 여부를 명시 |
 | 클립보드 처리 | `chat`, `cat-nara-review`, `tb` | 실패 시 사용자에게 수동 대체 경로 제공 |
 
@@ -110,7 +110,7 @@ npm run test:local
 
 ## 브라우저 통합본 (기본)
 
-`cat-nara-review.user.js` v2.5는 CAT 단축키와 나라 검사를 한 Tampermonkey 저장소로 연결하는 **기본 통합 스크립트**이며, `@updateURL`/`@downloadURL` 자동 업데이트를 지원한다. 두 사이트 match와 `GM.getValue`/`GM.setValue`/`GM.listValues`/`GM.deleteValue`만 사용하며 localhost 및 네트워크 권한은 없다. `src/cat-nara-review/manifest.json`은 `src/shared/` 공통 helper와 자체 `shortcuts/`·`nara/` chunk만으로 100% 자급형 조립한다. JSON/CSV 내보내기는 브라우저 Blob 다운로드다.
+`cat-nara-review.user.js` v2.5.1은 CAT 단축키와 나라 검사를 한 Tampermonkey 저장소로 연결하는 **기본 통합 스크립트**이며, `@updateURL`/`@downloadURL` 자동 업데이트를 지원한다. 두 사이트 match와 `GM.getValue`/`GM.setValue`/`GM.listValues`/`GM.deleteValue`만 사용하며 localhost 및 네트워크 권한은 없다. `src/cat-nara-review/manifest.json`은 `src/shared/` 공통 helper와 자체 `shortcuts/`·`nara/` chunk만으로 100% 자급형 조립한다. JSON/CSV 내보내기는 브라우저 Blob 다운로드다.
 
 통합본의 TB 키 선처리는 `31-tb-hotkey.js`, TB 팝업 처리는 `35-tb-actions.js`가 담당한다.
 

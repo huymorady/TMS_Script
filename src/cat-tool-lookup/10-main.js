@@ -2,7 +2,7 @@
   //  상수 정의
   // ═══════════════════════════════════════
 
-  const SCRIPT_VERSION = '3.6.2';
+  const SCRIPT_VERSION = '3.6.3';
   const LOG_PREFIX = '[번역 조회]';
 
   // sessionStorage 키

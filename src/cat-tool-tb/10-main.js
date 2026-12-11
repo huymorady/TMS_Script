@@ -2,14 +2,12 @@
   //  상수 정의
   // ═══════════════════════════════════════
 
-  const SCRIPT_VERSION = '5.6';
+  const SCRIPT_VERSION = '6.0';
   const LOG_PREFIX = '[TB 도구]';
 
   // DOM 셀렉터
   const SEL = {
-    ORIGIN: 'div.origin_string[data-type="origin_string"]',
-    TEXTAREA: 'textarea.n-input__textarea-el',
-    TB_SPAN: 'div.origin_string[data-type="origin_string"] span.vb[data-tooltip]',
+    TB_SPAN: 'span.vb[data-tooltip]',
   };
 
   // === SHARED TOKEN PATTERN ===
@@ -23,17 +21,15 @@
     + '|\\[/?[a-zA-Z][^\\]]*\\]'   // [color], [b], [url] 등
   , 'g');
 
-  // 숫자 추출 정규식 (태그 내부 제외를 위해 태그를 먼저 제거 후 사용)
-  const NUMBER_PATTERN = /\d+(?:\.\d+)?/g;
+  // 숫자 추출 정규식 (천단위 쉼표 포함, 태그 내부 제외를 위해 태그를 먼저 제거 후 사용)
+  const NUMBER_PATTERN = /(?:\d{1,3}(?:,\d{3})+(?!\d)|\d+)(?:\.\d+)?/g;
 
-  // 괄호 짝 정의
+  // 괄호 짝 정의 (「」/『』는 QUOTE_PAIRS에서만 검사해 중복 보고 방지)
   const BRACKET_PAIRS = [
     ['(', ')'],
     ['[', ']'],
     ['（', '）'],
     ['【', '】'],
-    ['「', '」'],
-    ['『', '』'],
   ];
 
   // 따옴표 짝 정의
@@ -61,20 +57,3 @@
     REPEAT_CHAR: '반복 문자',
     PLACEHOLDER_SPACE: '플레이스홀더 공백',
   };
-
-  // ─── AI 맞춤법 검수 (v5.0) ───
-  const QA_REPORT_MARKER = '<<<QA_REPORT>>>';
-  const POLL_INTERVAL_MS = 5000;
-  const POLL_MAX_ATTEMPTS = 24;            // 약 2분
-  const SESSION_BACKUP_KEY = 'TMS_QA_BACKUP';
-  const MODEL_CACHE_KEY = 'TMS_QA_MODELS';
-  const MODEL_CACHE_TTL_MS = 24 * 60 * 60 * 1000;  // 24시간
-  const DEFAULT_MODEL = 'claude-sonnet-4-6';
-  const VALID_AI_QA_TYPES = ['typo', 'particle', 'tb'];
-  const AI_QA_LABELS = {
-    typo: '🤖 오타',
-    particle: '🤖 조사',
-    tb: '🤖 TB',
-  };
-  // 검사 대상 상한 (안전장치)
-  const MAX_PAIRS_WARNING = 100;

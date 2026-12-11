@@ -1,4 +1,5 @@
   function copyTextWithTextareaFallback(text) {
+    if (!document || !document.body) return false;
     const textarea = document.createElement("textarea");
     textarea.value = String(text == null ? "" : text);
     textarea.setAttribute("readonly", "readonly");
@@ -8,7 +9,7 @@
     textarea.select();
     let ok = false;
     try {
-      ok = document.execCommand("copy");
+      ok = Boolean(document.execCommand("copy"));
     } catch (_) {
       ok = false;
     } finally {
@@ -20,8 +21,12 @@
   async function copyTextToClipboard(text) {
     const value = String(text == null ? "" : text);
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      await navigator.clipboard.writeText(value);
-      return true;
+      try {
+        await navigator.clipboard.writeText(value);
+        return true;
+      } catch (_) {
+        // Fallback to textarea execCommand when Clipboard API rejects
+      }
     }
     return copyTextWithTextareaFallback(value);
   }

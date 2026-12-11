@@ -2,13 +2,33 @@
   //  목록 탭
   // ═══════════════════════════════════════
 
+  function parseTbCandidates(expectedTarget) {
+    const raw = String(expectedTarget || '').trim();
+    if (!raw) return [];
+    const parts = raw
+      .split('/')
+      .map(part => part.trim())
+      .filter(Boolean);
+    return parts.length > 0 ? parts : [raw];
+  }
+
+  function isTbTermApplied(targetText, expectedTarget) {
+    const text = String(targetText || '');
+    const raw = String(expectedTarget || '').trim();
+    if (!raw) return true;
+    if (text.includes(raw)) return true;
+    return parseTbCandidates(raw).some(candidate => text.includes(candidate));
+  }
+
   function extractTbTerms() {
-    const spans = document.querySelectorAll(SEL.TB_SPAN);
     const terms = {};
-    for (const span of spans) {
-      const source = span.textContent.trim();
-      const target = span.getAttribute('data-tooltip');
-      if (source && target) terms[source] = target;
+    for (const seg of getSegmentPairs()) {
+      const spans = seg.originEl.querySelectorAll(SEL.TB_SPAN);
+      for (const span of spans) {
+        const source = (span.textContent || '').trim();
+        const target = (span.getAttribute('data-tooltip') || '').trim();
+        if (source && target) terms[source] = target;
+      }
     }
     return terms;
   }
@@ -47,12 +67,17 @@
     const pairs = getSegmentPairs();
     const issues = [];
     for (const seg of pairs) {
-      const tbSpans = seg.originEl.querySelectorAll('span.vb[data-tooltip]');
+      const tbSpans = seg.originEl.querySelectorAll(SEL.TB_SPAN);
       if (tbSpans.length === 0) continue;
+      const seen = new Set();
       for (const span of tbSpans) {
-        const source = span.textContent.trim();
-        const expectedTarget = span.getAttribute('data-tooltip');
-        if (expectedTarget && !seg.targetText.includes(expectedTarget)) {
+        const source = (span.textContent || '').trim();
+        const expectedTarget = (span.getAttribute('data-tooltip') || '').trim();
+        if (!expectedTarget) continue;
+        const dedupKey = `${source}\u0000${expectedTarget}`;
+        if (seen.has(dedupKey)) continue;
+        seen.add(dedupKey);
+        if (!isTbTermApplied(seg.targetText, expectedTarget)) {
           issues.push({ ...seg, source, expectedTarget });
         }
       }
@@ -68,7 +93,12 @@
     let html = '<table class="tms-ui-table"><tr><th>#</th><th>원문 용어</th><th>TB 번역어</th><th>상태</th></tr>';
     for (let i = 0; i < issues.length; i++) {
       const issue = issues[i];
-      html += `<tr class="cat-tb-issue-row" data-issue-idx="${i}">`;
+      const candidates = parseTbCandidates(issue.expectedTarget);
+      const copyValue = candidates[0] || issue.expectedTarget;
+      const rowTitle = candidates.length > 1
+        ? `클릭 시 첫 후보 "${copyValue}" 복사 (전체 후보: ${candidates.join(' / ')})`
+        : `클릭 시 "${copyValue}" 복사`;
+      html += `<tr class="cat-tb-issue-row" data-issue-idx="${i}" title="${escapeHtml(rowTitle)}">`;
       html += `<td class="cat-tb-seg-num">${issue.segNum}</td>`;
       html += `<td>${escapeHtml(issue.source)}</td>`;
       html += `<td>${escapeHtml(issue.expectedTarget)}</td>`;
@@ -80,12 +110,22 @@
 
   function handleValidationIssueClick(row, issue) {
     navigateToSegment(issue.originEl, issue.textarea);
-    copyTextToClipboard(issue.expectedTarget).then(() => {
-      document.getElementById('cat-tb-status').textContent =
-        `✅ "${issue.expectedTarget}" 클립보드에 복사됨 → Ctrl+V로 붙여넣기`;
-      if (window.catToast) window.catToast(`📋 "${issue.expectedTarget}" 복사됨 → Ctrl+V`);
+    const candidates = parseTbCandidates(issue.expectedTarget);
+    const copyValue = candidates[0] || issue.expectedTarget;
+    return copyTextToClipboard(copyValue).then((copied) => {
+      const statusEl = document.getElementById('cat-tb-status');
+      if (!copied) {
+        statusEl.textContent = `❌ "${copyValue}" 클립보드 복사 실패`;
+        if (window.catToast) window.catToast(`❌ 복사 실패: "${copyValue}"`);
+        return false;
+      }
+      const suffix = candidates.length > 1 ? ` (후보: ${candidates.join(' / ')})` : '';
+      statusEl.textContent =
+        `✅ "${copyValue}" 클립보드에 복사됨${suffix} → Ctrl+V로 붙여넣기`;
+      if (window.catToast) window.catToast(`📋 "${copyValue}" 복사됨${suffix} → Ctrl+V`);
       row.classList.add('cat-tb-copied-flash');
       setTimeout(() => row.classList.remove('cat-tb-copied-flash'), 600);
+      return true;
     });
   }
 

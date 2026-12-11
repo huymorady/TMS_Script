@@ -1,4 +1,4 @@
-  const SCRIPT_VERSION = '2.5';
+  const SCRIPT_VERSION = '2.5.1';
   const LOG_PREFIX = '[맞춤법 자동검사]';
   const AUTO_MODE_PARAM = 'auto';
   const AUTO_MODE_VALUE = 'true';

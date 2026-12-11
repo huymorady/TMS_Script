@@ -11,12 +11,9 @@
     "../shared/ui-theme.js",
     "10-main.js",
     "20-dom-text-utils.js",
-    "30-api.js",
-    "40-ai-prompt.js",
     "50-panel.js",
     "60-tb-list-validation.js",
     "70-regex-qa.js",
-    "80-ai-check.js",
     "90-clipboard.js",
     "98-load-log.js",
     "99-iife-close.js"
