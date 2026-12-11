@@ -11,6 +11,7 @@ function harness() {
     return { tagName: tag, children: [], style: {}, value: '', isConnected: true,
       setAttribute() {}, appendChild(child) { this.children.push(child); nodes.push(child); },
       replaceChildren() { this.children = []; }, remove() { this.isConnected = false; },
+      querySelector() { return node(); }, querySelectorAll() { return []; },
       addEventListener(type, handler) { this[type] = handler; }, focus() {},
       dispatchEvent(event) { if (event.type !== "input") return; state.inputs++; if (state.onInput) { state.onInput(this); return; } setTimeout(() => { submit.disabled = false; }, state.disabledDelay); } };
   }
@@ -21,13 +22,13 @@ function harness() {
     createElement: tag => node(tag.toUpperCase()),
     getElementById: id => nodes.find(n => n.id === id && n.isConnected),
     querySelector: selector => state.ready ? (selector.startsWith('textarea') ? textarea : submit) : null };
-  const location = { search: '', hash: '', pathname: '/speller/' };
-  const context = { document, location, sessionStorage: { getItem: () => null, removeItem() {} }, window: { location }, URLSearchParams,
+  const location = { hostname: 'nara-speller.co.kr', search: '', hash: '', pathname: '/speller/' };
+  const context = { document, location, history: { replaceState() {} }, sessionStorage: { getItem: () => null, removeItem() {} }, window: { location }, URLSearchParams,
     setTimeout, clearTimeout, setInterval, clearInterval, Event: class { constructor(type) { this.type = type; } }, console: { log() {} },
     MutationObserver: class { observe() {} disconnect() {} },
     navigator: { clipboard: { async readText() { state.reads++; if (state.error) throw state.error; return state.text; } } } };
   vm.createContext(context);
-  const bundle = fs.readFileSync(path.join(__dirname, '../nara-speller-auto.user.js'), 'utf8').replace('READY_TIMEOUT_MS = 15000', 'READY_TIMEOUT_MS = 1200');
+  const bundle = fs.readFileSync(path.join(__dirname, '../cat-nara-review.user.js'), 'utf8').replace('READY_TIMEOUT_MS = 15000', 'READY_TIMEOUT_MS = 1200');
   vm.runInContext(bundle.replace("if (!isAutoMode() || !location.pathname.startsWith('/speller')) return;",
     'globalThis.api = { runAutoSpeller, waitForReady }; if (!isAutoMode()) return;'), context);
   return { state, document, api: context.api, submit, listeners,

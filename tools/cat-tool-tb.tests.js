@@ -332,7 +332,7 @@ test("shortcuts insertTextAtCursor uses setTextareaValue and preserves cursor po
 
   vm.runInContext(readRepoFile("src", "shared", "dom-value.js"), ctx, { filename: "dom-value.js" });
   vm.runInContext(readRepoFile("src", "shared", "tms-dom.js"), ctx, { filename: "tms-dom.js" });
-  vm.runInContext(readRepoFile("src", "cat-tool-shortcuts", "10-main.js"), ctx, { filename: "10-main.js" });
+  vm.runInContext(readRepoFile("src", "cat-nara-review", "shortcuts", "10-main.js"), ctx, { filename: "10-main.js" });
 
   vm.runInContext('insertTextAtCursor("{0}")', ctx);
 
@@ -343,9 +343,8 @@ test("shortcuts insertTextAtCursor uses setTextareaValue and preserves cursor po
   assert.deepEqual(events, ["input"]);
 });
 
-test("spellCheckAll excludes .translation-note memo textareas in both shortcuts and cat-nara-review", () => {
+test("spellCheckAll excludes .translation-note memo textareas in cat-nara-review", () => {
   for (const spellerPath of [
-    ["src", "cat-tool-shortcuts", "70-speller.js"],
     ["src", "cat-nara-review", "40-tms-speller.js"],
   ]) {
     // Mode 1: standard .string-item rows with an open .translation-note memo

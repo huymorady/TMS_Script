@@ -8,9 +8,7 @@ const USERSCRIPTS = [
   "cat-nara-review.user.js",
   "cat-tool-chat.user.js",
   "cat-tool-lookup.user.js",
-  "cat-tool-shortcuts.user.js",
   "cat-tool-tb.user.js",
-  "nara-speller-auto.user.js",
   "tms-api-logger-debug.user.js",
 ];
 

@@ -1,6 +1,8 @@
 # TMS_Script
 
-**현재 권장 설치: [브라우저 통합 v2.5](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-nara-review.user.js)** (`cat-nara-review.user.js`) — 기존 CAT 단축키와 나라 자동 검사를 하나로 통합한 기본 권장 스크립트(`@updateURL`/`@downloadURL` 자동 업데이트 지원). 로컬 수신기 없이 Tampermonkey 저장소에 세그먼트와 검사 결과를 보관하고 JSON/CSV로 내보낸다. **기존 분리 세트(`cat-tool-shortcuts.user.js` + `nara-speller-auto.user.js`)와 동시에 활성화하지 마세요.** [설치·내보내기 안내](docs/cat-nara-browser-review.md). 아래 로컬 수신기 v1.5 내용은 레거시/로컬 수신기 옵션 기록이다.
+**현재 기본 설치: [브라우저 통합 v2.5](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-nara-review.user.js)** (`cat-nara-review.user.js`) — CAT 단축키와 나라 맞춤법 자동 검사·결과 기록을 하나로 통합한 기본 스크립트(`@updateURL`/`@downloadURL` 자동 업데이트 지원). 로컬 수신기 없이 Tampermonkey 저장소에 세그먼트와 검사 결과를 보관하고 JSON/CSV로 내보낸다. [설치·내보내기 안내](docs/cat-nara-browser-review.md).
+
+> 기존 분리 세트(`cat-tool-shortcuts.user.js`, `nara-speller-auto.user.js`)와 로컬 수신기 CLI는 Git 저장소에서 제거되었으며, 로컬 전용 아카이브(Git 외부)에 참고용으로만 보관되어 있습니다. 이전에 분리 세트를 설치해 두었다면 Tampermonkey에서 비활성화하거나 삭제한 뒤 `cat-nara-review.user.js`만 사용하세요.
 
 
 tms.skyunion.net 웹 CAT 툴용 Tampermonkey 단축키 스크립트 모음입니다.
@@ -13,12 +15,10 @@ tms.skyunion.net 웹 CAT 툴용 Tampermonkey 단축키 스크립트 모음입니
 
 | 파일 | 설명 |
 |---|---|
-| `cat-nara-review.user.js` | **[권장 기본 · v2.5]** CAT 단축키 + 나라 맞춤법 자동 검사/결과 기록 통합 스크립트 (자동 업데이트 지원) |
+| `cat-nara-review.user.js` | **[기본 · v2.5]** CAT 단축키 + 나라 맞춤법 자동 검사/결과 기록 통합 스크립트 (자동 업데이트 지원) |
 | `cat-tool-chat.user.js` | AI 번역 워크플로우 모달 (채팅/배치/검토) |
 | `cat-tool-lookup.user.js` | 번역 조회 팝업 (마크다운 테이블 매칭) |
 | `cat-tool-tb.user.js` | TB 도구 (용어 목록 추출 + 검수 + QA) |
-| `cat-tool-shortcuts.user.js` | *(레거시 / 로컬 수신기 옵션)* 분리형 단축키 스크립트 — `cat-nara-review.user.js`와 동시 활성화 금지 |
-| `nara-speller-auto.user.js` | *(레거시 / 로컬 수신기 옵션)* 분리형 나라 맞춤법 검사기 보조 스크립트 — `cat-nara-review.user.js`와 동시 활성화 금지 |
 | `tms-api-logger-debug.user.js` | TMS API 호출 확인용 디버그 로거 |
 
 ---
@@ -34,16 +34,11 @@ tms.skyunion.net 웹 CAT 툴용 Tampermonkey 단축키 스크립트 모음입니
 
 아래 링크를 브라우저에서 열면 Tampermonkey 설치 화면이 자동으로 나타납니다.
 
-- **권장 통합본 (CAT 단축키 + 나라 검사, v2.5)**: [cat-nara-review.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-nara-review.user.js) *(자동 업데이트 지원)*
+- **통합본 (CAT 단축키 + 나라 검사, v2.5)**: [cat-nara-review.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-nara-review.user.js) *(자동 업데이트 지원)*
 - **AI 번역 워크플로우**: [cat-tool-chat.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js)
 - **번역 조회 팝업**: [cat-tool-lookup.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-lookup.user.js)
 - **TB 도구**: [cat-tool-tb.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-tb.user.js)
 - **API 디버그 로거**: [tms-api-logger-debug.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/tms-api-logger-debug.user.js)
-
-> **레거시 / 로컬 수신기 옵션 (통합본과 동시 활성화 금지)**:
-> 로컬 수신기(`tools/nara-review-cli.js`) 연동이 꼭 필요할 때만 아래 분리 세트를 사용하고, `cat-nara-review.user.js`는 비활성화하세요.
-> - **분리형 단축키**: [cat-tool-shortcuts.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-shortcuts.user.js)
-> - **분리형 맞춤법 검사기 보조**: [nara-speller-auto.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/nara-speller-auto.user.js)
 
 ### 업데이트
 
@@ -99,7 +94,7 @@ tms.skyunion.net 웹 CAT 툴용 Tampermonkey 단축키 스크립트 모음입니
 
 - `Alt + S` → 현재 세그먼트의 번역문을 클립보드에 복사하고, 나라 맞춤법 검사기를 새 탭으로 엽니다.
 - `Alt + Shift + S` → 전체 세그먼트의 번역문을 줄바꿈으로 합쳐서 클립보드에 복사하고, 맞춤법 검사기를 엽니다.
-- `nara-speller-auto.user.js`가 설치되어 있으면 자동으로 붙여넣기 + 검사 실행까지 진행됩니다.
+- `cat-nara-review.user.js`가 통합 설치되어 있으면 나라 탭에서 자동으로 붙여넣기 + 검사 실행 + 결과 기록까지 진행됩니다.
 
 #### 저장 개선 — `Ctrl + Enter`
 
@@ -197,7 +192,7 @@ tms.skyunion.net 웹 CAT 툴용 Tampermonkey 단축키 스크립트 모음입니
 ## 기술 정보
 
 - **캡처 단계 이벤트 처리**: 웹 CAT 툴이 키 이벤트를 가로채지 못하도록 캡처 단계(`addEventListener`의 세 번째 인자 `true`)에서 먼저 실행됩니다.
-- **`@run-at document-start`**: 메인 단축키 스크립트는 페이지 스크립트보다 먼저 로드되어 안정적으로 동작합니다.
+- **`@run-at`**: `cat-nara-review.user.js`는 `document-idle`에서 TMS·나라 양쪽 DOM과 저장소를 초기화하며, 단축키는 캡처 단계 리스너로 선점합니다.
 - **Vue/React 반응성 대응**: `nativeSetter`를 사용하여 프레임워크가 값 변경을 인식하도록 합니다.
 - **sessionStorage**: 번역 조회 데이터는 새로고침 시 유지되며, 탭 닫기 시 자동 삭제됩니다.
 - **자동 업데이트**: `@updateURL` / `@downloadURL`이 GitHub Raw URL로 설정되어 있어, `@version`을 올려 push하면 Tampermonkey가 자동으로 업데이트를 감지합니다.
@@ -232,8 +227,6 @@ tms.skyunion.net 웹 CAT 툴용 Tampermonkey 단축키 스크립트 모음입니
 
 2026-11-04 재확인 시 원본은 v3.5.1, 루트 배포본은 v3.5로 불일치했다. 변경 원인은 확정하지 않았다. v3.5.2로 재빌드하고 팝업 제목에 실행 버전을 표시했다. 브라우저 회귀는 개별 소스 조각 대신 실제 루트 배포 파일을 실행한다. [버전 고정 전달 파일](releases/cat-tool-lookup-v3.5.2.user.js)과 [해시/검증 기록](releases/cat-tool-lookup-v3.5.2.receipt.json)을 생성하고 루트 배포본과 바이트 일치를 확인했다.
 
-### 나라 검사 결과와 TMS 세그먼트 연결 — v1.5 / 단축키 v7.2
+### 레거시 분리형 스크립트 보관 안내
 
-현재 세그먼트를 `Alt+S`로 검사할 때 파일/세그먼트 식별자, 원문, 편집 중 번역문과 나라 결과를 로컬 기록으로 연결한다. CLI는 JSON/CSV/Markdown 표를 출력한다. `Alt+Shift+S`는 기존 전체 검사이며 세그먼트별 결과 연결은 지원하지 않는다. [설치·실행·검증 안내](docs/nara-segment-review.md), [실제 사이트 시험 결과 예시](docs/nara-review-example.md).
-
-기존 정상 동작 버전은 [v1.4 / 단축키 v7.1 백업](releases/nara-segment-review-baseline-v1.4-20261105/receipt.json)에 배포 파일과 원본 34개를 해시 검증해 보관했다. 기존 v1.4의 첫 로딩 재입력 처리는 v1.5에도 유지한다.
+기존 분리형 스크립트(`cat-tool-shortcuts.user.js` v7.3, `nara-speller-auto.user.js` v1.5)와 로컬 수신기 CLI는 `cat-nara-review.user.js` v2.5 통합 완료 후 Git 저장소에서 제거되었으며, 로컬 전용 아카이브(Git 외부)에 참고용으로만 보관되어 있습니다. 과거 기준선 백업은 `releases/` 아래에 그대로 유지됩니다.

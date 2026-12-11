@@ -20,9 +20,7 @@ const USERSCRIPTS = [
   { file: "cat-nara-review.user.js", match: "https://nara-speller.co.kr/*", runAt: "document-idle" },
   { file: "cat-tool-chat.user.js", match: "https://tms.skyunion.net/*", runAt: "document-end" },
   { file: "cat-tool-lookup.user.js", match: "https://tms.skyunion.net/*", runAt: "document-idle" },
-  { file: "cat-tool-shortcuts.user.js", match: "https://tms.skyunion.net/*", runAt: "document-start" },
   { file: "cat-tool-tb.user.js", match: "https://tms.skyunion.net/*", runAt: "document-idle" },
-  { file: "nara-speller-auto.user.js", match: "https://nara-speller.co.kr/*", runAt: "document-idle" },
   { file: "tms-api-logger-debug.user.js", match: "https://tms.skyunion.net/*", runAt: "document-start" },
 ];
 
@@ -89,15 +87,13 @@ test("root userscript headers follow one metadata standard", () => {
       assert.equal(meta.connect, undefined);
       continue;
     }
-    const bridge = ['cat-tool-shortcuts.user.js', 'nara-speller-auto.user.js'].includes(script.file);
-    assert.deepEqual(entries.map(([key]) => key), bridge ? [...HEADER_ORDER, 'connect'] : HEADER_ORDER, `${script.file} header order`);
-    if (bridge) assert.equal(meta.connect, '127.0.0.1');
+    assert.deepEqual(entries.map(([key]) => key), HEADER_ORDER, `${script.file} header order`);
     assert.equal(meta.namespace, "https://github.com/huymorady/TMS_Script", `${script.file} namespace`);
     assert.equal(meta.match, script.match, `${script.file} match`);
     assert.equal(meta.updateURL, `https://raw.githubusercontent.com/huymorady/TMS_Script/main/${script.file}`);
     assert.equal(meta.downloadURL, `https://raw.githubusercontent.com/huymorady/TMS_Script/main/${script.file}`);
     assert.equal(meta["run-at"], script.runAt, `${script.file} run-at`);
-    assert.equal(meta.grant, bridge ? "GM_xmlhttpRequest" : "none", `${script.file} grant`);
+    assert.equal(meta.grant, "none", `${script.file} grant`);
   }
 });
 
@@ -147,6 +143,7 @@ test("syntax check command covers shared helper files", () => {
   assert.ok(relTargets.includes("src/shared/hotkeys.js"), "shared hotkey helper syntax target");
   assert.ok(relTargets.includes("src/shared/log.js"), "shared log helper syntax target");
   assert.ok(relTargets.includes("src/shared/ui-theme.js"), "shared UI theme helper syntax target");
+  assert.equal(relTargets.includes("src/shared/local-json.js"), false, "retired local-json helper should be removed");
 });
 
 test("shared helper toolbox has a local contract document", () => {
@@ -319,8 +316,8 @@ test("cat-tool-lookup splits source chunks and preserves markdown empty cells", 
   );
 });
 
-test("cat-tool-shortcuts uses shared DOM value and panel helpers", () => {
-  const sourceRoot = path.join(repoRoot, "src", "cat-tool-shortcuts");
+test("cat-nara-review is self-contained with shared helpers and local shortcuts/nara chunks", () => {
+  const sourceRoot = path.join(repoRoot, "src", "cat-nara-review");
   const manifest = JSON.parse(fs.readFileSync(path.join(sourceRoot, "manifest.json"), "utf8"));
   assert.deepEqual(manifest.files, [
     "00-userscript-header.js",
@@ -330,110 +327,54 @@ test("cat-tool-shortcuts uses shared DOM value and panel helpers", () => {
     "../shared/panel.js",
     "../shared/hotkeys.js",
     "../shared/ui-theme.js",
-    "10-main.js",
-    "20-shortcuts.js",
-    "30-tb.js",
-    "40-search.js",
-    "50-cat-list.js",
-    "60-tags.js",
     "../shared/clipboard.js",
-    "../shared/local-json.js",
-    "70-speller.js",
-    "80-toast.js",
-    "81-help-panel.js",
-    "90-load-log.js",
+    "../shared/log.js",
+    "10-store.js",
+    "20-export.js",
+    "30-tms-open.js",
+    "shortcuts/10-main.js",
+    "31-tb-hotkey.js",
+    "shortcuts/20-shortcuts.js",
+    "35-tb-actions.js",
+    "shortcuts/40-search.js",
+    "shortcuts/50-cat-list.js",
+    "shortcuts/60-tags.js",
+    "40-tms-speller.js",
+    "shortcuts/80-toast.js",
+    "shortcuts/81-help-panel.js",
+    "shortcuts/90-load-log.js",
+    "49-tms-close.js",
+    "50-nara-open.js",
+    "51-nara-config.js",
+    "nara/20-ready.js",
+    "nara/30-auto-run.js",
+    "60-nara-review.js",
+    "70-nara-startup.js",
+    "79-nara-close.js",
     "99-iife-close.js",
   ]);
 
-  const mainSource = fs.readFileSync(path.join(sourceRoot, "10-main.js"), "utf8");
-  assert.equal(fs.existsSync(path.join(sourceRoot, "00-userscript.js")), false, "legacy single source should be removed");
+  const mainSource = fs.readFileSync(path.join(sourceRoot, "shortcuts", "10-main.js"), "utf8");
   assert.doesNotMatch(mainSource, /function\s+setInputValue\s*\(/);
   assert.doesNotMatch(mainSource, /function\s+setTextareaValue\s*\(/);
   assert.doesNotMatch(mainSource, /function\s+makeDraggable\s*\(/);
   assert.doesNotMatch(mainSource, /data-v-9a359d1f/);
-});
-
-test("cat-tool-shortcuts hotkey router uses shared helper", () => {
-  const sourceRoot = path.join(repoRoot, "src", "cat-tool-shortcuts");
-  const manifest = JSON.parse(fs.readFileSync(path.join(sourceRoot, "manifest.json"), "utf8"));
-  assert.deepEqual(manifest.files, [
-    "00-userscript-header.js",
-    "01-iife-open.js",
-    "../shared/dom-value.js",
-    "../shared/tms-dom.js",
-    "../shared/panel.js",
-    "../shared/hotkeys.js",
-    "../shared/ui-theme.js",
-    "10-main.js",
-    "20-shortcuts.js",
-    "30-tb.js",
-    "40-search.js",
-    "50-cat-list.js",
-    "60-tags.js",
-    "../shared/clipboard.js",
-    "../shared/local-json.js",
-    "70-speller.js",
-    "80-toast.js",
-    "81-help-panel.js",
-    "90-load-log.js",
-    "99-iife-close.js",
-  ]);
-
-  const shortcutSource = fs.readFileSync(path.join(sourceRoot, "20-shortcuts.js"), "utf8");
-  assert.match(shortcutSource, /function\s+handleCtrlEnterSaveShortcut\s*\(\s*event\s*\)/);
-  assert.match(shortcutSource, /function\s+handleAltShortcut\s*\(\s*event\s*\)/);
-  assert.match(shortcutSource, /function\s+runNumberShortcut\s*\(\s*event\s*,\s*num\s*,\s*active\s*,\s*hasSelection\s*\)/);
-  assert.match(shortcutSource, /isAltShiftKey\s*\(\s*event\s*,\s*["']s["']\s*\)/i);
-  assert.match(shortcutSource, /isPlainAltKey\s*\(\s*event\s*,\s*["']h["']\s*\)/i);
-  assert.match(shortcutSource, /consumeShortcut\s*\(\s*event\s*\)/);
-  assert.doesNotMatch(shortcutSource, /e\.preventDefault\(\);\s*e\.stopImmediatePropagation\(\);/);
-});
-
-test("cat-tool-shortcuts splits feature chunks", () => {
-  const sourceRoot = path.join(repoRoot, "src", "cat-tool-shortcuts");
-  const manifest = JSON.parse(fs.readFileSync(path.join(sourceRoot, "manifest.json"), "utf8"));
-  assert.deepEqual(manifest.files, [
-    "00-userscript-header.js",
-    "01-iife-open.js",
-    "../shared/dom-value.js",
-    "../shared/tms-dom.js",
-    "../shared/panel.js",
-    "../shared/hotkeys.js",
-    "../shared/ui-theme.js",
-    "10-main.js",
-    "20-shortcuts.js",
-    "30-tb.js",
-    "40-search.js",
-    "50-cat-list.js",
-    "60-tags.js",
-    "../shared/clipboard.js",
-    "../shared/local-json.js",
-    "70-speller.js",
-    "80-toast.js",
-    "81-help-panel.js",
-    "90-load-log.js",
-    "99-iife-close.js",
-  ]);
-
-  const mainSource = fs.readFileSync(path.join(sourceRoot, "10-main.js"), "utf8");
-  assert.doesNotMatch(mainSource, /document\.addEventListener\('keydown'/);
-  assert.doesNotMatch(mainSource, /function\s+handleTbAdd\s*\(/);
-  assert.doesNotMatch(mainSource, /function\s+triggerGlobalSearch\s*\(/);
-  assert.doesNotMatch(mainSource, /function\s+clickCatCheckButton\s*\(/);
-  assert.doesNotMatch(mainSource, /function\s+insertNextTag\s*\(/);
-  assert.doesNotMatch(mainSource, /function\s+spellCheckCurrent\s*\(/);
-  assert.doesNotMatch(mainSource, /function\s+initHelpPanel\s*\(/);
 
   const chunks = {
-    "20-shortcuts.js": [/document\.addEventListener\('keydown', handleCtrlEnterSaveShortcut, true\)/, /function\s+runNumberShortcut\s*\(/],
-    "30-tb.js": [/function\s+handleTbAdd\s*\(/, /function\s+fillTbPopup\s*\(/],
-    "40-search.js": [/function\s+triggerGlobalSearch\s*\(/, /function\s+fillTmSearch\s*\(/],
-    "50-cat-list.js": [/function\s+clickCatCheckButton\s*\(/],
-    "60-tags.js": [/function\s+insertNextTag\s*\(/],
-    "70-speller.js": [/function\s+spellCheckCurrent\s*\(/, /function\s+spellCheckAll\s*\(/],
-    "80-toast.js": [/function\s+initToast\s*\(/, /function\s+showToast\s*\(/, /window\.catToast\s*=\s*showToast/],
-    "81-help-panel.js": [/function\s+initHelpPanel\s*\(/, /makeDraggable\s*\(/],
-    "90-load-log.js": [/SCRIPT_VERSION/, /로드 완료/],
+    "shortcuts/20-shortcuts.js": [/document\.addEventListener\('keydown', handleCtrlEnterSaveShortcut, true\)/, /function\s+runNumberShortcut\s*\(/],
+    "31-tb-hotkey.js": [/Backquote/],
+    "35-tb-actions.js": [/function\s+handleTbAdd\s*\(/, /function\s+fillTbPopup\s*\(/],
+    "shortcuts/40-search.js": [/function\s+triggerGlobalSearch\s*\(/, /function\s+fillTmSearch\s*\(/],
+    "shortcuts/50-cat-list.js": [/function\s+clickCatCheckButton\s*\(/],
+    "shortcuts/60-tags.js": [/function\s+insertNextTag\s*\(/],
+    "40-tms-speller.js": [/function\s+spellCheckCurrent\s*\(/, /function\s+spellCheckAll\s*\(/],
+    "shortcuts/80-toast.js": [/function\s+initToast\s*\(/, /function\s+showToast\s*\(/, /window\.catToast\s*=\s*showToast/],
+    "shortcuts/81-help-panel.js": [/function\s+initHelpPanel\s*\(/, /makeDraggable\s*\(/],
+    "shortcuts/90-load-log.js": [/SCRIPT_VERSION/, /로드 완료/],
+    "nara/20-ready.js": [/function\s+waitForReady\s*\(/],
+    "nara/30-auto-run.js": [/async\s+function\s+runAutoSpeller\s*\(/],
+    "60-nara-review.js": [/function\s+initReviewContext\s*\(/, /function\s+extractNaraResult\s*\(/],
+    "70-nara-startup.js": [/logLoaded\s*\(/, /runAutoSpeller\s*\(/],
   };
   for (const [file, patterns] of Object.entries(chunks)) {
     const source = fs.readFileSync(path.join(sourceRoot, file), "utf8");
@@ -441,45 +382,30 @@ test("cat-tool-shortcuts splits feature chunks", () => {
   }
 });
 
-test("cat-tool-shortcuts uses shared clipboard helper for speller copy", () => {
-  const sourceRoot = path.join(repoRoot, "src", "cat-tool-shortcuts");
-  const manifest = JSON.parse(fs.readFileSync(path.join(sourceRoot, "manifest.json"), "utf8"));
-  assert.deepEqual(manifest.files, [
-    "00-userscript-header.js",
-    "01-iife-open.js",
-    "../shared/dom-value.js",
-    "../shared/tms-dom.js",
-    "../shared/panel.js",
-    "../shared/hotkeys.js",
-    "../shared/ui-theme.js",
-    "10-main.js",
-    "20-shortcuts.js",
-    "30-tb.js",
-    "40-search.js",
-    "50-cat-list.js",
-    "60-tags.js",
-    "../shared/clipboard.js",
-    "../shared/local-json.js",
-    "70-speller.js",
-    "80-toast.js",
-    "81-help-panel.js",
-    "90-load-log.js",
-    "99-iife-close.js",
-  ]);
+test("cat-nara-review hotkey router and speller copy use shared helpers", () => {
+  const sourceRoot = path.join(repoRoot, "src", "cat-nara-review");
+  const shortcutSource = fs.readFileSync(path.join(sourceRoot, "shortcuts", "20-shortcuts.js"), "utf8");
+  assert.match(shortcutSource, /function\s+handleCtrlEnterSaveShortcut\s*\(\s*event\s*\)/);
+  assert.match(shortcutSource, /function\s+handleAltShortcut\s*\(\s*event\s*\)/);
+  assert.match(shortcutSource, /function\s+runNumberShortcut\s*\(\s*event\s*,\s*num\s*,\s*active\s*,\s*hasSelection\s*\)/);
+  assert.match(shortcutSource, /isAltShiftKey\s*\(\s*event\s*,\s*["']s["']\s*\)/i);
+  assert.match(shortcutSource, /isPlainAltKey\s*\(\s*event\s*,\s*["']h["']\s*\)/i);
+  assert.match(shortcutSource, /consumeShortcut\s*\(\s*event\s*\)/);
+  assert.doesNotMatch(shortcutSource, /e\.preventDefault\(\);\s*e\.stopImmediatePropagation\(\);/);
 
-  const spellerSource = fs.readFileSync(path.join(sourceRoot, "70-speller.js"), "utf8");
+  const spellerSource = fs.readFileSync(path.join(sourceRoot, "40-tms-speller.js"), "utf8");
   assert.match(spellerSource, /async\s+function\s+copyForSpellCheck\s*\(/);
-  assert.match(spellerSource, /const\s+copyPromise\s*=\s*copyTextToClipboard\s*\(/);
-  assert.match(spellerSource, /await\s+copyPromise/);
-  assert.match(spellerSource, /catch\s*\(/);
+  assert.match(spellerSource, /copyTextToClipboard\s*\(/);
   assert.doesNotMatch(spellerSource, /navigator\.clipboard\.writeText/);
 });
 
-test("cat-tool-shortcuts applies shared UI theme classes", () => {
-  const sourceRoot = path.join(repoRoot, "src", "cat-tool-shortcuts");
-  const toastSource = fs.readFileSync(path.join(sourceRoot, "80-toast.js"), "utf8");
-  const helpSource = fs.readFileSync(path.join(sourceRoot, "81-help-panel.js"), "utf8");
+test("cat-nara-review applies shared UI theme classes", () => {
+  const sourceRoot = path.join(repoRoot, "src", "cat-nara-review");
+  const exportSource = fs.readFileSync(path.join(sourceRoot, "20-export.js"), "utf8");
+  const toastSource = fs.readFileSync(path.join(sourceRoot, "shortcuts", "80-toast.js"), "utf8");
+  const helpSource = fs.readFileSync(path.join(sourceRoot, "shortcuts", "81-help-panel.js"), "utf8");
 
+  assert.match(exportSource, /injectTmsUiThemeStyles\s*\(\s*["']cat-nara-ui-theme["']/);
   assert.match(toastSource, /injectTmsUiThemeStyles\s*\(\s*["']cat-shortcuts-ui-theme["']/);
   assert.match(toastSource, /cat-shortcuts-ui-root/);
   assert.match(toastSource, /className\s*=\s*["']cat-toast tms-ui-toast cat-shortcuts-ui-root["']/);
@@ -495,51 +421,19 @@ test("cat-tool-shortcuts applies shared UI theme classes", () => {
   assert.doesNotMatch(helpSource, /#2a2a2e|#5ac8a0|#555|#333|#444/);
 });
 
-test("cat-tool-shortcuts splits UI helpers", () => {
-  const sourceRoot = path.join(repoRoot, "src", "cat-tool-shortcuts");
-  const manifest = JSON.parse(fs.readFileSync(path.join(sourceRoot, "manifest.json"), "utf8"));
-  assert.deepEqual(manifest.files, [
-    "00-userscript-header.js",
-    "01-iife-open.js",
-    "../shared/dom-value.js",
-    "../shared/tms-dom.js",
-    "../shared/panel.js",
-    "../shared/hotkeys.js",
-    "../shared/ui-theme.js",
-    "10-main.js",
-    "20-shortcuts.js",
-    "30-tb.js",
-    "40-search.js",
-    "50-cat-list.js",
-    "60-tags.js",
-    "../shared/clipboard.js",
-    "../shared/local-json.js",
-    "70-speller.js",
-    "80-toast.js",
-    "81-help-panel.js",
-    "90-load-log.js",
-    "99-iife-close.js",
-  ]);
-  assert.equal(manifest.files.includes("80-ui.js"), false, "legacy UI chunk should not be assembled");
-  assert.equal(fs.existsSync(path.join(sourceRoot, "80-ui.js")), false, "legacy UI chunk should be removed");
+test("cat-nara-review nara auto-run uses shared clipboard, DOM value, and log helpers", () => {
+  const sourceRoot = path.join(repoRoot, "src", "cat-nara-review");
+  const autoRunSource = fs.readFileSync(path.join(sourceRoot, "nara", "30-auto-run.js"), "utf8");
+  const startupSource = fs.readFileSync(path.join(sourceRoot, "70-nara-startup.js"), "utf8");
+  assert.match(autoRunSource, /await\s+readClipboardText\s*\(/);
+  assert.match(autoRunSource, /setTextareaValue\s*\(\s*textarea\s*,\s*text\s*\)/);
+  assert.match(startupSource, /logLoaded\s*\(/);
 
-  const toastSource = fs.readFileSync(path.join(sourceRoot, "80-toast.js"), "utf8");
-  assert.match(toastSource, /function\s+initToast\s*\(/);
-  assert.match(toastSource, /function\s+showToast\s*\(/);
-  assert.match(toastSource, /window\.catToast\s*=\s*showToast/);
-  assert.doesNotMatch(toastSource, /function\s+initHelpPanel\s*\(/);
-
-  const helpSource = fs.readFileSync(path.join(sourceRoot, "81-help-panel.js"), "utf8");
-  assert.match(helpSource, /function\s+initHelpPanel\s*\(/);
-  assert.match(helpSource, /makeDraggable\s*\(/);
-  assert.match(helpSource, /DOMContentLoaded/);
-  assert.doesNotMatch(helpSource, /window\.catToast\s*=\s*showToast/);
-
-  const logSource = fs.readFileSync(path.join(sourceRoot, "90-load-log.js"), "utf8");
-  assert.match(logSource, /SCRIPT_VERSION/);
-  assert.match(logSource, /로드 완료/);
-  assert.doesNotMatch(logSource, /function\s+showToast\s*\(/);
-  assert.doesNotMatch(logSource, /function\s+initHelpPanel\s*\(/);
+  const naraSources = ["51-nara-config.js", "nara/20-ready.js", "nara/30-auto-run.js", "60-nara-review.js", "70-nara-startup.js"]
+    .map((file) => fs.readFileSync(path.join(sourceRoot, file), "utf8"))
+    .join("\n");
+  assert.doesNotMatch(naraSources, /navigator\.clipboard\.readText/);
+  assert.doesNotMatch(naraSources, /Object\.getOwnPropertyDescriptor\(\s*window\.HTMLTextAreaElement\.prototype/);
 });
 
 test("cat-tool-tb uses shared helpers and splits source chunks", () => {
@@ -688,40 +582,6 @@ test("cat-tool-tb keeps large functions split into focused helpers", () => {
   ]) {
     assert.match(aiSource, new RegExp(`(?:async\\s+)?function\\s+${name}\\s*\\(`), `${name} exists`);
   }
-});
-
-test("nara-speller-auto uses shared clipboard and DOM value helpers", () => {
-  const sourceRoot = path.join(repoRoot, "src", "nara-speller-auto");
-  const manifest = JSON.parse(fs.readFileSync(path.join(sourceRoot, "manifest.json"), "utf8"));
-  assert.deepEqual(manifest.files, [
-    "00-userscript-header.js",
-    "01-iife-open.js",
-    "../shared/dom-value.js",
-    "../shared/clipboard.js",
-    "../shared/local-json.js",
-    "../shared/log.js",
-    "10-main.js",
-    "20-ready.js",
-    "30-auto-run.js",
-    "40-review.js",
-    "90-startup.js",
-    "99-iife-close.js",
-  ]);
-
-  assert.equal(fs.existsSync(path.join(sourceRoot, "00-userscript.js")), false, "legacy single source should be removed");
-
-  const autoRunSource = fs.readFileSync(path.join(sourceRoot, "30-auto-run.js"), "utf8");
-  const startupSource = fs.readFileSync(path.join(sourceRoot, "90-startup.js"), "utf8");
-  assert.match(autoRunSource, /await\s+readClipboardText\s*\(/);
-  assert.match(autoRunSource, /setTextareaValue\s*\(\s*textarea\s*,\s*text\s*\)/);
-  assert.match(startupSource, /logLoaded\s*\(/);
-
-  const localSources = manifest.files
-    .filter((file) => !file.startsWith("../shared/"))
-    .map((file) => fs.readFileSync(path.join(sourceRoot, file), "utf8"))
-    .join("\n");
-  assert.doesNotMatch(localSources, /navigator\.clipboard\.readText/);
-  assert.doesNotMatch(localSources, /Object\.getOwnPropertyDescriptor\(\s*window\.HTMLTextAreaElement\.prototype/);
 });
 
 test("tms-api-logger-debug is managed through source chunks", () => {

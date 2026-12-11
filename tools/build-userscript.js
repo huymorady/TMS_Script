@@ -10,9 +10,7 @@ const USERSCRIPT_TARGETS = [
   { name: "cat-nara-review", sourceDir: path.join("src", "cat-nara-review"), target: "cat-nara-review.user.js" },
   { name: "cat-tool-chat", sourceDir: path.join("src", "cat-tool-chat"), target: "cat-tool-chat.user.js" },
   { name: "cat-tool-lookup", sourceDir: path.join("src", "cat-tool-lookup"), target: "cat-tool-lookup.user.js" },
-  { name: "cat-tool-shortcuts", sourceDir: path.join("src", "cat-tool-shortcuts"), target: "cat-tool-shortcuts.user.js" },
   { name: "cat-tool-tb", sourceDir: path.join("src", "cat-tool-tb"), target: "cat-tool-tb.user.js" },
-  { name: "nara-speller-auto", sourceDir: path.join("src", "nara-speller-auto"), target: "nara-speller-auto.user.js" },
   { name: "tms-api-logger-debug", sourceDir: path.join("src", "tms-api-logger-debug"), target: "tms-api-logger-debug.user.js" },
 ];
 
@@ -35,7 +33,6 @@ function getAllowedSourceRoots(sourceRoot) {
   return [
     root,
     path.resolve(root, "..", "shared"),
-    ...(path.basename(root) === "cat-nara-review" ? [path.resolve(root, "..", "cat-tool-shortcuts"), path.resolve(root, "..", "nara-speller-auto")] : []),
   ];
 }
 
