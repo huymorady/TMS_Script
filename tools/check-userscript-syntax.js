@@ -5,6 +5,7 @@ const path = require("node:path");
 const repoRoot = path.resolve(__dirname, "..");
 
 const USERSCRIPTS = [
+  "cat-nara-review.user.js",
   "cat-tool-chat.user.js",
   "cat-tool-lookup.user.js",
   "cat-tool-shortcuts.user.js",

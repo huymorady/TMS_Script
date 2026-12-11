@@ -17,11 +17,12 @@ const {
 } = require("./check-userscript-syntax.js");
 
 const USERSCRIPTS = [
+  { file: "cat-nara-review.user.js", match: "https://nara-speller.co.kr/*", runAt: "document-idle" },
   { file: "cat-tool-chat.user.js", match: "https://tms.skyunion.net/*", runAt: "document-end" },
   { file: "cat-tool-lookup.user.js", match: "https://tms.skyunion.net/*", runAt: "document-idle" },
   { file: "cat-tool-shortcuts.user.js", match: "https://tms.skyunion.net/*", runAt: "document-start" },
   { file: "cat-tool-tb.user.js", match: "https://tms.skyunion.net/*", runAt: "document-idle" },
-  { file: "nara-speller-auto.user.js", match: "https://nara-speller.co.kr/speller/*", runAt: "document-idle" },
+  { file: "nara-speller-auto.user.js", match: "https://nara-speller.co.kr/*", runAt: "document-idle" },
   { file: "tms-api-logger-debug.user.js", match: "https://tms.skyunion.net/*", runAt: "document-start" },
 ];
 
@@ -78,13 +79,22 @@ function parseHeader(file) {
 test("root userscript headers follow one metadata standard", () => {
   for (const script of USERSCRIPTS) {
     const { entries, meta } = parseHeader(script.file);
-    assert.deepEqual(entries.map(([key]) => key), HEADER_ORDER, `${script.file} header order`);
+    if (script.file === 'cat-nara-review.user.js') {
+      assert.deepEqual(entries.filter(([k]) => k === 'match').map(([,v]) => v), ['https://tms.skyunion.net/*', 'https://nara-speller.co.kr/*']);
+      assert.deepEqual(entries.filter(([k]) => k === 'grant').map(([,v]) => v), ['GM.getValue', 'GM.setValue', 'GM.listValues', 'GM.deleteValue']);
+      assert.equal(meta['run-at'], 'document-idle');
+      assert.equal(meta.connect, undefined);
+      continue;
+    }
+    const bridge = ['cat-tool-shortcuts.user.js', 'nara-speller-auto.user.js'].includes(script.file);
+    assert.deepEqual(entries.map(([key]) => key), bridge ? [...HEADER_ORDER, 'connect'] : HEADER_ORDER, `${script.file} header order`);
+    if (bridge) assert.equal(meta.connect, '127.0.0.1');
     assert.equal(meta.namespace, "https://github.com/huymorady/TMS_Script", `${script.file} namespace`);
     assert.equal(meta.match, script.match, `${script.file} match`);
     assert.equal(meta.updateURL, `https://raw.githubusercontent.com/huymorady/TMS_Script/main/${script.file}`);
     assert.equal(meta.downloadURL, `https://raw.githubusercontent.com/huymorady/TMS_Script/main/${script.file}`);
     assert.equal(meta["run-at"], script.runAt, `${script.file} run-at`);
-    assert.equal(meta.grant, "none", `${script.file} grant`);
+    assert.equal(meta.grant, bridge ? "GM_xmlhttpRequest" : "none", `${script.file} grant`);
   }
 });
 
@@ -320,6 +330,7 @@ test("cat-tool-shortcuts uses shared DOM value and panel helpers", () => {
     "50-cat-list.js",
     "60-tags.js",
     "../shared/clipboard.js",
+    "../shared/local-json.js",
     "70-speller.js",
     "80-toast.js",
     "81-help-panel.js",
@@ -351,6 +362,7 @@ test("cat-tool-shortcuts hotkey router uses shared helper", () => {
     "50-cat-list.js",
     "60-tags.js",
     "../shared/clipboard.js",
+    "../shared/local-json.js",
     "70-speller.js",
     "80-toast.js",
     "81-help-panel.js",
@@ -385,6 +397,7 @@ test("cat-tool-shortcuts splits feature chunks", () => {
     "50-cat-list.js",
     "60-tags.js",
     "../shared/clipboard.js",
+    "../shared/local-json.js",
     "70-speller.js",
     "80-toast.js",
     "81-help-panel.js",
@@ -435,6 +448,7 @@ test("cat-tool-shortcuts uses shared clipboard helper for speller copy", () => {
     "50-cat-list.js",
     "60-tags.js",
     "../shared/clipboard.js",
+    "../shared/local-json.js",
     "70-speller.js",
     "80-toast.js",
     "81-help-panel.js",
@@ -444,7 +458,8 @@ test("cat-tool-shortcuts uses shared clipboard helper for speller copy", () => {
 
   const spellerSource = fs.readFileSync(path.join(sourceRoot, "70-speller.js"), "utf8");
   assert.match(spellerSource, /async\s+function\s+copyForSpellCheck\s*\(/);
-  assert.match(spellerSource, /await\s+copyTextToClipboard\s*\(/);
+  assert.match(spellerSource, /const\s+copyPromise\s*=\s*copyTextToClipboard\s*\(/);
+  assert.match(spellerSource, /await\s+copyPromise/);
   assert.match(spellerSource, /catch\s*\(/);
   assert.doesNotMatch(spellerSource, /navigator\.clipboard\.writeText/);
 });
@@ -486,6 +501,7 @@ test("cat-tool-shortcuts splits UI helpers", () => {
     "50-cat-list.js",
     "60-tags.js",
     "../shared/clipboard.js",
+    "../shared/local-json.js",
     "70-speller.js",
     "80-toast.js",
     "81-help-panel.js",
@@ -669,10 +685,12 @@ test("nara-speller-auto uses shared clipboard and DOM value helpers", () => {
     "01-iife-open.js",
     "../shared/dom-value.js",
     "../shared/clipboard.js",
+    "../shared/local-json.js",
     "../shared/log.js",
     "10-main.js",
     "20-ready.js",
     "30-auto-run.js",
+    "40-review.js",
     "90-startup.js",
     "99-iife-close.js",
   ]);

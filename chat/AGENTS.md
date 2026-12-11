@@ -28,7 +28,7 @@
 - 큰 흐름이 바뀌면 `docs/architecture-overview.md`도 갱신한다.
 - 해결한 이슈는 `docs/known-issues.md`의 해결 섹션으로 옮긴다.
 - 문서 이동 후에는 `rg "docs/|architecture-overview|section-reference|known-issues|source-navigation"`로 오래된 링크를 확인한다.
-- `test_v31.js`, `browser_use_handoff.md` 같은 루트의 ignored 로컬 하네스는 명시 요청 없이는 정식 문서 허브로 편입하지 않는다.
+- 프로젝트 루트 기준 `체크용 문서/test_v31.js`, `체크용 문서/browser_use_handoff.md` 같은 로컬 검증 자료는 명시 요청 없이는 정식 문서 허브로 편입하지 않는다.
 
 ## 검증
 - 기본 검증: `npm run verify`

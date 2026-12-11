@@ -13,6 +13,7 @@
     "50-cat-list.js",
     "60-tags.js",
     "../shared/clipboard.js",
+    "../shared/local-json.js",
     "70-speller.js",
     "80-toast.js",
     "81-help-panel.js",

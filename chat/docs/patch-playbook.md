@@ -14,7 +14,7 @@
 작업 루트:
 
 ```text
-C:\Users\irisd\OneDrive\AI_Work\.codex_tmp\TMS_Script_review
+C:\Users\irisd\LocalVault\AI_Work\.codex_tmp\TMS_Script_review
 ```
 
 처음 확인할 문서:

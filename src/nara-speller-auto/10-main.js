@@ -1,8 +1,8 @@
-  const SCRIPT_VERSION = '1.2';
+  const SCRIPT_VERSION = '1.5';
   const LOG_PREFIX = '[맞춤법 자동검사]';
   const AUTO_MODE_PARAM = 'auto';
   const AUTO_MODE_VALUE = 'true';
-  const READY_TIMEOUT_MS = 5000;
+  const READY_TIMEOUT_MS = 15000;
   const SUBMIT_DELAY_MS = 300;
 
   function isAutoMode() {

@@ -108,3 +108,15 @@ npm run verify
 ```powershell
 npm run test:local
 ```
+
+## 나라 검사 기록 연결 (2026-11-05)
+
+- CAT 단축키 v7.2와 나라 v1.5는 `local-json.js`를 사용한다. 두 스크립트만 `@grant GM_xmlhttpRequest`, `@connect 127.0.0.1`을 사용하며 `connect`는 `grant` 뒤에 둔다. 나라의 match는 입력·결과 및 SPA 이동을 포함하도록 `https://nara-speller.co.kr/*`이다.
+- `src/nara-speller-auto/40-review.js`가 검사 ID 유지, 결과 DOM 파싱, 수집 상태를 소유한다. 원문과 세그먼트 수집은 `src/cat-tool-shortcuts/70-speller.js`에 둔다.
+- 로컬 수신기와 출력 CLI는 `tools/nara-review-cli.js`. 설치 및 범위는 [사용 안내](nara-segment-review.md)를 따른다.
+
+## 브라우저 통합본
+
+`cat-nara-review.user.js` v2.4은 CAT 단축키와 나라 검사를 한 Tampermonkey 저장소로 연결한다. 기존 두 스크립트를 비활성화하고 통합본만 사용한다. 두 사이트 match와 GM.getValue/GM.setValue/GM.listValues만 사용하며 localhost 및 네트워크 권한은 없다. `src/cat-nara-review/manifest.json`은 기존 단축키와 자동 입력 chunk를 재사용한다. 빌더는 이 폴더에 한해 해당 두 형제 폴더 참조를 허용한다. JSON/CSV 내보내기는 브라우저 Blob 다운로드다. 통합본은 아직 공개 배포하지 않아 원격 업데이트 URL을 넣지 않았다.
+
+통합본의 TB 키 선처리는 `31-tb-hotkey.js`, TB 팝업 처리는 `35-tb-actions.js`가 담당한다. 독립 구버전의 TB chunk는 보존한다.

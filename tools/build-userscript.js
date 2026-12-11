@@ -7,6 +7,7 @@ const REPO_ROOT = path.resolve(__dirname, "..");
 const WATCH_DEBOUNCE_MS = 120;
 
 const USERSCRIPT_TARGETS = [
+  { name: "cat-nara-review", sourceDir: path.join("src", "cat-nara-review"), target: "cat-nara-review.user.js" },
   { name: "cat-tool-chat", sourceDir: path.join("src", "cat-tool-chat"), target: "cat-tool-chat.user.js" },
   { name: "cat-tool-lookup", sourceDir: path.join("src", "cat-tool-lookup"), target: "cat-tool-lookup.user.js" },
   { name: "cat-tool-shortcuts", sourceDir: path.join("src", "cat-tool-shortcuts"), target: "cat-tool-shortcuts.user.js" },
@@ -34,6 +35,7 @@ function getAllowedSourceRoots(sourceRoot) {
   return [
     root,
     path.resolve(root, "..", "shared"),
+    ...(path.basename(root) === "cat-nara-review" ? [path.resolve(root, "..", "cat-tool-shortcuts"), path.resolve(root, "..", "nara-speller-auto")] : []),
   ];
 }
 

@@ -59,3 +59,7 @@ chat 적용은 별도 브리지 방식이다. `src/cat-tool-chat/manifest.json`�
 예외: `ui-theme.js`는 스크립트별 화면 문자열이나 업무 UI 구조를 넣지 않고, 여러 팝업이 공유할 수 있는 낮은 수준의 시각 토큰과 class 기반 CSS 조각만 제공한다.
 
 위 항목은 스크립트마다 위험도가 달라서, 별도 테스트와 문서가 준비된 뒤 2차 공통화에서 다룬다.
+
+## 로컬 JSON 통신
+
+`local-json.js`는 명시적으로 권한을 받은 `GM_xmlhttpRequest`로 JSON을 송수신한다. URL, 데이터, 실패 시 동작은 호출 스크립트가 소유한다. `cat-tool-shortcuts`와 `nara-speller-auto`의 나라 검사 기록 연결에 사용한다.

@@ -4,10 +4,12 @@
     "01-iife-open.js",
     "../shared/dom-value.js",
     "../shared/clipboard.js",
+    "../shared/local-json.js",
     "../shared/log.js",
     "10-main.js",
     "20-ready.js",
     "30-auto-run.js",
+    "40-review.js",
     "90-startup.js",
     "99-iife-close.js"
   ]

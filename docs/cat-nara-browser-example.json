@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 2,
+  "exportedAt": "2026-11-05T06:21:53.198Z",
+  "records": [
+    {
+      "id": "a8fb7aa1-b0be-4918-b315-42520c00c3a4",
+      "schemaVersion": 2,
+      "createdAt": "2026-11-05T00:00:00.000Z",
+      "projectId": "demo",
+      "fileId": "demo-browser",
+      "segmentId": "1",
+      "segmentNumber": "123",
+      "displayIndex": "1",
+      "source": "今天天气很好。明天见。",
+      "translation": "오늘은 날씨가 조아요. 내일 뵈요.",
+      "status": "complete",
+      "result": {
+        "checkedText": "오늘은 날씨가 조아요. 내일 뵈요.",
+        "errorCount": 2,
+        "errors": [
+          {
+            "original": "조아요",
+            "suggestions": [
+              "좋아요",
+              "죄어요"
+            ],
+            "help": "소리 나는 대로 표기하여 받침을 빠뜨리고 쓰셨습니다. 아니면 사투리에서 이중모음으로 발음하지 않아 표기까지 혼동한 예로 '죄다'가 바른 기본형이니 어간은 '죄-'로 써야 합니다."
+          },
+          {
+            "original": "뵈요",
+            "suggestions": [
+              "봬요",
+              "봐요"
+            ],
+            "help": "'ㅚ'와 'ㅙ'는 발음이 유사하여 잘못 쓰기 쉽습니다."
+          }
+        ]
+      },
+      "updatedAt": "2026-11-05T06:21:53.187Z"
+    }
+  ]
+}
