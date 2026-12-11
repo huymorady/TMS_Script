@@ -9,18 +9,23 @@
       return;
     }
 
-    const lines = raw.split('\n').map(l => l.trim()).filter(l => l.startsWith('|'));
-    if (lines.length < 2) {
+    const rows = parseTableRows(raw);
+    if (rows.length < 2) {
       document.getElementById('cat-lookup-status').textContent = '⚠ 유효한 테이블을 찾을 수 없습니다.';
       return;
     }
 
-    // 헤더 행에서 열 인덱스 자동 감지 (별칭 + 괄호 부가정보 허용)
-    const headerCells = splitCells(lines[0]);
+    // 헤더 행에서 열 인덱스 자동 감지 (별칭 + 괄호 부가정보 + 대소문자 무시)
+    const headerCells = rows[0];
+    let keyIdx = -1;
     let srcIdx = -1;
     let tgtIdx = -1;
 
     for (let i = 0; i < headerCells.length; i++) {
+      if (keyIdx === -1 && matchHeaderAlias(headerCells[i], HEADER_ALIASES.KEY)) {
+        keyIdx = i;
+        continue;
+      }
       if (srcIdx === -1 && matchHeaderAlias(headerCells[i], HEADER_ALIASES.SOURCE)) {
         srcIdx = i;
         continue;
@@ -39,10 +44,9 @@
     }
 
     let parsed = 0;
-    const newData = {};
 
-    for (let i = 1; i < lines.length; i++) {
-      const cells = splitCells(lines[i]);
+    for (let i = 1; i < rows.length; i++) {
+      const cells = rows[i];
 
       // 마크다운 정렬 구분선(:---, ---:, :---:)만 건너뛰기
       if (cells.length > 0 && cells.every(c => /^:?-{3,}:?$/.test(c))) continue;
@@ -50,28 +54,42 @@
       if (cells.length > Math.max(srcIdx, tgtIdx)) {
         const source = unescapeCell(cells[srcIdx]);
         const target = unescapeCell(cells[tgtIdx]);
+        const key = (keyIdx !== -1 && cells.length > keyIdx) ? unescapeCell(cells[keyIdx]).trim() : '';
 
-        if (source && target) {
-          newData[source] = target;
+        if (source && normalize(source) && target && target.trim()) {
+          registerEntry(source, target, key);
           parsed++;
         }
       }
     }
 
-    // 기존 데이터에 추가
-    Object.assign(lookupData, newData);
-    dataCount = Object.keys(lookupData).length;
     rebuildIndex();
     saveToSession();
 
+    const conflictCount = Object.keys(conflictData).length;
+    const headerSummary = `원문="${headerCells[srcIdx]}", 번역문="${headerCells[tgtIdx]}"`
+      + (keyIdx !== -1 ? `, 키="${headerCells[keyIdx]}"` : '');
+
     document.getElementById('cat-lookup-count').textContent = dataCount;
-    document.getElementById('cat-lookup-status').textContent =
-      `✅ ${parsed}건 파싱 완료 (총 ${dataCount}건 저장) — 원문="${headerCells[srcIdx]}", 번역문="${headerCells[tgtIdx]}"`;
+    if (conflictCount > 0) {
+      const conflictNote = Object.keys(keyedData).length > 0
+        ? `중복 원문 충돌 ${conflictCount}건 (키 미일치 시 자동 매칭 제외)`
+        : `중복 원문 충돌 ${conflictCount}건 (자동 매칭 제외)`;
+      document.getElementById('cat-lookup-status').textContent =
+        `⚠️ ${parsed}건 파싱 완료 (총 ${dataCount}건 저장, ${conflictNote}) — ${headerSummary}`;
+    } else {
+      document.getElementById('cat-lookup-status').textContent =
+        `✅ ${parsed}건 파싱 완료 (총 ${dataCount}건 저장) — ${headerSummary}`;
+    }
 
     updatePreview();
 
-    console.log(`${LOG_PREFIX} ${parsed}건 파싱, 총 ${dataCount}건 저장 (헤더: "${headerCells[srcIdx]}" / "${headerCells[tgtIdx]}")`);
-    if (window.catToast) window.catToast(`📋 ${parsed}건 파싱 완료 (총 ${dataCount}건)`);
+    console.log(`${LOG_PREFIX} ${parsed}건 파싱, 총 ${dataCount}건 저장, 중복 충돌 ${conflictCount}건 (${headerSummary})`);
+    if (window.catToast) {
+      window.catToast(conflictCount > 0
+        ? `⚠️ ${parsed}건 파싱 완료 (총 ${dataCount}건, 중복 충돌 ${conflictCount}건)`
+        : `📋 ${parsed}건 파싱 완료 (총 ${dataCount}건)`);
+    }
   }
 
   // ═══════════════════════════════════════
@@ -79,7 +97,7 @@
   // ═══════════════════════════════════════
 
   function insertCurrent() {
-    if (dataCount === 0) {
+    if (dataCount === 0 && Object.keys(conflictData).length === 0) {
       console.log(`${LOG_PREFIX} 저장된 데이터가 없습니다.`);
       return;
     }
@@ -96,15 +114,24 @@
       return;
     }
 
-    const translation = findTranslation(sourceText);
-    if (!translation) {
+    const rowKey = findRowKeyForTextarea(active);
+    const resolved = resolveTranslation(sourceText, rowKey);
+    if (resolved.status === 'conflict') {
+      const preview = sourceText.replace(/\s+/g, ' ').substring(0, 20);
+      console.warn(`${LOG_PREFIX} 중복 원문 충돌 (후보 ${resolved.targets.length}건): "${sourceText}"`, resolved.targets);
+      if (window.catToast) {
+        window.catToast(`⚠️ 중복 원문 충돌 (후보 ${resolved.targets.length}건): "${preview}"`);
+      }
+      return;
+    }
+    if (resolved.status !== 'match') {
       console.log(`${LOG_PREFIX} 매칭 실패: "${sourceText}"`);
       if (window.catToast) window.catToast(`❌ 매칭 실패: "${sourceText.substring(0, 20)}..."`);
       return;
     }
 
-    setTextareaValue(active, convertTranslationForOrigin(translation, sourceText));
-    console.log(`${LOG_PREFIX} 매칭 삽입: "${sourceText}" → "${translation}"`);
+    setTextareaValue(active, convertTranslationForOrigin(resolved.translation, sourceText));
+    console.log(`${LOG_PREFIX} 매칭 삽입: "${sourceText}" → "${resolved.translation}"`);
     if (window.catToast) window.catToast('✅ 매칭 삽입 완료');
   }
 
@@ -120,7 +147,8 @@
     const targets = [...row.querySelectorAll('.info-row .editContainer textarea.n-input__textarea-el')]
       .filter(el => el.closest('.string-item') === row && !el.closest('.translation-note'));
     if (sources.length !== 1 || targets.length !== 1) return null;
-    return { id, source: sources[0], textarea: targets[0] };
+    const rowKey = (row.getAttribute('id') || '').trim();
+    return { id, rowKey, source: sources[0], textarea: targets[0] };
   }
 
   function lookupFileContext() {
@@ -168,7 +196,7 @@
   }
 
   async function insertAll() {
-    if (bulkInsertRunning || dataCount === 0) return;
+    if (bulkInsertRunning || (dataCount === 0 && Object.keys(conflictData).length === 0)) return;
     bulkInsertRunning = true;
     const stats = { inserted: 0, existing: 0, unmatched: 0, unavailable: 0, failed: 0, conflict: 0 };
     const status = document.getElementById('cat-lookup-status');
@@ -191,15 +219,30 @@
         seen.add(fields.id);
         if (fields.textarea.value.trim()) { stats.existing++; continue; }
         const sourceText = fields.source.textContent.trim();
-        const translation = sourceText && findTranslation(sourceText);
-        if (typeof translation !== 'string' || !translation) { stats.unmatched++; continue; }
-        plan.push({ id: fields.id, sourceText, value: convertTranslationForOrigin(translation, sourceText) });
+        const resolved = sourceText ? resolveTranslation(sourceText, fields.rowKey) : { status: 'none' };
+        if (resolved.status === 'conflict') {
+          stats.conflict++;
+          console.warn(`${LOG_PREFIX} #${fields.id} 중복 원문 충돌로 건너뜀: "${sourceText.replace(/\s+/g, ' ').substring(0, 40)}"`);
+          continue;
+        }
+        if (resolved.status !== 'match' || typeof resolved.translation !== 'string' || !resolved.translation) {
+          stats.unmatched++;
+          continue;
+        }
+        plan.push({
+          id: fields.id,
+          rowKey: fields.rowKey,
+          matchedByKey: resolved.matchedByKey,
+          sourceText,
+          value: convertTranslationForOrigin(resolved.translation, sourceText),
+        });
       }
       const currentTarget = item => {
         if (lookupFileContext().key !== context.key) throw new Error('작업 파일이 변경되어 중단했습니다.');
         const fields = lookupRowById(item.id);
         if (!fields || fields.textarea.disabled || fields.textarea.readOnly
             || fields.source.textContent.trim() !== item.sourceText) return null;
+        if (item.matchedByKey && fields.rowKey !== item.rowKey) return null;
         // A refresh may already show our saved value; never replace another edit.
         return !fields.textarea.value.trim() || fields.textarea.value === item.value ? fields : null;
       };
@@ -211,6 +254,7 @@
         const before = await readLookupSegment(context, item.id);
         if (!currentTarget(item)) { stats.conflict++; continue; }
         if (before.origin_string?.trim() !== item.sourceText
+            || (item.matchedByKey && before.context != null && String(before.context).trim() !== item.rowKey)
             || (before.active_result.result !== '' && before.active_result.result !== item.value)) {
           stats.conflict++;
           continue;

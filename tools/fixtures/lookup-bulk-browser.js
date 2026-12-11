@@ -28,18 +28,25 @@
     document.body.innerHTML = '<input id="focus-anchor"><div id="cat-lookup-status"></div>';
     server = new Map(); networkCalls = 0; posts = 0; rejectReads = false; staleWrites = false;
     lookupData = {};
+    normalizedIndex = {};
+    conflictData = {};
+    keyedData = {};
+    keyedConflicts = {};
     dataCount = 0;
   }
-  function row(id, source, value = '') {
+  function row(id, source, value = '', contextKey = '') {
     const item = document.createElement('div');
     item.className = 'string-item';
     item.dataset.key = `123stringItem${id}`;
+    if (contextKey) item.id = contextKey;
     item.innerHTML = '<div data-type="origin_string" class="origin_string"></div>'
       + '<div class="info-row"><div class="editContainer"><textarea class="n-input__textarea-el" placeholder="请输入译文"></textarea></div></div>';
     item.querySelector('.origin_string').textContent = source;
     item.querySelector('textarea').value = value;
     document.body.append(item);
-    server.set(String(id), {id,project:'128',file:'31976',project_id:128,file_id:31976,target_language_id:27,origin_string:source,active_result:{result:value}});
+    const record = {id,project:'128',file:'31976',project_id:128,file_id:31976,target_language_id:27,origin_string:source,active_result:{result:value}};
+    if (contextKey) record.context = contextKey;
+    server.set(String(id), record);
     return item;
   }
   function data(entries) { lookupData = entries; dataCount = Object.keys(entries).length; rebuildIndex(); }
@@ -170,6 +177,80 @@
     delete server.get('1').target_language_id;
     server.get('1').target_language = 27;
     check((await insertAll()).inserted === 1, 'list serializer no longer accepted');
+    cases++;
+
+    // Case 12: Multiline quoted markdown table parsed via parseInput + bulk insertAll
+    reset();
+    const panelWrap12 = document.createElement('div');
+    panelWrap12.innerHTML = '<textarea id="cat-lookup-input"></textarea><span id="cat-lookup-count">0</span><div id="cat-lookup-preview"></div>';
+    document.body.append(panelWrap12);
+    const multiSource = '尊敬的馆长：\n系统检测到"异常"操作。\n\n请立即停止。';
+    const expectedMultiTarget = '\n\n관장님, 안녕하세요.\n시스템에서 "비정상" 활동이 감지되었습니다.\n\n즉시 중단해 주세요.\n';
+    const multiRow = row(1, multiSource);
+    document.getElementById('cat-lookup-input').value = [
+      '| No. | 원문 | 번역문 | 검수 메모 |',
+      '| --- | --- | --- | --- |',
+      '| 1 | "\n\n尊敬的馆长：\n系统检测到""异常""操作。\n\n请立即停止。\n" | "\n\n관장님, 안녕하세요.\n시스템에서 ""비정상"" 활동이 감지되었습니다.\n\n즉시 중단해 주세요.\n" | - |',
+    ].join('\n');
+    parseInput();
+    const multiStats = await insertAll();
+    check(multiStats.inserted === 1 && multiStats.conflict === 0 && posts === 1, 'multiline insertAll failed');
+    check(multiRow.querySelector('textarea').value === expectedMultiTarget, 'multiline textarea value mismatch');
+    check(server.get('1').active_result.result === expectedMultiTarget, 'multiline server draft mismatch');
+    cases++;
+
+    // Case 13: Duplicate-source conflict skipped in insertAll and blocked in insertCurrent (Alt+W)
+    reset();
+    const panelWrap13 = document.createElement('div');
+    panelWrap13.innerHTML = '<textarea id="cat-lookup-input"></textarea><span id="cat-lookup-count">0</span><div id="cat-lookup-preview"></div>';
+    document.body.append(panelWrap13);
+    const toasts13 = [];
+    window.catToast = msg => toasts13.push(msg);
+    const dupRow1 = row(1, '请您停止违规操作！');
+    const dupRow2 = row(2, '请您停止违规操作！');
+    const safeRow = row(3, '通用提示');
+    document.getElementById('cat-lookup-input').value = [
+      '| No. | 원문 | 번역문 |',
+      '| --- | --- | --- |',
+      '| 1 | 请您停止违规操作！ | 비인가 프로그램 중단 안내 |',
+      '| 2 | 请您停止违规操作！ | 계정 공유 중단 안내 |',
+      '| 3 | 通用提示 | 공통 안내 |',
+      '| 4 | 通用提示 | 공통 안내 |',
+    ].join('\n');
+    parseInput();
+    check(document.getElementById('cat-lookup-preview').textContent.includes('중복 원문 충돌'), 'preview missing conflict warning');
+    const dupStats = await insertAll();
+    check(dupStats.inserted === 1 && dupStats.conflict === 2 && posts === 1 && networkCalls === 3, `duplicate conflict stats mismatch: ${JSON.stringify({dupStats, posts, networkCalls})}`);
+    check(dupRow1.querySelector('textarea').value === '' && dupRow2.querySelector('textarea').value === '', 'conflicted row was overwritten');
+    check(safeRow.querySelector('textarea').value === '공통 안내', 'non-conflicting row not inserted');
+    toasts13.length = 0;
+    dupRow1.querySelector('textarea').focus();
+    insertCurrent();
+    check(dupRow1.querySelector('textarea').value === '', 'Alt+W wrote conflicted duplicate');
+    check(toasts13.some(t => t.includes('⚠️ 중복 원문 충돌')), `Alt+W missing conflict toast: ${JSON.stringify(toasts13)}`);
+    delete window.catToast;
+    cases++;
+
+    // Case 14: Optional Text_key disambiguation in real DOM (.string-item[id]) + fallback conflict skip
+    reset();
+    const panelWrap14 = document.createElement('div');
+    panelWrap14.innerHTML = '<textarea id="cat-lookup-input"></textarea><span id="cat-lookup-count">0</span><div id="cat-lookup-preview"></div>';
+    document.body.append(panelWrap14);
+    const keyRow1 = row(1, '请您停止违规操作！', '', 'MAIL_WARN_1');
+    const keyRow2 = row(2, '请您停止违规操作！', '', 'MAIL_WARN_2');
+    const noKeyRow = row(3, '请您停止违规操作！');
+    document.getElementById('cat-lookup-input').value = [
+      '| Text_key | 원문 | 번역문 |',
+      '| --- | --- | --- |',
+      '| MAIL_WARN_1 | 请您停止违规操作！ | 경고 1번 번역 |',
+      '| MAIL_WARN_2 | 请您停止违规操作！ | 경고 2번 번역 |',
+    ].join('\n');
+    parseInput();
+    const keyedStats = await insertAll();
+    check(keyedStats.inserted === 2 && keyedStats.conflict === 1 && posts === 2, `keyed disambiguation stats mismatch: ${JSON.stringify({keyedStats, posts})}`);
+    check(keyRow1.querySelector('textarea').value === '경고 1번 번역', 'keyRow1 mismatch');
+    check(keyRow2.querySelector('textarea').value === '경고 2번 번역', 'keyRow2 mismatch');
+    check(noKeyRow.querySelector('textarea').value === '', 'unkeyed duplicate row was written');
     cases++;
     document.body.innerHTML = '';
     const result = document.createElement('pre'); result.id = 'test-result';

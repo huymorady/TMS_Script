@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CAT Tool - 번역 조회 팝업
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      3.5.2
+// @version      3.6.0
 // @description  Alt+Q → 팝업 열기/닫기 / Alt+W → 현재 세그먼트 매칭 삽입 / Alt+Shift+W → 현재 로드된 행 초안 저장/삽입
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-lookup.user.js
@@ -369,7 +369,7 @@ ${buildTmsUiThemeVars(rootSelector)}
   //  상수 정의
   // ═══════════════════════════════════════
 
-  const SCRIPT_VERSION = '3.5.2';
+  const SCRIPT_VERSION = '3.6.0';
   const LOG_PREFIX = '[번역 조회]';
 
   // DOM 셀렉터
@@ -382,9 +382,10 @@ ${buildTmsUiThemeVars(rootSelector)}
   // sessionStorage 키
   const STORAGE_KEY = 'cat-lookup-data';
 
-  // 헤더 별칭 (괄호 안 부가정보 — 예: "(zh-CN)", "(ko-KR)" — 는 자동 제거 후 비교)
+  // 헤더 별칭 (괄호 안 부가정보 — 예: "(zh-CN)", "(ko-KR)" — 는 자동 제거 후 대소문자 무시 비교)
   // 배열의 첫 번째 원소가 "대표 이름"으로 미리보기 등 UI에 표시됨
   const HEADER_ALIASES = {
+    KEY: ['Text_key', 'Text key', 'key', 'String ID', 'String_ID', '源字符串ID'],
     SOURCE: ['원문'],
     TARGET: ['번역문', '최종 수정안', '최종 번역문', '수정안'],
   };
@@ -407,13 +408,110 @@ ${buildTmsUiThemeVars(rootSelector)}
   }
 
   /**
+   * 마크다운 표 원문에서 논리 행(셀 배열) 목록을 추출.
+   *
+   * - 줄 시작(앞 공백 무시)이 '|'인 행만 표 행으로 인식 (표 앞뒤 문단·빈 줄 무시)
+   * - 셀이 '"'로 시작하면 따옴표 셀로 취급해 내부의 실제 줄바꿈(\n), 빈 줄, '|',
+   *   CSV 이스케이프("")를 하나의 셀로 유지
+   * - 마크다운 파이프 이스케이프(\|)는 리터럴 '|'로 복원
+   * - 단일 행 마크다운 표와 100% 호환
+   */
+  function parseTableRows(raw) {
+    const text = String(raw || '').replace(/\r\n?/g, '\n');
+    const rows = [];
+    const len = text.length;
+    let i = 0;
+
+    while (i < len) {
+      while (i < len && (text[i] === ' ' || text[i] === '\t')) i++;
+      if (i >= len) break;
+      if (text[i] === '\n') { i++; continue; }
+
+      if (text[i] !== '|') {
+        while (i < len && text[i] !== '\n') i++;
+        if (i < len && text[i] === '\n') i++;
+        continue;
+      }
+
+      i++; // 선두 '|' 소비
+      const cells = [];
+
+      while (i < len) {
+        while (i < len && (text[i] === ' ' || text[i] === '\t')) i++;
+        if (i >= len) break;
+        if (text[i] === '\n') { i++; break; }
+
+        let cell = '';
+        let inQuotes = false;
+
+        if (text[i] === '"') {
+          inQuotes = true;
+          cell += '"';
+          i++;
+        }
+
+        while (i < len) {
+          const ch = text[i];
+
+          if (inQuotes) {
+            if (ch === '"') {
+              if (i + 1 < len && text[i + 1] === '"') {
+                cell += '""';
+                i += 2;
+                continue;
+              }
+              cell += '"';
+              inQuotes = false;
+              i++;
+              continue;
+            }
+            if (ch === '\\' && i + 1 < len && text[i + 1] === '|') {
+              cell += '|';
+              i += 2;
+              continue;
+            }
+            cell += ch;
+            i++;
+            continue;
+          }
+
+          if (ch === '\\' && i + 1 < len && text[i + 1] === '|') {
+            cell += '|';
+            i += 2;
+            continue;
+          }
+          if (ch === '|') {
+            i++;
+            break;
+          }
+          if (ch === '\n') {
+            break;
+          }
+          cell += ch;
+          i++;
+        }
+
+        cells.push(cell.trim());
+
+        if (i < len && text[i] === '\n') {
+          i++;
+          break;
+        }
+      }
+
+      if (cells.length > 0) rows.push(cells);
+    }
+
+    return rows;
+  }
+
+  /**
    * 마크다운 표 셀 값을 정리:
-   *  1) 양 끝의 따옴표 제거 ("..." 또는 '...')
+   *  1) 양 끝의 따옴표 제거 ("..." 또는 '...') — 내부에 쌍이 맞지 않는 동일 따옴표가 없을 때만 해제
    *  2) 셀 안의 엑셀 CSV 이스케이프 해제 ("" → ")
    *
-   * 엑셀에서 셀 안에 따옴표가 있을 때 셀 전체가 "..."로 감싸지고
-   * 내부 "는 ""로 이스케이프됨. 이걸 LLM이 마크다운으로 변환할 때 그대로
-   * 남겨버리는 경우가 있어서, CAT 원문(단일 따옴표 사용)과 매칭이 깨짐.
+   * 엑셀에서 셀 안에 따옴표나 줄바꿈이 있을 때 셀 전체가 "..."로 감싸지고
+   * 내부 "는 ""로 이스케이프됨. 멀티라인 셀 내부의 실제 줄바꿈(\n)은 그대로 보존함.
    * 예) <link=""store?{{X}}""> → <link="store?{{X}}">
    */
   function unescapeCell(s) {
@@ -422,8 +520,16 @@ ${buildTmsUiThemeVars(rootSelector)}
     if (result.length >= 2) {
       const first = result[0];
       const last = result[result.length - 1];
-      if ((first === '"' && last === '"') || (first === "'" && last === "'")) {
-        result = result.slice(1, -1);
+      if (first === '"' && last === '"') {
+        const inner = result.slice(1, -1);
+        if (!inner.replace(/""/g, '').includes('"')) {
+          result = inner;
+        }
+      } else if (first === "'" && last === "'") {
+        const inner = result.slice(1, -1);
+        if (!inner.replace(/''/g, '').includes("'")) {
+          result = inner;
+        }
       }
     }
     // 엑셀 CSV "" → " 디이스케이프
@@ -468,8 +574,9 @@ ${buildTmsUiThemeVars(rootSelector)}
     const normalized = cell
       .replace(/[\(（][^)）]*[\)）]/g, '') // 괄호와 그 내용 제거 (반각/전각 모두)
       .replace(/\s+/g, ' ')
-      .trim();
-    return aliases.some(alias => normalized === alias);
+      .trim()
+      .toLowerCase();
+    return aliases.some(alias => normalized === alias.toLowerCase());
   }
 
   /**
@@ -607,8 +714,9 @@ ${buildTmsUiThemeVars(rootSelector)}
 
   /** textarea에서 같은 행의 원문 찾기 */
   function findOriginForTextarea(textarea) {
-    // 방법 1: DOM 구조 기반
-    const row = textarea.closest(SEL.ROW)
+    // 방법 1: DOM 구조 기반 (.string-item 우선)
+    const row = textarea.closest('.string-item')
+      || textarea.closest(SEL.ROW)
       || textarea.closest('.n-input')?.parentElement?.parentElement;
     if (row) {
       const origin = row.querySelector(SEL.ORIGIN)
@@ -626,42 +734,158 @@ ${buildTmsUiThemeVars(rootSelector)}
 
     return null;
   }
+
+  /** textarea가 속한 .string-item 행의 키(HTML id = API context) 조회 */
+  function findRowKeyForTextarea(textarea) {
+    const row = textarea?.closest?.('.string-item');
+    return row ? (row.getAttribute('id') || '').trim() : '';
+  }
   // ═══════════════════════════════════════
   //  데이터 관리
   // ═══════════════════════════════════════
 
-  let lookupData = {};       // 원본 키 → 번역문 (UI 표시용)
-  let normalizedIndex = {};  // 정규화된 키 → 번역문 (매칭용)
+  const STORAGE_FORMAT_VERSION = 2;
+  const KEY_SEP = '\u0000';
+
+  let lookupData = {};       // 비중복 원본 키 → 번역문 (UI 표시 및 원문 단독 매칭)
+  let normalizedIndex = {};  // 정규화된 원문 → 번역문 (비중복 원문 매칭용)
+  let conflictData = {};     // 정규화된 원문 → { source, targets: [...] } (동일 원문 충돌)
+  let keyedData = {};        // `${rowKey}\0${normSource}` → { key, source, target } (키+원문 매칭용)
+  let keyedConflicts = {};   // `${rowKey}\0${normSource}` → [...] (동일 키+원문 충돌)
   let dataCount = 0;
 
-  /** lookupData에서 normalizedIndex 재구축 */
+  function makeCompositeKey(rowKey, normSource) {
+    return `${rowKey}${KEY_SEP}${normSource}`;
+  }
+
+  function isPlainObject(value) {
+    return !!value && typeof value === 'object' && !Array.isArray(value);
+  }
+
+  function computeDataCount() {
+    let keyOnlyCount = 0;
+    for (const entry of Object.values(keyedData)) {
+      const norm = normalize(entry?.source || '');
+      if (norm && Object.prototype.hasOwnProperty.call(conflictData, norm)) {
+        keyOnlyCount++;
+      }
+    }
+    return Object.keys(lookupData).length + keyOnlyCount;
+  }
+
+  /** lookupData에서 normalizedIndex 및 dataCount 재구축 */
   function rebuildIndex() {
     normalizedIndex = {};
     for (const [key, value] of Object.entries(lookupData)) {
       const normKey = normalize(key);
-      if (normKey) normalizedIndex[normKey] = value;
+      if (normKey && !Object.prototype.hasOwnProperty.call(conflictData, normKey)) {
+        normalizedIndex[normKey] = value;
+      }
     }
+    dataCount = computeDataCount();
+  }
+
+  function addConflictTarget(normSource, source, target) {
+    if (!Object.prototype.hasOwnProperty.call(conflictData, normSource)) {
+      conflictData[normSource] = { source, targets: [] };
+    }
+    if (!conflictData[normSource].targets.includes(target)) {
+      conflictData[normSource].targets.push(target);
+    }
+  }
+
+  function removeSourceEntriesByNorm(normSource) {
+    for (const existingKey of Object.keys(lookupData)) {
+      if (normalize(existingKey) === normSource) {
+        delete lookupData[existingKey];
+      }
+    }
+    delete normalizedIndex[normSource];
+  }
+
+  /**
+   * 파싱된 단일 항목 등록:
+   *  - 선택 키(Text_key / context)가 있으면 (키 + 정규화 원문) 인덱스에도 기록
+   *  - 동일 정규화 원문에 동일 번역문이 오면 중복 제거 (충돌 아님)
+   *  - 동일 정규화 원문에 서로 다른 번역문이 오면 conflictData로 격리하고 원문 단독 자동 매칭 제외
+   */
+  function registerEntry(source, target, key = '') {
+    const normSource = normalize(source);
+    if (!normSource) return;
+
+    const cleanKey = String(key || '').trim();
+    if (cleanKey) {
+      const compositeKey = makeCompositeKey(cleanKey, normSource);
+      if (Object.prototype.hasOwnProperty.call(keyedConflicts, compositeKey)) {
+        if (!keyedConflicts[compositeKey].includes(target)) {
+          keyedConflicts[compositeKey].push(target);
+        }
+      } else if (Object.prototype.hasOwnProperty.call(keyedData, compositeKey)) {
+        if (keyedData[compositeKey].target !== target) {
+          keyedConflicts[compositeKey] = [keyedData[compositeKey].target, target];
+          delete keyedData[compositeKey];
+        }
+      } else {
+        keyedData[compositeKey] = { key: cleanKey, source, target };
+      }
+    }
+
+    if (Object.prototype.hasOwnProperty.call(conflictData, normSource)) {
+      addConflictTarget(normSource, source, target);
+      return;
+    }
+
+    if (Object.prototype.hasOwnProperty.call(normalizedIndex, normSource)) {
+      const existingTarget = normalizedIndex[normSource];
+      if (existingTarget === target) return;
+      addConflictTarget(normSource, source, existingTarget);
+      addConflictTarget(normSource, source, target);
+      removeSourceEntriesByNorm(normSource);
+      return;
+    }
+
+    lookupData[source] = target;
+    normalizedIndex[normSource] = target;
   }
 
   /** sessionStorage 저장 */
   function saveToSession() {
     try {
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(lookupData));
+      const payload = {
+        __v: STORAGE_FORMAT_VERSION,
+        lookupData,
+        conflictData,
+        keyedData,
+        keyedConflicts,
+      };
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
     } catch (e) {
       console.log(`${LOG_PREFIX} sessionStorage 저장 실패`);
     }
   }
 
-  /** sessionStorage에서 복원 */
+  /** sessionStorage에서 복원 (기존 평면 { [source]: target } 형식 하위 호환) */
   function restoreFromSession() {
     try {
       const saved = sessionStorage.getItem(STORAGE_KEY);
-      if (saved) {
-        lookupData = JSON.parse(saved);
-        dataCount = Object.keys(lookupData).length;
-        rebuildIndex();
-        console.log(`${LOG_PREFIX} sessionStorage에서 ${dataCount}건 복원`);
+      if (!saved) return;
+      const parsed = JSON.parse(saved);
+      if (!isPlainObject(parsed)) return;
+
+      if (parsed.__v === STORAGE_FORMAT_VERSION && isPlainObject(parsed.lookupData)) {
+        lookupData = parsed.lookupData;
+        conflictData = isPlainObject(parsed.conflictData) ? parsed.conflictData : {};
+        keyedData = isPlainObject(parsed.keyedData) ? parsed.keyedData : {};
+        keyedConflicts = isPlainObject(parsed.keyedConflicts) ? parsed.keyedConflicts : {};
+      } else {
+        lookupData = parsed;
+        conflictData = {};
+        keyedData = {};
+        keyedConflicts = {};
       }
+      rebuildIndex();
+      const conflictCount = Object.keys(conflictData).length;
+      console.log(`${LOG_PREFIX} sessionStorage에서 ${dataCount}건 복원` + (conflictCount ? ` (중복 충돌 ${conflictCount}건)` : ''));
     } catch (e) {
       console.log(`${LOG_PREFIX} sessionStorage 복원 실패`);
     }
@@ -671,6 +895,9 @@ ${buildTmsUiThemeVars(rootSelector)}
   function clearData() {
     lookupData = {};
     normalizedIndex = {};
+    conflictData = {};
+    keyedData = {};
+    keyedConflicts = {};
     dataCount = 0;
     saveToSession();
     document.getElementById('cat-lookup-input').value = '';
@@ -680,16 +907,50 @@ ${buildTmsUiThemeVars(rootSelector)}
     console.log(`${LOG_PREFIX} 데이터 초기화`);
   }
 
-  /** 정규화 인덱스로 번역문 검색 (O(1)) */
-  function findTranslation(sourceText) {
-    // 1순위: 원본 키 완전 일치 (가장 빠른 경로)
-    if (lookupData[sourceText]) return lookupData[sourceText];
+  /**
+   * 번역문 상세 조회 (키 우선 → 원문 충돌 차단 → 원문/정규화 매칭)
+   * 반환:
+   *  - { status: 'match', translation, matchedByKey }
+   *  - { status: 'conflict', targets }
+   *  - { status: 'none' }
+   */
+  function resolveTranslation(sourceText, rowKey = '') {
+    const normSource = normalize(sourceText || '');
+    const cleanKey = String(rowKey || '').trim();
 
-    // 2순위: 정규화 인덱스 조회
-    const normSource = normalize(sourceText);
-    if (normalizedIndex[normSource]) return normalizedIndex[normSource];
+    // 1순위: (키 + 정규화 원문) 매칭 — 중복 원문도 키가 일치하면 정확히 분기
+    if (cleanKey && normSource) {
+      const compositeKey = makeCompositeKey(cleanKey, normSource);
+      if (Object.prototype.hasOwnProperty.call(keyedConflicts, compositeKey)) {
+        return { status: 'conflict', targets: keyedConflicts[compositeKey].slice() };
+      }
+      if (Object.prototype.hasOwnProperty.call(keyedData, compositeKey)) {
+        return { status: 'match', translation: keyedData[compositeKey].target, matchedByKey: true };
+      }
+    }
 
-    return null;
+    // 2순위: 원문 단독 충돌 차단 — 서로 다른 번역 후보가 있으면 맹목 삽입 금지
+    if (normSource && Object.prototype.hasOwnProperty.call(conflictData, normSource)) {
+      return { status: 'conflict', targets: conflictData[normSource].targets.slice() };
+    }
+
+    // 3순위: 원본 키 완전 일치 (가장 빠른 경로)
+    if (Object.prototype.hasOwnProperty.call(lookupData, sourceText)) {
+      return { status: 'match', translation: lookupData[sourceText], matchedByKey: false };
+    }
+
+    // 4순위: 정규화 인덱스 조회
+    if (normSource && Object.prototype.hasOwnProperty.call(normalizedIndex, normSource)) {
+      return { status: 'match', translation: normalizedIndex[normSource], matchedByKey: false };
+    }
+
+    return { status: 'none' };
+  }
+
+  /** 정규화 인덱스로 번역문 검색 (충돌 시 null 반환) */
+  function findTranslation(sourceText, rowKey = '') {
+    const resolved = resolveTranslation(sourceText, rowKey);
+    return resolved.status === 'match' ? resolved.translation : null;
   }
 
   // 시작 시 데이터 복원
@@ -799,23 +1060,41 @@ ${buildTmsUiThemeVars(rootSelector)}
 
   function updatePreview() {
     const entries = Object.entries(lookupData);
-    if (entries.length === 0) {
+    const conflicts = Object.values(conflictData);
+    if (entries.length === 0 && conflicts.length === 0) {
       document.getElementById('cat-lookup-preview').innerHTML = '';
       return;
     }
 
     const srcLabel = HEADER_ALIASES.SOURCE[0];
     const tgtLabel = HEADER_ALIASES.TARGET[0];
+    let html = '';
 
-    let html = `<table class="tms-ui-table"><tr><th>${srcLabel}</th><th>${tgtLabel}</th></tr>`;
-    const show = entries.slice(-20);
-    for (const [src, tgt] of show) {
-      html += `<tr><td>${escapeHtml(src)}</td><td>${escapeHtml(tgt)}</td></tr>`;
+    if (conflicts.length > 0) {
+      html += `<div class="tms-ui-muted" style="margin-bottom:6px;font-size:11px;font-weight:700;">⚠️ 중복 원문 충돌 (${conflicts.length}건 — 원문 단독 자동 매칭 제외)</div>`;
+      html += `<table class="tms-ui-table" style="margin-bottom:8px;"><tr><th>충돌 ${srcLabel}</th><th>후보 ${tgtLabel}</th></tr>`;
+      for (const item of conflicts.slice(0, 10)) {
+        const candidates = item.targets.map((t, idx) => `${idx + 1}) ${t}`).join('\n');
+        html += `<tr><td>${escapeHtml(item.source)}</td><td style="white-space:pre-wrap;">${escapeHtml(candidates)}</td></tr>`;
+      }
+      if (conflicts.length > 10) {
+        html += `<tr><td colspan="2" class="tms-ui-muted" style="text-align:center;">... 외 충돌 ${conflicts.length - 10}건</td></tr>`;
+      }
+      html += '</table>';
     }
-    if (entries.length > 20) {
-      html += `<tr><td colspan="2" class="tms-ui-muted" style="text-align:center;">... 외 ${entries.length - 20}건</td></tr>`;
+
+    if (entries.length > 0) {
+      html += `<table class="tms-ui-table"><tr><th>${srcLabel}</th><th>${tgtLabel}</th></tr>`;
+      const show = entries.slice(-20);
+      for (const [src, tgt] of show) {
+        html += `<tr><td>${escapeHtml(src)}</td><td>${escapeHtml(tgt)}</td></tr>`;
+      }
+      if (entries.length > 20) {
+        html += `<tr><td colspan="2" class="tms-ui-muted" style="text-align:center;">... 외 ${entries.length - 20}건</td></tr>`;
+      }
+      html += '</table>';
     }
-    html += '</table>';
+
     document.getElementById('cat-lookup-preview').innerHTML = html;
   }
 
@@ -823,10 +1102,12 @@ ${buildTmsUiThemeVars(rootSelector)}
   //  복원된 데이터 UI 반영
   // ═══════════════════════════════════════
 
-  if (dataCount > 0) {
+  const restoredConflicts = Object.keys(conflictData).length;
+  if (dataCount > 0 || restoredConflicts > 0) {
     document.getElementById('cat-lookup-count').textContent = dataCount;
-    document.getElementById('cat-lookup-status').textContent =
-      `🔄 이전 세션에서 ${dataCount}건 복원됨`;
+    document.getElementById('cat-lookup-status').textContent = restoredConflicts > 0
+      ? `🔄 이전 세션에서 ${dataCount}건 복원됨 (중복 원문 충돌 ${restoredConflicts}건)`
+      : `🔄 이전 세션에서 ${dataCount}건 복원됨`;
     updatePreview();
   }
   // ═══════════════════════════════════════
@@ -840,18 +1121,23 @@ ${buildTmsUiThemeVars(rootSelector)}
       return;
     }
 
-    const lines = raw.split('\n').map(l => l.trim()).filter(l => l.startsWith('|'));
-    if (lines.length < 2) {
+    const rows = parseTableRows(raw);
+    if (rows.length < 2) {
       document.getElementById('cat-lookup-status').textContent = '⚠ 유효한 테이블을 찾을 수 없습니다.';
       return;
     }
 
-    // 헤더 행에서 열 인덱스 자동 감지 (별칭 + 괄호 부가정보 허용)
-    const headerCells = splitCells(lines[0]);
+    // 헤더 행에서 열 인덱스 자동 감지 (별칭 + 괄호 부가정보 + 대소문자 무시)
+    const headerCells = rows[0];
+    let keyIdx = -1;
     let srcIdx = -1;
     let tgtIdx = -1;
 
     for (let i = 0; i < headerCells.length; i++) {
+      if (keyIdx === -1 && matchHeaderAlias(headerCells[i], HEADER_ALIASES.KEY)) {
+        keyIdx = i;
+        continue;
+      }
       if (srcIdx === -1 && matchHeaderAlias(headerCells[i], HEADER_ALIASES.SOURCE)) {
         srcIdx = i;
         continue;
@@ -870,10 +1156,9 @@ ${buildTmsUiThemeVars(rootSelector)}
     }
 
     let parsed = 0;
-    const newData = {};
 
-    for (let i = 1; i < lines.length; i++) {
-      const cells = splitCells(lines[i]);
+    for (let i = 1; i < rows.length; i++) {
+      const cells = rows[i];
 
       // 마크다운 정렬 구분선(:---, ---:, :---:)만 건너뛰기
       if (cells.length > 0 && cells.every(c => /^:?-{3,}:?$/.test(c))) continue;
@@ -881,28 +1166,42 @@ ${buildTmsUiThemeVars(rootSelector)}
       if (cells.length > Math.max(srcIdx, tgtIdx)) {
         const source = unescapeCell(cells[srcIdx]);
         const target = unescapeCell(cells[tgtIdx]);
+        const key = (keyIdx !== -1 && cells.length > keyIdx) ? unescapeCell(cells[keyIdx]).trim() : '';
 
-        if (source && target) {
-          newData[source] = target;
+        if (source && normalize(source) && target && target.trim()) {
+          registerEntry(source, target, key);
           parsed++;
         }
       }
     }
 
-    // 기존 데이터에 추가
-    Object.assign(lookupData, newData);
-    dataCount = Object.keys(lookupData).length;
     rebuildIndex();
     saveToSession();
 
+    const conflictCount = Object.keys(conflictData).length;
+    const headerSummary = `원문="${headerCells[srcIdx]}", 번역문="${headerCells[tgtIdx]}"`
+      + (keyIdx !== -1 ? `, 키="${headerCells[keyIdx]}"` : '');
+
     document.getElementById('cat-lookup-count').textContent = dataCount;
-    document.getElementById('cat-lookup-status').textContent =
-      `✅ ${parsed}건 파싱 완료 (총 ${dataCount}건 저장) — 원문="${headerCells[srcIdx]}", 번역문="${headerCells[tgtIdx]}"`;
+    if (conflictCount > 0) {
+      const conflictNote = Object.keys(keyedData).length > 0
+        ? `중복 원문 충돌 ${conflictCount}건 (키 미일치 시 자동 매칭 제외)`
+        : `중복 원문 충돌 ${conflictCount}건 (자동 매칭 제외)`;
+      document.getElementById('cat-lookup-status').textContent =
+        `⚠️ ${parsed}건 파싱 완료 (총 ${dataCount}건 저장, ${conflictNote}) — ${headerSummary}`;
+    } else {
+      document.getElementById('cat-lookup-status').textContent =
+        `✅ ${parsed}건 파싱 완료 (총 ${dataCount}건 저장) — ${headerSummary}`;
+    }
 
     updatePreview();
 
-    console.log(`${LOG_PREFIX} ${parsed}건 파싱, 총 ${dataCount}건 저장 (헤더: "${headerCells[srcIdx]}" / "${headerCells[tgtIdx]}")`);
-    if (window.catToast) window.catToast(`📋 ${parsed}건 파싱 완료 (총 ${dataCount}건)`);
+    console.log(`${LOG_PREFIX} ${parsed}건 파싱, 총 ${dataCount}건 저장, 중복 충돌 ${conflictCount}건 (${headerSummary})`);
+    if (window.catToast) {
+      window.catToast(conflictCount > 0
+        ? `⚠️ ${parsed}건 파싱 완료 (총 ${dataCount}건, 중복 충돌 ${conflictCount}건)`
+        : `📋 ${parsed}건 파싱 완료 (총 ${dataCount}건)`);
+    }
   }
 
   // ═══════════════════════════════════════
@@ -910,7 +1209,7 @@ ${buildTmsUiThemeVars(rootSelector)}
   // ═══════════════════════════════════════
 
   function insertCurrent() {
-    if (dataCount === 0) {
+    if (dataCount === 0 && Object.keys(conflictData).length === 0) {
       console.log(`${LOG_PREFIX} 저장된 데이터가 없습니다.`);
       return;
     }
@@ -927,15 +1226,24 @@ ${buildTmsUiThemeVars(rootSelector)}
       return;
     }
 
-    const translation = findTranslation(sourceText);
-    if (!translation) {
+    const rowKey = findRowKeyForTextarea(active);
+    const resolved = resolveTranslation(sourceText, rowKey);
+    if (resolved.status === 'conflict') {
+      const preview = sourceText.replace(/\s+/g, ' ').substring(0, 20);
+      console.warn(`${LOG_PREFIX} 중복 원문 충돌 (후보 ${resolved.targets.length}건): "${sourceText}"`, resolved.targets);
+      if (window.catToast) {
+        window.catToast(`⚠️ 중복 원문 충돌 (후보 ${resolved.targets.length}건): "${preview}"`);
+      }
+      return;
+    }
+    if (resolved.status !== 'match') {
       console.log(`${LOG_PREFIX} 매칭 실패: "${sourceText}"`);
       if (window.catToast) window.catToast(`❌ 매칭 실패: "${sourceText.substring(0, 20)}..."`);
       return;
     }
 
-    setTextareaValue(active, convertTranslationForOrigin(translation, sourceText));
-    console.log(`${LOG_PREFIX} 매칭 삽입: "${sourceText}" → "${translation}"`);
+    setTextareaValue(active, convertTranslationForOrigin(resolved.translation, sourceText));
+    console.log(`${LOG_PREFIX} 매칭 삽입: "${sourceText}" → "${resolved.translation}"`);
     if (window.catToast) window.catToast('✅ 매칭 삽입 완료');
   }
 
@@ -951,7 +1259,8 @@ ${buildTmsUiThemeVars(rootSelector)}
     const targets = [...row.querySelectorAll('.info-row .editContainer textarea.n-input__textarea-el')]
       .filter(el => el.closest('.string-item') === row && !el.closest('.translation-note'));
     if (sources.length !== 1 || targets.length !== 1) return null;
-    return { id, source: sources[0], textarea: targets[0] };
+    const rowKey = (row.getAttribute('id') || '').trim();
+    return { id, rowKey, source: sources[0], textarea: targets[0] };
   }
 
   function lookupFileContext() {
@@ -999,7 +1308,7 @@ ${buildTmsUiThemeVars(rootSelector)}
   }
 
   async function insertAll() {
-    if (bulkInsertRunning || dataCount === 0) return;
+    if (bulkInsertRunning || (dataCount === 0 && Object.keys(conflictData).length === 0)) return;
     bulkInsertRunning = true;
     const stats = { inserted: 0, existing: 0, unmatched: 0, unavailable: 0, failed: 0, conflict: 0 };
     const status = document.getElementById('cat-lookup-status');
@@ -1022,15 +1331,30 @@ ${buildTmsUiThemeVars(rootSelector)}
         seen.add(fields.id);
         if (fields.textarea.value.trim()) { stats.existing++; continue; }
         const sourceText = fields.source.textContent.trim();
-        const translation = sourceText && findTranslation(sourceText);
-        if (typeof translation !== 'string' || !translation) { stats.unmatched++; continue; }
-        plan.push({ id: fields.id, sourceText, value: convertTranslationForOrigin(translation, sourceText) });
+        const resolved = sourceText ? resolveTranslation(sourceText, fields.rowKey) : { status: 'none' };
+        if (resolved.status === 'conflict') {
+          stats.conflict++;
+          console.warn(`${LOG_PREFIX} #${fields.id} 중복 원문 충돌로 건너뜀: "${sourceText.replace(/\s+/g, ' ').substring(0, 40)}"`);
+          continue;
+        }
+        if (resolved.status !== 'match' || typeof resolved.translation !== 'string' || !resolved.translation) {
+          stats.unmatched++;
+          continue;
+        }
+        plan.push({
+          id: fields.id,
+          rowKey: fields.rowKey,
+          matchedByKey: resolved.matchedByKey,
+          sourceText,
+          value: convertTranslationForOrigin(resolved.translation, sourceText),
+        });
       }
       const currentTarget = item => {
         if (lookupFileContext().key !== context.key) throw new Error('작업 파일이 변경되어 중단했습니다.');
         const fields = lookupRowById(item.id);
         if (!fields || fields.textarea.disabled || fields.textarea.readOnly
             || fields.source.textContent.trim() !== item.sourceText) return null;
+        if (item.matchedByKey && fields.rowKey !== item.rowKey) return null;
         // A refresh may already show our saved value; never replace another edit.
         return !fields.textarea.value.trim() || fields.textarea.value === item.value ? fields : null;
       };
@@ -1042,6 +1366,7 @@ ${buildTmsUiThemeVars(rootSelector)}
         const before = await readLookupSegment(context, item.id);
         if (!currentTarget(item)) { stats.conflict++; continue; }
         if (before.origin_string?.trim() !== item.sourceText
+            || (item.matchedByKey && before.context != null && String(before.context).trim() !== item.rowKey)
             || (before.active_result.result !== '' && before.active_result.result !== item.value)) {
           stats.conflict++;
           continue;
@@ -1120,4 +1445,5 @@ ${buildTmsUiThemeVars(rootSelector)}
   console.log('  Alt+Shift+W → 현재 로드된 행 초안 저장/삽입');
   console.log(`  지원 헤더(원문):   ${HEADER_ALIASES.SOURCE.join(' / ')} (+ "(zh-CN)" 같은 괄호 부가정보 허용)`);
   console.log(`  지원 헤더(번역문): ${HEADER_ALIASES.TARGET.join(' / ')} (+ "(ko-KR)" 같은 괄호 부가정보 허용)`);
+  console.log(`  선택 헤더(키):     ${HEADER_ALIASES.KEY.join(' / ')} (동일 원문 분기용)`);
 })();

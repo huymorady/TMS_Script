@@ -103,23 +103,41 @@
 
   function updatePreview() {
     const entries = Object.entries(lookupData);
-    if (entries.length === 0) {
+    const conflicts = Object.values(conflictData);
+    if (entries.length === 0 && conflicts.length === 0) {
       document.getElementById('cat-lookup-preview').innerHTML = '';
       return;
     }
 
     const srcLabel = HEADER_ALIASES.SOURCE[0];
     const tgtLabel = HEADER_ALIASES.TARGET[0];
+    let html = '';
 
-    let html = `<table class="tms-ui-table"><tr><th>${srcLabel}</th><th>${tgtLabel}</th></tr>`;
-    const show = entries.slice(-20);
-    for (const [src, tgt] of show) {
-      html += `<tr><td>${escapeHtml(src)}</td><td>${escapeHtml(tgt)}</td></tr>`;
+    if (conflicts.length > 0) {
+      html += `<div class="tms-ui-muted" style="margin-bottom:6px;font-size:11px;font-weight:700;">⚠️ 중복 원문 충돌 (${conflicts.length}건 — 원문 단독 자동 매칭 제외)</div>`;
+      html += `<table class="tms-ui-table" style="margin-bottom:8px;"><tr><th>충돌 ${srcLabel}</th><th>후보 ${tgtLabel}</th></tr>`;
+      for (const item of conflicts.slice(0, 10)) {
+        const candidates = item.targets.map((t, idx) => `${idx + 1}) ${t}`).join('\n');
+        html += `<tr><td>${escapeHtml(item.source)}</td><td style="white-space:pre-wrap;">${escapeHtml(candidates)}</td></tr>`;
+      }
+      if (conflicts.length > 10) {
+        html += `<tr><td colspan="2" class="tms-ui-muted" style="text-align:center;">... 외 충돌 ${conflicts.length - 10}건</td></tr>`;
+      }
+      html += '</table>';
     }
-    if (entries.length > 20) {
-      html += `<tr><td colspan="2" class="tms-ui-muted" style="text-align:center;">... 외 ${entries.length - 20}건</td></tr>`;
+
+    if (entries.length > 0) {
+      html += `<table class="tms-ui-table"><tr><th>${srcLabel}</th><th>${tgtLabel}</th></tr>`;
+      const show = entries.slice(-20);
+      for (const [src, tgt] of show) {
+        html += `<tr><td>${escapeHtml(src)}</td><td>${escapeHtml(tgt)}</td></tr>`;
+      }
+      if (entries.length > 20) {
+        html += `<tr><td colspan="2" class="tms-ui-muted" style="text-align:center;">... 외 ${entries.length - 20}건</td></tr>`;
+      }
+      html += '</table>';
     }
-    html += '</table>';
+
     document.getElementById('cat-lookup-preview').innerHTML = html;
   }
 
@@ -127,9 +145,11 @@
   //  복원된 데이터 UI 반영
   // ═══════════════════════════════════════
 
-  if (dataCount > 0) {
+  const restoredConflicts = Object.keys(conflictData).length;
+  if (dataCount > 0 || restoredConflicts > 0) {
     document.getElementById('cat-lookup-count').textContent = dataCount;
-    document.getElementById('cat-lookup-status').textContent =
-      `🔄 이전 세션에서 ${dataCount}건 복원됨`;
+    document.getElementById('cat-lookup-status').textContent = restoredConflicts > 0
+      ? `🔄 이전 세션에서 ${dataCount}건 복원됨 (중복 원문 충돌 ${restoredConflicts}건)`
+      : `🔄 이전 세션에서 ${dataCount}건 복원됨`;
     updatePreview();
   }

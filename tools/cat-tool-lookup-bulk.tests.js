@@ -36,7 +36,7 @@ test('lookup bulk insertion in real Chromium DOM: rows, notes, focus, events and
       assert.ok(match, `No browser result; exit=${result.status}; ${result.stderr.slice(-1500)}`);
       const report = JSON.parse(match[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&gt;/g, '>').replace(/&lt;/g, '<'));
       assert.equal(report.ok, true, JSON.stringify(report));
-      assert.equal(report.cases, 11);
+      assert.equal(report.cases, 14);
       console.log('Chromium bulk checks:', report);
     } finally {
       // Only remove the exact fresh temporary directory created by this test.

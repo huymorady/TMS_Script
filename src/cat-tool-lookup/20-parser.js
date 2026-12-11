@@ -17,13 +17,110 @@
   }
 
   /**
+   * 마크다운 표 원문에서 논리 행(셀 배열) 목록을 추출.
+   *
+   * - 줄 시작(앞 공백 무시)이 '|'인 행만 표 행으로 인식 (표 앞뒤 문단·빈 줄 무시)
+   * - 셀이 '"'로 시작하면 따옴표 셀로 취급해 내부의 실제 줄바꿈(\n), 빈 줄, '|',
+   *   CSV 이스케이프("")를 하나의 셀로 유지
+   * - 마크다운 파이프 이스케이프(\|)는 리터럴 '|'로 복원
+   * - 단일 행 마크다운 표와 100% 호환
+   */
+  function parseTableRows(raw) {
+    const text = String(raw || '').replace(/\r\n?/g, '\n');
+    const rows = [];
+    const len = text.length;
+    let i = 0;
+
+    while (i < len) {
+      while (i < len && (text[i] === ' ' || text[i] === '\t')) i++;
+      if (i >= len) break;
+      if (text[i] === '\n') { i++; continue; }
+
+      if (text[i] !== '|') {
+        while (i < len && text[i] !== '\n') i++;
+        if (i < len && text[i] === '\n') i++;
+        continue;
+      }
+
+      i++; // 선두 '|' 소비
+      const cells = [];
+
+      while (i < len) {
+        while (i < len && (text[i] === ' ' || text[i] === '\t')) i++;
+        if (i >= len) break;
+        if (text[i] === '\n') { i++; break; }
+
+        let cell = '';
+        let inQuotes = false;
+
+        if (text[i] === '"') {
+          inQuotes = true;
+          cell += '"';
+          i++;
+        }
+
+        while (i < len) {
+          const ch = text[i];
+
+          if (inQuotes) {
+            if (ch === '"') {
+              if (i + 1 < len && text[i + 1] === '"') {
+                cell += '""';
+                i += 2;
+                continue;
+              }
+              cell += '"';
+              inQuotes = false;
+              i++;
+              continue;
+            }
+            if (ch === '\\' && i + 1 < len && text[i + 1] === '|') {
+              cell += '|';
+              i += 2;
+              continue;
+            }
+            cell += ch;
+            i++;
+            continue;
+          }
+
+          if (ch === '\\' && i + 1 < len && text[i + 1] === '|') {
+            cell += '|';
+            i += 2;
+            continue;
+          }
+          if (ch === '|') {
+            i++;
+            break;
+          }
+          if (ch === '\n') {
+            break;
+          }
+          cell += ch;
+          i++;
+        }
+
+        cells.push(cell.trim());
+
+        if (i < len && text[i] === '\n') {
+          i++;
+          break;
+        }
+      }
+
+      if (cells.length > 0) rows.push(cells);
+    }
+
+    return rows;
+  }
+
+  /**
    * 마크다운 표 셀 값을 정리:
-   *  1) 양 끝의 따옴표 제거 ("..." 또는 '...')
+   *  1) 양 끝의 따옴표 제거 ("..." 또는 '...') — 내부에 쌍이 맞지 않는 동일 따옴표가 없을 때만 해제
    *  2) 셀 안의 엑셀 CSV 이스케이프 해제 ("" → ")
    *
-   * 엑셀에서 셀 안에 따옴표가 있을 때 셀 전체가 "..."로 감싸지고
-   * 내부 "는 ""로 이스케이프됨. 이걸 LLM이 마크다운으로 변환할 때 그대로
-   * 남겨버리는 경우가 있어서, CAT 원문(단일 따옴표 사용)과 매칭이 깨짐.
+   * 엑셀에서 셀 안에 따옴표나 줄바꿈이 있을 때 셀 전체가 "..."로 감싸지고
+   * 내부 "는 ""로 이스케이프됨. 멀티라인 셀 내부의 실제 줄바꿈(\n)은 그대로 보존함.
    * 예) <link=""store?{{X}}""> → <link="store?{{X}}">
    */
   function unescapeCell(s) {
@@ -32,8 +129,16 @@
     if (result.length >= 2) {
       const first = result[0];
       const last = result[result.length - 1];
-      if ((first === '"' && last === '"') || (first === "'" && last === "'")) {
-        result = result.slice(1, -1);
+      if (first === '"' && last === '"') {
+        const inner = result.slice(1, -1);
+        if (!inner.replace(/""/g, '').includes('"')) {
+          result = inner;
+        }
+      } else if (first === "'" && last === "'") {
+        const inner = result.slice(1, -1);
+        if (!inner.replace(/''/g, '').includes("'")) {
+          result = inner;
+        }
       }
     }
     // 엑셀 CSV "" → " 디이스케이프
@@ -78,8 +183,9 @@
     const normalized = cell
       .replace(/[\(（][^)）]*[\)）]/g, '') // 괄호와 그 내용 제거 (반각/전각 모두)
       .replace(/\s+/g, ' ')
-      .trim();
-    return aliases.some(alias => normalized === alias);
+      .trim()
+      .toLowerCase();
+    return aliases.some(alias => normalized === alias.toLowerCase());
   }
 
   /**
@@ -217,8 +323,9 @@
 
   /** textarea에서 같은 행의 원문 찾기 */
   function findOriginForTextarea(textarea) {
-    // 방법 1: DOM 구조 기반
-    const row = textarea.closest(SEL.ROW)
+    // 방법 1: DOM 구조 기반 (.string-item 우선)
+    const row = textarea.closest('.string-item')
+      || textarea.closest(SEL.ROW)
       || textarea.closest('.n-input')?.parentElement?.parentElement;
     if (row) {
       const origin = row.querySelector(SEL.ORIGIN)
@@ -235,4 +342,10 @@
     }
 
     return null;
+  }
+
+  /** textarea가 속한 .string-item 행의 키(HTML id = API context) 조회 */
+  function findRowKeyForTextarea(textarea) {
+    const row = textarea?.closest?.('.string-item');
+    return row ? (row.getAttribute('id') || '').trim() : '';
   }
