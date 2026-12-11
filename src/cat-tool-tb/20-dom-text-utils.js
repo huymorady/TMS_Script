@@ -17,24 +17,15 @@
     }, 300);
   }
   function getSegmentPairs() {
-    const origins = document.querySelectorAll(SEL.ORIGIN);
-    const textareas = document.querySelectorAll(SEL.TEXTAREA);
-    const pairs = [];
-
-    // textarea 개수 기준으로 매칭 (origin이 더 많을 수 있음)
-    const count = textareas.length;
-    for (let i = 0; i < count; i++) {
-      if (i >= origins.length) break;
-      pairs.push({
-        index: i,
-        segNum: i + 1,
-        originEl: origins[i],
-        textarea: textareas[i],
-        sourceText: origins[i].textContent.trim(),
-        targetText: textareas[i].value,
-      });
-    }
-    return pairs;
+    return collectTmsSegmentRows(document).map(({ row, origin, textarea }, i) => ({
+      index: i,
+      segNum: i + 1,
+      row,
+      originEl: origin,
+      textarea,
+      sourceText: origin.textContent.trim(),
+      targetText: textarea.value,
+    }));
   }
 
   /** 텍스트에서 태그를 제거한 순수 텍스트 반환 */

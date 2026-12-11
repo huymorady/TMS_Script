@@ -2,7 +2,7 @@
   //  상수 정의
   // ═══════════════════════════════════════
 
-  const SCRIPT_VERSION = '5.5';
+  const SCRIPT_VERSION = '5.6';
   const LOG_PREFIX = '[TB 도구]';
 
   // DOM 셀렉터

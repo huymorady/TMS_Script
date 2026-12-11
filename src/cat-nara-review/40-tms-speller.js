@@ -27,9 +27,9 @@
   }
 
   function captureSpellerSegment(active) {
-    const row = active?.closest('.string-item');
-    const translation = row?.querySelector('.editContainer textarea[placeholder="请输入译文"]');
-    const origin = row?.querySelector('.origin_string[data-type="origin_string"]');
+    const row = findTmsRow(active);
+    const translation = findTmsTextareaInRow(row);
+    const origin = findTmsOriginInRow(row);
     const segmentId = row?.getAttribute('data-key')?.match(/stringItem(\d+)$/)?.[1];
     const segmentNumber = row?.getAttribute('id');
     if (!row || active !== translation || !origin || !segmentId || !segmentNumber) return null;
@@ -65,7 +65,10 @@
   }
 
   function spellCheckAll() {
-    const textareas = document.querySelectorAll(SEL.TEXTAREA);
+    const rowPairs = collectTmsSegmentRows(document);
+    const textareas = rowPairs.length > 0
+      ? rowPairs.map(pair => pair.textarea)
+      : Array.from(document.querySelectorAll(SEL.TEXTAREA)).filter(ta => !isTmsMemoTextarea(ta));
     const texts = [];
     for (const ta of textareas) {
       const val = ta.value.trim();

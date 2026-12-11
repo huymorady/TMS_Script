@@ -2,14 +2,13 @@
   //  상수 정의
   // ═══════════════════════════════════════
 
-  const SCRIPT_VERSION = '7.2';
+  const SCRIPT_VERSION = '7.3';
   const LOG_PREFIX = '[CAT 단축키]';
 
   // DOM 셀렉터
   const SEL = {
     ORIGIN: '.origin_string',
     TEXTAREA: 'textarea.n-input__textarea-el',
-    ROW: '[data-v-9a359d1f]',
     DROPDOWN_LABEL: '.n-dropdown-option-body_label, [class*="dropdown-option"] [class*="label"]',
     DROPDOWN_OPTION: '[data-dropdown-option]',
     BUTTON_ICON: 'span.n-button__icon',
@@ -73,47 +72,19 @@
    * textarea에서 같은 행의 원문 요소 찾기
    */
   function findOriginForTextarea(textarea) {
-    // 방법 1: DOM 구조 기반
-    const row = textarea.closest(SEL.ROW)
-      || textarea.closest('.n-input')?.parentElement?.parentElement;
-    if (row) {
-      const origin = row.querySelector(SEL.ORIGIN)
-        || row.parentElement?.querySelector(SEL.ORIGIN);
-      if (origin) return origin;
-    }
-
-    // 방법 2: 인덱스 기반
-    const allTextareas = document.querySelectorAll(SEL.TEXTAREA);
-    const allOrigins = document.querySelectorAll(SEL.ORIGIN);
-    const idx = Array.from(allTextareas).indexOf(textarea);
-    if (idx >= 0 && idx < allOrigins.length) {
-      return allOrigins[idx];
-    }
-
-    return null;
+    if (!textarea || isTmsMemoTextarea(textarea)) return null;
+    const row = findTmsRow(textarea);
+    return row ? findTmsOriginInRow(row) : null;
   }
 
   /**
    * textarea에서 같은 행의 번역문 텍스트 가져오기
    */
   function getTranslationForOrigin(originEl) {
-    const row = originEl.closest(SEL.ROW) || originEl.parentElement;
-    if (row) {
-      const textarea = row.querySelector(SEL.TEXTAREA);
-      if (textarea && textarea.value.trim()) return textarea.value.trim();
-    }
-
-    // 인덱스 기반 fallback
-    const allOrigins = document.querySelectorAll(SEL.ORIGIN);
-    const allTextareas = document.querySelectorAll(SEL.TEXTAREA);
-    const originToFind = originEl.classList.contains('origin_string')
-      ? originEl : originEl.closest(SEL.ORIGIN);
-    const idx = Array.from(allOrigins).indexOf(originToFind);
-    if (idx >= 0 && idx < allTextareas.length && allTextareas[idx].value.trim()) {
-      return allTextareas[idx].value.trim();
-    }
-
-    return '';
+    const row = findTmsRow(originEl);
+    if (!row) return '';
+    const textarea = findTmsTextareaInRow(row);
+    return textarea && textarea.value.trim() ? textarea.value.trim() : '';
   }
 
   /**
@@ -146,11 +117,21 @@
     const active = document.activeElement;
 
     if (active && (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT')) {
-      const start = active.selectionStart;
-      const end = active.selectionEnd;
-      active.value = active.value.substring(0, start) + text + active.value.substring(end);
-      active.selectionStart = active.selectionEnd = start + text.length;
-      active.dispatchEvent(new Event('input', { bubbles: true }));
+      const currentValue = active.value;
+      const start = typeof active.selectionStart === 'number' ? active.selectionStart : currentValue.length;
+      const end = typeof active.selectionEnd === 'number' ? active.selectionEnd : start;
+      const nextValue = currentValue.substring(0, start) + text + currentValue.substring(end);
+      const nextPos = start + text.length;
+      if (active.tagName === 'TEXTAREA') {
+        setTextareaValue(active, nextValue, { dispatchChange: false });
+      } else {
+        setNativeValue(active, nextValue, { dispatchChange: false });
+      }
+      if (typeof active.setSelectionRange === 'function') {
+        active.setSelectionRange(nextPos, nextPos);
+      } else {
+        active.selectionStart = active.selectionEnd = nextPos;
+      }
       console.log(`${LOG_PREFIX} "${text}" 입력 완료 (textarea)`);
       return;
     }

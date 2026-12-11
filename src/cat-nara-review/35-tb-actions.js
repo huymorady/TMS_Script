@@ -11,8 +11,8 @@
 
     let translationText = '';
     if (originEl) {
-      const row = originEl.closest('.string-item');
-      const input = row?.querySelector('.editContainer textarea[placeholder="请输入译文"]');
+      const row = findTmsRow(originEl);
+      const input = findTmsTextareaInRow(row);
       translationText = input ? input.value : getTranslationForOrigin(originEl);
     }
 

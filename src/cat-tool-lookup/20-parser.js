@@ -323,29 +323,15 @@
 
   /** textarea에서 같은 행의 원문 찾기 */
   function findOriginForTextarea(textarea) {
-    // 방법 1: DOM 구조 기반 (.string-item 우선)
-    const row = textarea.closest('.string-item')
-      || textarea.closest(SEL.ROW)
-      || textarea.closest('.n-input')?.parentElement?.parentElement;
-    if (row) {
-      const origin = row.querySelector(SEL.ORIGIN)
-        || row.parentElement?.querySelector(SEL.ORIGIN);
-      if (origin) return origin.textContent.trim();
-    }
-
-    // 방법 2: 인덱스 기반
-    const allTextareas = document.querySelectorAll(SEL.TEXTAREA);
-    const allOrigins = document.querySelectorAll(SEL.ORIGIN);
-    const idx = Array.from(allTextareas).indexOf(textarea);
-    if (idx >= 0 && idx < allOrigins.length) {
-      return allOrigins[idx].textContent.trim();
-    }
-
-    return null;
+    if (!textarea || isTmsMemoTextarea(textarea)) return null;
+    const row = findTmsRow(textarea);
+    if (!row) return null;
+    const origin = findTmsOriginInRow(row);
+    return origin ? origin.textContent.trim() : null;
   }
 
   /** textarea가 속한 .string-item 행의 키(HTML id = API context) 조회 */
   function findRowKeyForTextarea(textarea) {
-    const row = textarea?.closest?.('.string-item');
+    const row = findTmsRow(textarea);
     return row ? (row.getAttribute('id') || '').trim() : '';
   }

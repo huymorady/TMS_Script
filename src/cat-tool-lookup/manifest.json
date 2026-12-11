@@ -4,6 +4,7 @@
     "01-iife-open.js",
     "../shared/html.js",
     "../shared/dom-value.js",
+    "../shared/tms-dom.js",
     "../shared/panel.js",
     "../shared/ui-theme.js",
     "10-main.js",

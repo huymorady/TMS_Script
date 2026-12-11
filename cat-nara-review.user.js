@@ -1,10 +1,12 @@
 // ==UserScript==
 // @name         CAT 단축키 + 나라 검사 기록 (브라우저 통합)
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      2.4
+// @version      2.5
 // @description  TMS 단축키와 나라 자동 검사 통합 · 세그먼트별 기록 · JSON/CSV 내보내기
 // @match        https://tms.skyunion.net/*
 // @match        https://nara-speller.co.kr/*
+// @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-nara-review.user.js
+// @downloadURL  https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-nara-review.user.js
 // @run-at       document-idle
 // @grant        GM.getValue
 // @grant        GM.setValue
@@ -13,7 +15,7 @@
 // ==/UserScript==
 (function () {
   'use strict';
-  const SCRIPT_VERSION = '2.4';
+  const SCRIPT_VERSION = '2.5';
   function getNativeValueSetter(element) {
     if (!element) return null;
     const doc = element.ownerDocument || document;
@@ -51,6 +53,76 @@
 
   function setInputValue(input, value, options = {}) {
     return setNativeValue(input, value, { dispatchChange: false, ...options });
+  }
+  const TMS_ROW_SELECTOR = ".string-item";
+  const TMS_ORIGIN_SELECTORS = ['[data-type="origin_string"].origin_string', ".origin_string"];
+  const TMS_TEXTAREA_SELECTORS = [
+    ".info-row .editContainer textarea.n-input__textarea-el",
+    ".editContainer textarea.n-input__textarea-el",
+    '.editContainer textarea[placeholder="请输入译文"]',
+    "textarea.n-input__textarea-el",
+  ];
+  const TMS_MEMO_SELECTOR = ".translation-note";
+
+  function isTmsMemoTextarea(element) {
+    return Boolean(element && typeof element.closest === "function" && element.closest(TMS_MEMO_SELECTOR));
+  }
+
+  function isOwnedByTmsRow(element, row) {
+    if (!element || !row) return false;
+    if (typeof element.closest !== "function") return true;
+    const owner = element.closest(TMS_ROW_SELECTOR);
+    return !owner || owner === row;
+  }
+
+  function findTmsRow(element) {
+    if (!element || typeof element.closest !== "function") return null;
+    return element.closest(TMS_ROW_SELECTOR) || null;
+  }
+
+  function queryTmsRowMatches(row, selector, filterFn) {
+    if (!row) return [];
+    if (typeof row.querySelectorAll === "function") {
+      return Array.from(row.querySelectorAll(selector)).filter(
+        (el) => isOwnedByTmsRow(el, row) && (!filterFn || filterFn(el)),
+      );
+    }
+    if (typeof row.querySelector === "function") {
+      const match = row.querySelector(selector);
+      return match && isOwnedByTmsRow(match, row) && (!filterFn || filterFn(match)) ? [match] : [];
+    }
+    return [];
+  }
+
+  function findTmsOriginInRow(row) {
+    if (!row) return null;
+    for (const selector of TMS_ORIGIN_SELECTORS) {
+      const matches = queryTmsRowMatches(row, selector);
+      if (matches.length > 0) return matches[0];
+    }
+    return null;
+  }
+
+  function findTmsTextareaInRow(row) {
+    if (!row) return null;
+    for (const selector of TMS_TEXTAREA_SELECTORS) {
+      const matches = queryTmsRowMatches(row, selector, (el) => !isTmsMemoTextarea(el));
+      if (matches.length > 0) return matches[0];
+    }
+    return null;
+  }
+
+  function collectTmsSegmentRows(root = document) {
+    if (!root || typeof root.querySelectorAll !== "function") return [];
+    const pairs = [];
+    for (const row of root.querySelectorAll(TMS_ROW_SELECTOR)) {
+      const origin = findTmsOriginInRow(row);
+      const textarea = findTmsTextareaInRow(row);
+      if (origin && textarea) {
+        pairs.push({ row, origin, textarea });
+      }
+    }
+    return pairs;
   }
   function makeDraggable(handleEl, panelEl, options = {}) {
     if (!handleEl || !panelEl) return () => {};
@@ -677,14 +749,13 @@ ${buildTmsUiThemeVars(rootSelector)}
   //  상수 정의
   // ═══════════════════════════════════════
 
-  const SCRIPT_VERSION = '7.2';
+  const SCRIPT_VERSION = '7.3';
   const LOG_PREFIX = '[CAT 단축키]';
 
   // DOM 셀렉터
   const SEL = {
     ORIGIN: '.origin_string',
     TEXTAREA: 'textarea.n-input__textarea-el',
-    ROW: '[data-v-9a359d1f]',
     DROPDOWN_LABEL: '.n-dropdown-option-body_label, [class*="dropdown-option"] [class*="label"]',
     DROPDOWN_OPTION: '[data-dropdown-option]',
     BUTTON_ICON: 'span.n-button__icon',
@@ -748,47 +819,19 @@ ${buildTmsUiThemeVars(rootSelector)}
    * textarea에서 같은 행의 원문 요소 찾기
    */
   function findOriginForTextarea(textarea) {
-    // 방법 1: DOM 구조 기반
-    const row = textarea.closest(SEL.ROW)
-      || textarea.closest('.n-input')?.parentElement?.parentElement;
-    if (row) {
-      const origin = row.querySelector(SEL.ORIGIN)
-        || row.parentElement?.querySelector(SEL.ORIGIN);
-      if (origin) return origin;
-    }
-
-    // 방법 2: 인덱스 기반
-    const allTextareas = document.querySelectorAll(SEL.TEXTAREA);
-    const allOrigins = document.querySelectorAll(SEL.ORIGIN);
-    const idx = Array.from(allTextareas).indexOf(textarea);
-    if (idx >= 0 && idx < allOrigins.length) {
-      return allOrigins[idx];
-    }
-
-    return null;
+    if (!textarea || isTmsMemoTextarea(textarea)) return null;
+    const row = findTmsRow(textarea);
+    return row ? findTmsOriginInRow(row) : null;
   }
 
   /**
    * textarea에서 같은 행의 번역문 텍스트 가져오기
    */
   function getTranslationForOrigin(originEl) {
-    const row = originEl.closest(SEL.ROW) || originEl.parentElement;
-    if (row) {
-      const textarea = row.querySelector(SEL.TEXTAREA);
-      if (textarea && textarea.value.trim()) return textarea.value.trim();
-    }
-
-    // 인덱스 기반 fallback
-    const allOrigins = document.querySelectorAll(SEL.ORIGIN);
-    const allTextareas = document.querySelectorAll(SEL.TEXTAREA);
-    const originToFind = originEl.classList.contains('origin_string')
-      ? originEl : originEl.closest(SEL.ORIGIN);
-    const idx = Array.from(allOrigins).indexOf(originToFind);
-    if (idx >= 0 && idx < allTextareas.length && allTextareas[idx].value.trim()) {
-      return allTextareas[idx].value.trim();
-    }
-
-    return '';
+    const row = findTmsRow(originEl);
+    if (!row) return '';
+    const textarea = findTmsTextareaInRow(row);
+    return textarea && textarea.value.trim() ? textarea.value.trim() : '';
   }
 
   /**
@@ -821,11 +864,21 @@ ${buildTmsUiThemeVars(rootSelector)}
     const active = document.activeElement;
 
     if (active && (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT')) {
-      const start = active.selectionStart;
-      const end = active.selectionEnd;
-      active.value = active.value.substring(0, start) + text + active.value.substring(end);
-      active.selectionStart = active.selectionEnd = start + text.length;
-      active.dispatchEvent(new Event('input', { bubbles: true }));
+      const currentValue = active.value;
+      const start = typeof active.selectionStart === 'number' ? active.selectionStart : currentValue.length;
+      const end = typeof active.selectionEnd === 'number' ? active.selectionEnd : start;
+      const nextValue = currentValue.substring(0, start) + text + currentValue.substring(end);
+      const nextPos = start + text.length;
+      if (active.tagName === 'TEXTAREA') {
+        setTextareaValue(active, nextValue, { dispatchChange: false });
+      } else {
+        setNativeValue(active, nextValue, { dispatchChange: false });
+      }
+      if (typeof active.setSelectionRange === 'function') {
+        active.setSelectionRange(nextPos, nextPos);
+      } else {
+        active.selectionStart = active.selectionEnd = nextPos;
+      }
       console.log(`${LOG_PREFIX} "${text}" 입력 완료 (textarea)`);
       return;
     }
@@ -1014,8 +1067,8 @@ ${buildTmsUiThemeVars(rootSelector)}
 
     let translationText = '';
     if (originEl) {
-      const row = originEl.closest('.string-item');
-      const input = row?.querySelector('.editContainer textarea[placeholder="请输入译文"]');
+      const row = findTmsRow(originEl);
+      const input = findTmsTextareaInRow(row);
       translationText = input ? input.value : getTranslationForOrigin(originEl);
     }
 
@@ -1286,9 +1339,9 @@ ${buildTmsUiThemeVars(rootSelector)}
   }
 
   function captureSpellerSegment(active) {
-    const row = active?.closest('.string-item');
-    const translation = row?.querySelector('.editContainer textarea[placeholder="请输入译文"]');
-    const origin = row?.querySelector('.origin_string[data-type="origin_string"]');
+    const row = findTmsRow(active);
+    const translation = findTmsTextareaInRow(row);
+    const origin = findTmsOriginInRow(row);
     const segmentId = row?.getAttribute('data-key')?.match(/stringItem(\d+)$/)?.[1];
     const segmentNumber = row?.getAttribute('id');
     if (!row || active !== translation || !origin || !segmentId || !segmentNumber) return null;
@@ -1324,7 +1377,10 @@ ${buildTmsUiThemeVars(rootSelector)}
   }
 
   function spellCheckAll() {
-    const textareas = document.querySelectorAll(SEL.TEXTAREA);
+    const rowPairs = collectTmsSegmentRows(document);
+    const textareas = rowPairs.length > 0
+      ? rowPairs.map(pair => pair.textarea)
+      : Array.from(document.querySelectorAll(SEL.TEXTAREA)).filter(ta => !isTmsMemoTextarea(ta));
     const texts = [];
     for (const ta of textareas) {
       const val = ta.value.trim();
@@ -1534,7 +1590,7 @@ ${buildTmsUiThemeVars(rootSelector)}
   })();
   (function () {
     if (location.hostname !== 'nara-speller.co.kr') return;
-  const SCRIPT_VERSION = '2.4';
+  const SCRIPT_VERSION = '2.5';
   const LOG_PREFIX = '[맞춤법 자동검사]';
   const AUTO_MODE_PARAM = 'auto';
   const AUTO_MODE_VALUE = 'true';

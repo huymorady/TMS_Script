@@ -142,10 +142,8 @@
   function getBulkRowFields(row) {
     const id = row.dataset.key?.match(/stringItem(\d+)$/)?.[1];
     if (!id || !row.isConnected) return null;
-    const sources = [...row.querySelectorAll('[data-type="origin_string"].origin_string')]
-      .filter(el => el.closest('.string-item') === row);
-    const targets = [...row.querySelectorAll('.info-row .editContainer textarea.n-input__textarea-el')]
-      .filter(el => el.closest('.string-item') === row && !el.closest('.translation-note'));
+    const sources = queryTmsRowMatches(row, TMS_ORIGIN_SELECTORS[0]);
+    const targets = queryTmsRowMatches(row, TMS_TEXTAREA_SELECTORS[0], el => !isTmsMemoTextarea(el));
     if (sources.length !== 1 || targets.length !== 1) return null;
     const rowKey = (row.getAttribute('id') || '').trim();
     return { id, rowKey, source: sources[0], textarea: targets[0] };

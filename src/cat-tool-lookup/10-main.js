@@ -2,14 +2,13 @@
   //  상수 정의
   // ═══════════════════════════════════════
 
-  const SCRIPT_VERSION = '3.6.0';
+  const SCRIPT_VERSION = '3.6.1';
   const LOG_PREFIX = '[번역 조회]';
 
   // DOM 셀렉터
   const SEL = {
     ORIGIN: '.origin_string',
     TEXTAREA: 'textarea.n-input__textarea-el',
-    ROW: '[data-v-9a359d1f]',
   };
 
   // sessionStorage 키

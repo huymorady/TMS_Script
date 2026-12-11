@@ -1,6 +1,6 @@
 # TMS_Script
 
-**현재 권장 설치: [브라우저 통합 v2.4](cat-nara-review.user.js)** — 기존 CAT 단축키와 나라 자동 검사를 대체하는 단일 스크립트. 로컬 수신기 없이 Tampermonkey 저장소에 세그먼트와 검사 결과를 보관하고 JSON/CSV로 내보낸다. 기존 두 스크립트는 비활성화한다. [설치·내보내기 안내](docs/cat-nara-browser-review.md). 아래 로컬 수신기 v1.5 내용은 이전 버전 기록이다.
+**현재 권장 설치: [브라우저 통합 v2.5](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-nara-review.user.js)** (`cat-nara-review.user.js`) — 기존 CAT 단축키와 나라 자동 검사를 하나로 통합한 기본 권장 스크립트(`@updateURL`/`@downloadURL` 자동 업데이트 지원). 로컬 수신기 없이 Tampermonkey 저장소에 세그먼트와 검사 결과를 보관하고 JSON/CSV로 내보낸다. **기존 분리 세트(`cat-tool-shortcuts.user.js` + `nara-speller-auto.user.js`)와 동시에 활성화하지 마세요.** [설치·내보내기 안내](docs/cat-nara-browser-review.md). 아래 로컬 수신기 v1.5 내용은 레거시/로컬 수신기 옵션 기록이다.
 
 
 tms.skyunion.net 웹 CAT 툴용 Tampermonkey 단축키 스크립트 모음입니다.
@@ -13,11 +13,12 @@ tms.skyunion.net 웹 CAT 툴용 Tampermonkey 단축키 스크립트 모음입니
 
 | 파일 | 설명 |
 |---|---|
-| `cat-tool-shortcuts.user.js` | 메인 단축키 스크립트 |
+| `cat-nara-review.user.js` | **[권장 기본 · v2.5]** CAT 단축키 + 나라 맞춤법 자동 검사/결과 기록 통합 스크립트 (자동 업데이트 지원) |
 | `cat-tool-chat.user.js` | AI 번역 워크플로우 모달 (채팅/배치/검토) |
 | `cat-tool-lookup.user.js` | 번역 조회 팝업 (마크다운 테이블 매칭) |
-| `cat-tool-tb.user.js` | TB 도구 (용어 목록 추출 + 검수) |
-| `nara-speller-auto.user.js` | 나라 맞춤법 검사기 자동 붙여넣기 보조 스크립트 |
+| `cat-tool-tb.user.js` | TB 도구 (용어 목록 추출 + 검수 + QA) |
+| `cat-tool-shortcuts.user.js` | *(레거시 / 로컬 수신기 옵션)* 분리형 단축키 스크립트 — `cat-nara-review.user.js`와 동시 활성화 금지 |
+| `nara-speller-auto.user.js` | *(레거시 / 로컬 수신기 옵션)* 분리형 나라 맞춤법 검사기 보조 스크립트 — `cat-nara-review.user.js`와 동시 활성화 금지 |
 | `tms-api-logger-debug.user.js` | TMS API 호출 확인용 디버그 로거 |
 
 ---
@@ -33,12 +34,16 @@ tms.skyunion.net 웹 CAT 툴용 Tampermonkey 단축키 스크립트 모음입니
 
 아래 링크를 브라우저에서 열면 Tampermonkey 설치 화면이 자동으로 나타납니다.
 
-- **메인 단축키**: [cat-tool-shortcuts.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-shortcuts.user.js)
+- **권장 통합본 (CAT 단축키 + 나라 검사, v2.5)**: [cat-nara-review.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-nara-review.user.js) *(자동 업데이트 지원)*
 - **AI 번역 워크플로우**: [cat-tool-chat.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-chat.user.js)
 - **번역 조회 팝업**: [cat-tool-lookup.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-lookup.user.js)
 - **TB 도구**: [cat-tool-tb.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-tb.user.js)
-- **맞춤법 검사기 보조**: [nara-speller-auto.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/nara-speller-auto.user.js)
 - **API 디버그 로거**: [tms-api-logger-debug.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/tms-api-logger-debug.user.js)
+
+> **레거시 / 로컬 수신기 옵션 (통합본과 동시 활성화 금지)**:
+> 로컬 수신기(`tools/nara-review-cli.js`) 연동이 꼭 필요할 때만 아래 분리 세트를 사용하고, `cat-nara-review.user.js`는 비활성화하세요.
+> - **분리형 단축키**: [cat-tool-shortcuts.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-shortcuts.user.js)
+> - **분리형 맞춤법 검사기 보조**: [nara-speller-auto.user.js](https://raw.githubusercontent.com/huymorady/TMS_Script/main/nara-speller-auto.user.js)
 
 ### 업데이트
 

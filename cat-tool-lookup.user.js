@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         CAT Tool - 번역 조회 팝업
 // @namespace    https://github.com/huymorady/TMS_Script
-// @version      3.6.0
+// @version      3.6.1
 // @description  Alt+Q → 팝업 열기/닫기 / Alt+W → 현재 세그먼트 매칭 삽입 / Alt+Shift+W → 현재 로드된 행 초안 저장/삽입
 // @match        https://tms.skyunion.net/*
 // @updateURL    https://raw.githubusercontent.com/huymorady/TMS_Script/main/cat-tool-lookup.user.js
@@ -58,6 +58,76 @@
 
   function setInputValue(input, value, options = {}) {
     return setNativeValue(input, value, { dispatchChange: false, ...options });
+  }
+  const TMS_ROW_SELECTOR = ".string-item";
+  const TMS_ORIGIN_SELECTORS = ['[data-type="origin_string"].origin_string', ".origin_string"];
+  const TMS_TEXTAREA_SELECTORS = [
+    ".info-row .editContainer textarea.n-input__textarea-el",
+    ".editContainer textarea.n-input__textarea-el",
+    '.editContainer textarea[placeholder="请输入译文"]',
+    "textarea.n-input__textarea-el",
+  ];
+  const TMS_MEMO_SELECTOR = ".translation-note";
+
+  function isTmsMemoTextarea(element) {
+    return Boolean(element && typeof element.closest === "function" && element.closest(TMS_MEMO_SELECTOR));
+  }
+
+  function isOwnedByTmsRow(element, row) {
+    if (!element || !row) return false;
+    if (typeof element.closest !== "function") return true;
+    const owner = element.closest(TMS_ROW_SELECTOR);
+    return !owner || owner === row;
+  }
+
+  function findTmsRow(element) {
+    if (!element || typeof element.closest !== "function") return null;
+    return element.closest(TMS_ROW_SELECTOR) || null;
+  }
+
+  function queryTmsRowMatches(row, selector, filterFn) {
+    if (!row) return [];
+    if (typeof row.querySelectorAll === "function") {
+      return Array.from(row.querySelectorAll(selector)).filter(
+        (el) => isOwnedByTmsRow(el, row) && (!filterFn || filterFn(el)),
+      );
+    }
+    if (typeof row.querySelector === "function") {
+      const match = row.querySelector(selector);
+      return match && isOwnedByTmsRow(match, row) && (!filterFn || filterFn(match)) ? [match] : [];
+    }
+    return [];
+  }
+
+  function findTmsOriginInRow(row) {
+    if (!row) return null;
+    for (const selector of TMS_ORIGIN_SELECTORS) {
+      const matches = queryTmsRowMatches(row, selector);
+      if (matches.length > 0) return matches[0];
+    }
+    return null;
+  }
+
+  function findTmsTextareaInRow(row) {
+    if (!row) return null;
+    for (const selector of TMS_TEXTAREA_SELECTORS) {
+      const matches = queryTmsRowMatches(row, selector, (el) => !isTmsMemoTextarea(el));
+      if (matches.length > 0) return matches[0];
+    }
+    return null;
+  }
+
+  function collectTmsSegmentRows(root = document) {
+    if (!root || typeof root.querySelectorAll !== "function") return [];
+    const pairs = [];
+    for (const row of root.querySelectorAll(TMS_ROW_SELECTOR)) {
+      const origin = findTmsOriginInRow(row);
+      const textarea = findTmsTextareaInRow(row);
+      if (origin && textarea) {
+        pairs.push({ row, origin, textarea });
+      }
+    }
+    return pairs;
   }
   function makeDraggable(handleEl, panelEl, options = {}) {
     if (!handleEl || !panelEl) return () => {};
@@ -369,14 +439,13 @@ ${buildTmsUiThemeVars(rootSelector)}
   //  상수 정의
   // ═══════════════════════════════════════
 
-  const SCRIPT_VERSION = '3.6.0';
+  const SCRIPT_VERSION = '3.6.1';
   const LOG_PREFIX = '[번역 조회]';
 
   // DOM 셀렉터
   const SEL = {
     ORIGIN: '.origin_string',
     TEXTAREA: 'textarea.n-input__textarea-el',
-    ROW: '[data-v-9a359d1f]',
   };
 
   // sessionStorage 키
@@ -714,30 +783,16 @@ ${buildTmsUiThemeVars(rootSelector)}
 
   /** textarea에서 같은 행의 원문 찾기 */
   function findOriginForTextarea(textarea) {
-    // 방법 1: DOM 구조 기반 (.string-item 우선)
-    const row = textarea.closest('.string-item')
-      || textarea.closest(SEL.ROW)
-      || textarea.closest('.n-input')?.parentElement?.parentElement;
-    if (row) {
-      const origin = row.querySelector(SEL.ORIGIN)
-        || row.parentElement?.querySelector(SEL.ORIGIN);
-      if (origin) return origin.textContent.trim();
-    }
-
-    // 방법 2: 인덱스 기반
-    const allTextareas = document.querySelectorAll(SEL.TEXTAREA);
-    const allOrigins = document.querySelectorAll(SEL.ORIGIN);
-    const idx = Array.from(allTextareas).indexOf(textarea);
-    if (idx >= 0 && idx < allOrigins.length) {
-      return allOrigins[idx].textContent.trim();
-    }
-
-    return null;
+    if (!textarea || isTmsMemoTextarea(textarea)) return null;
+    const row = findTmsRow(textarea);
+    if (!row) return null;
+    const origin = findTmsOriginInRow(row);
+    return origin ? origin.textContent.trim() : null;
   }
 
   /** textarea가 속한 .string-item 행의 키(HTML id = API context) 조회 */
   function findRowKeyForTextarea(textarea) {
-    const row = textarea?.closest?.('.string-item');
+    const row = findTmsRow(textarea);
     return row ? (row.getAttribute('id') || '').trim() : '';
   }
   // ═══════════════════════════════════════
@@ -1254,10 +1309,8 @@ ${buildTmsUiThemeVars(rootSelector)}
   function getBulkRowFields(row) {
     const id = row.dataset.key?.match(/stringItem(\d+)$/)?.[1];
     if (!id || !row.isConnected) return null;
-    const sources = [...row.querySelectorAll('[data-type="origin_string"].origin_string')]
-      .filter(el => el.closest('.string-item') === row);
-    const targets = [...row.querySelectorAll('.info-row .editContainer textarea.n-input__textarea-el')]
-      .filter(el => el.closest('.string-item') === row && !el.closest('.translation-note'));
+    const sources = queryTmsRowMatches(row, TMS_ORIGIN_SELECTORS[0]);
+    const targets = queryTmsRowMatches(row, TMS_TEXTAREA_SELECTORS[0], el => !isTmsMemoTextarea(el));
     if (sources.length !== 1 || targets.length !== 1) return null;
     const rowKey = (row.getAttribute('id') || '').trim();
     return { id, rowKey, source: sources[0], textarea: targets[0] };

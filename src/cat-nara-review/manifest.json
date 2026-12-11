@@ -3,6 +3,7 @@
     "00-userscript-header.js",
     "01-iife-open.js",
     "../shared/dom-value.js",
+    "../shared/tms-dom.js",
     "../shared/panel.js",
     "../shared/hotkeys.js",
     "../shared/ui-theme.js",

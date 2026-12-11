@@ -48,6 +48,11 @@ function createLookupHarness(input, options = {}) {
   });
 
   vm.runInContext("function setTextareaValue(el, val) { el.value = val; }", context, { filename: "test-harness.js" });
+  vm.runInContext(
+    fs.readFileSync(path.join(repoRoot, "src", "shared", "tms-dom.js"), "utf8"),
+    context,
+    { filename: "tms-dom.js" },
+  );
   for (const fileName of ["10-main.js", "20-parser.js", "30-storage.js"]) {
     vm.runInContext(readLookupSource(fileName), context, { filename: fileName });
   }

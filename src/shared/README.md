@@ -4,11 +4,11 @@
 
 공통화 작업을 잠시 멈추거나 다시 시작할 때는 `docs/shared-common-elements-handoff.md`를 먼저 본다. 이 문서에는 현재 적용 범위, 패치 노트, 남은 작업, 재시작 순서가 정리되어 있다.
 
-현재 첫 적용 예시는 `src/cat-tool-lookup/manifest.json`이다. `html.js`, `dom-value.js`, `panel.js`, `ui-theme.js`를 IIFE 안에 먼저 조립하고, `10-main.js`에서는 같은 이름의 local helper를 제거했다. lookup UI는 `tms-ui-*` class를 붙이고, 위치/크기/스크롤처럼 해당 팝업에만 필요한 CSS만 로컬 chunk에 남긴다.
+현재 첫 적용 예시는 `src/cat-tool-lookup/manifest.json`이다. `html.js`, `dom-value.js`, `tms-dom.js`, `panel.js`, `ui-theme.js`를 IIFE 안에 먼저 조립하고, `10-main.js`에서는 같은 이름의 local helper를 제거했다. lookup UI는 `tms-ui-*` class를 붙이고, 위치/크기/스크롤처럼 해당 팝업에만 필요한 CSS만 로컬 chunk에 남긴다.
 
-두 번째 적용 예시는 `src/cat-tool-shortcuts/manifest.json`이다. `dom-value.js`, `panel.js`, `hotkeys.js`, `clipboard.js`, `ui-theme.js`를 공유하고, 선택 상태에 따라 갈리는 단축키 업무 분기는 shortcut chunk에 남긴다. 도움말 패널과 토스트는 `tms-ui-*` class를 붙이고, 위치/크기/스크롤/애니메이션처럼 shortcuts에만 필요한 CSS만 로컬 chunk에 남긴다.
+두 번째 적용 예시는 `src/cat-tool-shortcuts/manifest.json`이다. `dom-value.js`, `tms-dom.js`, `panel.js`, `hotkeys.js`, `clipboard.js`, `ui-theme.js`를 공유하고, 선택 상태에 따라 갈리는 단축키 업무 분기는 shortcut chunk에 남긴다. 도움말 패널과 토스트는 `tms-ui-*` class를 붙이고, 위치/크기/스크롤/애니메이션처럼 shortcuts에만 필요한 CSS만 로컬 chunk에 남긴다.
 
-세 번째 적용 예시는 `src/cat-tool-tb/manifest.json`이다. `html.js`, `panel.js`, `hotkeys.js`, `clipboard.js`, `log.js`, `ui-theme.js`를 공유하고, TMS API 호출과 AI QA 정책은 TB 로컬 chunk에 남긴다. TB 패널/표/select/기본 버튼은 `tms-ui-*` class를 붙이고, 탭 상태와 AI 검수 보라색 의미 색은 로컬 CSS에 남긴다.
+세 번째 적용 예시는 `src/cat-tool-tb/manifest.json`이다. `html.js`, `tms-dom.js`, `panel.js`, `hotkeys.js`, `clipboard.js`, `log.js`, `ui-theme.js`를 공유하고, TMS API 호출과 AI QA 정책은 TB 로컬 chunk에 남긴다. TB 패널/표/select/기본 버튼은 `tms-ui-*` class를 붙이고, 탭 상태와 AI 검수 보라색 의미 색은 로컬 CSS에 남긴다.
 
 네 번째 적용 예시는 `src/nara-speller-auto/manifest.json`이다. `dom-value.js`, `clipboard.js`, `log.js`를 공유하고, 나라 맞춤법 검사기 DOM 대기와 auto mode 실행 정책은 nara 로컬 chunk에 남긴다.
 
@@ -43,6 +43,7 @@ chat 적용은 별도 브리지 방식이다. `src/cat-tool-chat/manifest.json`�
 |---|---|---|
 | `html.js` | `escapeHtml` | 서버/사용자 문자열을 HTML에 넣기 전 escape |
 | `dom-value.js` | `setNativeValue`, `setTextareaValue`, `setInputValue` | Vue/React 계열 입력창 값 주입과 `input/change` 이벤트 발행 |
+| `tms-dom.js` | `findTmsRow`, `findTmsOriginInRow`, `findTmsTextareaInRow`, `collectTmsSegmentRows`, `isTmsMemoTextarea` | `.string-item` 행 단위 원문/번역칸 조회 및 `.translation-note` 메모 입력창 제외 (`cat-tool-lookup`, `cat-tool-shortcuts`, `cat-tool-tb`, `cat-nara-review` 적용) |
 | `panel.js` | `makeDraggable` | 팝업/모달 헤더 드래그 이동 |
 | `clipboard.js` | `copyTextToClipboard`, `readClipboardText` | 클립보드 읽기/쓰기와 복사 fallback |
 | `hotkeys.js` | `isPlainAltKey`, `isAltShiftKey`, `consumeShortcut` | 낮은 수준의 단축키 판정과 이벤트 소비 |

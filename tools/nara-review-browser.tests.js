@@ -21,13 +21,14 @@ test('nara segment review: real result DOM, duplicate errors, clean result and T
       const nara = fs.readFileSync(path.join(repo, 'nara-speller-auto.user.js'), 'utf8');
       const start = fs.readFileSync(path.join(repo, 'src/nara-speller-auto/90-startup.js'), 'utf8');
       const testedBundle = nara.replace(start, 'window.parseNara = extractNaraResult;');
+      const tmsDomSource = fs.readFileSync(path.join(repo, 'src/shared/tms-dom.js'), 'utf8');
       const captureSource = fs.readFileSync(path.join(repo, 'src/cat-tool-shortcuts/70-speller.js'), 'utf8');
       const errors = fs.readFileSync(path.join(__dirname, 'fixtures/nara-results-errors.html'), 'utf8');
       const clean = fs.readFileSync(path.join(__dirname, 'fixtures/nara-results-clean.html'), 'utf8');
       const fixture = fs.readFileSync(path.join(__dirname, 'fixtures/nara-review-browser.js'), 'utf8');
       const inputs = `window.resultFixtures = ${JSON.stringify({ errors, clean })};`;
       const html = '<!doctype html><meta charset="utf-8"><body><script>'
-        + (inputs + testedBundle + captureSource + fixture).replace(/<\/script/gi, '<\\/script') + '</script>';
+        + (inputs + testedBundle + tmsDomSource + captureSource + fixture).replace(/<\/script/gi, '<\\/script') + '</script>';
       const file = path.join(temp, 'test.html');
       fs.writeFileSync(file, html);
       const result = spawnSync(browser, ['--headless', '--disable-gpu', '--no-first-run',

@@ -80,7 +80,10 @@ test("root userscript headers follow one metadata standard", () => {
   for (const script of USERSCRIPTS) {
     const { entries, meta } = parseHeader(script.file);
     if (script.file === 'cat-nara-review.user.js') {
+      assert.equal(meta.namespace, "https://github.com/huymorady/TMS_Script", `${script.file} namespace`);
       assert.deepEqual(entries.filter(([k]) => k === 'match').map(([,v]) => v), ['https://tms.skyunion.net/*', 'https://nara-speller.co.kr/*']);
+      assert.equal(meta.updateURL, `https://raw.githubusercontent.com/huymorady/TMS_Script/main/${script.file}`);
+      assert.equal(meta.downloadURL, `https://raw.githubusercontent.com/huymorady/TMS_Script/main/${script.file}`);
       assert.deepEqual(entries.filter(([k]) => k === 'grant').map(([,v]) => v), ['GM.getValue', 'GM.setValue', 'GM.listValues', 'GM.deleteValue']);
       assert.equal(meta['run-at'], 'document-idle');
       assert.equal(meta.connect, undefined);
@@ -138,6 +141,7 @@ test("syntax check command covers shared helper files", () => {
   const relTargets = collectSyntaxTargets(repoRoot).map((target) => path.relative(repoRoot, target).replace(/\\/g, "/"));
   assert.ok(relTargets.includes("src/shared/html.js"), "shared HTML helper syntax target");
   assert.ok(relTargets.includes("src/shared/dom-value.js"), "shared DOM value helper syntax target");
+  assert.ok(relTargets.includes("src/shared/tms-dom.js"), "shared TMS DOM helper syntax target");
   assert.ok(relTargets.includes("src/shared/panel.js"), "shared panel helper syntax target");
   assert.ok(relTargets.includes("src/shared/clipboard.js"), "shared clipboard helper syntax target");
   assert.ok(relTargets.includes("src/shared/hotkeys.js"), "shared hotkey helper syntax target");
@@ -240,6 +244,7 @@ test("cat-tool-lookup uses the first shared helper rollout pattern", () => {
     "01-iife-open.js",
     "../shared/html.js",
     "../shared/dom-value.js",
+    "../shared/tms-dom.js",
     "../shared/panel.js",
     "../shared/ui-theme.js",
     "10-main.js",
@@ -257,6 +262,7 @@ test("cat-tool-lookup uses the first shared helper rollout pattern", () => {
   assert.doesNotMatch(mainSource, /function\s+escapeHtml\s*\(/);
   assert.doesNotMatch(mainSource, /function\s+setTextareaValue\s*\(/);
   assert.doesNotMatch(mainSource, /function\s+makeDraggable\s*\(/);
+  assert.doesNotMatch(mainSource, /data-v-9a359d1f/);
 });
 
 test("cat-tool-lookup applies shared UI theme classes", () => {
@@ -320,6 +326,7 @@ test("cat-tool-shortcuts uses shared DOM value and panel helpers", () => {
     "00-userscript-header.js",
     "01-iife-open.js",
     "../shared/dom-value.js",
+    "../shared/tms-dom.js",
     "../shared/panel.js",
     "../shared/hotkeys.js",
     "../shared/ui-theme.js",
@@ -343,6 +350,7 @@ test("cat-tool-shortcuts uses shared DOM value and panel helpers", () => {
   assert.doesNotMatch(mainSource, /function\s+setInputValue\s*\(/);
   assert.doesNotMatch(mainSource, /function\s+setTextareaValue\s*\(/);
   assert.doesNotMatch(mainSource, /function\s+makeDraggable\s*\(/);
+  assert.doesNotMatch(mainSource, /data-v-9a359d1f/);
 });
 
 test("cat-tool-shortcuts hotkey router uses shared helper", () => {
@@ -352,6 +360,7 @@ test("cat-tool-shortcuts hotkey router uses shared helper", () => {
     "00-userscript-header.js",
     "01-iife-open.js",
     "../shared/dom-value.js",
+    "../shared/tms-dom.js",
     "../shared/panel.js",
     "../shared/hotkeys.js",
     "../shared/ui-theme.js",
@@ -387,6 +396,7 @@ test("cat-tool-shortcuts splits feature chunks", () => {
     "00-userscript-header.js",
     "01-iife-open.js",
     "../shared/dom-value.js",
+    "../shared/tms-dom.js",
     "../shared/panel.js",
     "../shared/hotkeys.js",
     "../shared/ui-theme.js",
@@ -438,6 +448,7 @@ test("cat-tool-shortcuts uses shared clipboard helper for speller copy", () => {
     "00-userscript-header.js",
     "01-iife-open.js",
     "../shared/dom-value.js",
+    "../shared/tms-dom.js",
     "../shared/panel.js",
     "../shared/hotkeys.js",
     "../shared/ui-theme.js",
@@ -491,6 +502,7 @@ test("cat-tool-shortcuts splits UI helpers", () => {
     "00-userscript-header.js",
     "01-iife-open.js",
     "../shared/dom-value.js",
+    "../shared/tms-dom.js",
     "../shared/panel.js",
     "../shared/hotkeys.js",
     "../shared/ui-theme.js",
@@ -537,6 +549,7 @@ test("cat-tool-tb uses shared helpers and splits source chunks", () => {
     "00-userscript-header.js",
     "01-iife-open.js",
     "../shared/html.js",
+    "../shared/tms-dom.js",
     "../shared/panel.js",
     "../shared/hotkeys.js",
     "../shared/clipboard.js",
