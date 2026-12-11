@@ -21,3 +21,8 @@ tests/
 Thumbs.db
 .vscode/
 .idea/
+
+# 로컬 전용 TMS 증거·실측 자료 및 릴리스 백업 (공개 저장소 제외)
+chat/reference/evidence/
+chat/reference/tms-live-structure-2026-11-04.md
+releases/
