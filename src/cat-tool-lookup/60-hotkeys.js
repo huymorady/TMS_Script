@@ -5,7 +5,7 @@
   document.addEventListener('keydown', function (e) {
     if (!e.altKey || e.ctrlKey) return;
 
-    // Alt+Shift+W: 전체 일괄 삽입
+    // Alt+Shift+W: 현재 로드된 행 일괄 삽입
     if (e.shiftKey && (e.key === 'W' || e.key === 'w')) {
       e.preventDefault(); e.stopImmediatePropagation();
       insertAll();

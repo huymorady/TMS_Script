@@ -5,10 +5,11 @@
   const panel = document.createElement('div');
   panel.id = 'cat-lookup-panel';
   panel.className = 'tms-ui-panel tms-ui-root';
+  panel.dataset.version = SCRIPT_VERSION;
   injectTmsUiThemeStyles('cat-lookup-ui-theme', { rootSelector: '#cat-lookup-panel' });
   panel.innerHTML = `
     <div id="cat-lookup-header" class="tms-ui-panel-header">
-      <span id="cat-lookup-title" class="tms-ui-panel-title">📋 번역 조회 (<span id="cat-lookup-count">0</span>건)</span>
+      <span id="cat-lookup-title" class="tms-ui-panel-title">📋 번역 조회 v${SCRIPT_VERSION} (<span id="cat-lookup-count">0</span>건)</span>
       <div class="tms-ui-panel-actions">
         <button type="button" id="cat-lookup-clear" class="tms-ui-icon-button" title="데이터 초기화">🗑</button>
         <button type="button" id="cat-lookup-close" class="tms-ui-icon-button" title="닫기">✕</button>
@@ -17,6 +18,7 @@
     <div id="cat-lookup-body" class="tms-ui-panel-body">
       <textarea id="cat-lookup-input" class="tms-ui-textarea" wrap="off" placeholder="마크다운 테이블을 여기에 붙여넣기&#10;&#10;| Text_key | 원문 | 번역문 |&#10;| :--- | :--- | :--- |&#10;| key1 | 中文原文 | 한국어 번역 |"></textarea>
       <button type="button" id="cat-lookup-parse" class="tms-ui-button tms-ui-button-primary">파싱하기</button>
+      <div class="tms-ui-muted" style="margin:0 14px 8px;font-size:12px;">Alt+Shift+W: 현재 행의 빈 번역칸에 삽입하고 서버 초안까지 저장합니다. 검수/확정 저장은 별도입니다.</div>
       <div id="cat-lookup-status" class="tms-ui-muted"></div>
       <div id="cat-lookup-preview"></div>
     </div>

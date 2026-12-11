@@ -44,8 +44,8 @@
     for (let i = 1; i < lines.length; i++) {
       const cells = splitCells(lines[i]);
 
-      // 구분선(---) 건너뛰기
-      if (cells.some(c => /^[-:]+$/.test(c))) continue;
+      // 마크다운 정렬 구분선(:---, ---:, :---:)만 건너뛰기
+      if (cells.length > 0 && cells.every(c => /^:?-{3,}:?$/.test(c))) continue;
 
       if (cells.length > Math.max(srcIdx, tgtIdx)) {
         const source = unescapeCell(cells[srcIdx]);
@@ -108,35 +108,141 @@
     if (window.catToast) window.catToast('✅ 매칭 삽입 완료');
   }
 
-  function insertAll() {
-    if (dataCount === 0) {
-      console.log(`${LOG_PREFIX} 저장된 데이터가 없습니다.`);
-      return;
+  let bulkInsertRunning = false;
+
+  // The memo editor is a separate textarea in the same row. Only the translation
+  // editContainer is eligible; never fall back to page-wide textarea positions.
+  function getBulkRowFields(row) {
+    const id = row.dataset.key?.match(/stringItem(\d+)$/)?.[1];
+    if (!id || !row.isConnected) return null;
+    const sources = [...row.querySelectorAll('[data-type="origin_string"].origin_string')]
+      .filter(el => el.closest('.string-item') === row);
+    const targets = [...row.querySelectorAll('.info-row .editContainer textarea.n-input__textarea-el')]
+      .filter(el => el.closest('.string-item') === row && !el.closest('.translation-note'));
+    if (sources.length !== 1 || targets.length !== 1) return null;
+    return { id, source: sources[0], textarea: targets[0] };
+  }
+
+  function lookupFileContext() {
+    const params = new URLSearchParams(location.hash.split('?')[1] || '');
+    const values = ['projectId', 'fileId', 'languageId'].map(key => params.get(key));
+    if (values.some(value => !/^[1-9]\d*$/.test(value || ''))) throw new Error('파일/언어 정보를 확인할 수 없습니다.');
+    return { project: values[0], file: values[1], language: values[2], key: values.join(':') };
+  }
+
+  async function lookupJson(url, options = {}) {
+    const response = await fetch(url, { ...options, credentials: 'same-origin' });
+    if (!response.ok || !response.headers.get('content-type')?.includes('json')) {
+      throw new Error(`TMS 응답 오류 (${response.status})`);
     }
+    const body = await response.json();
+    if (body.result !== true) throw new Error('TMS 요청이 승인되지 않았습니다.');
+    return body.data;
+  }
 
-    const origins = document.querySelectorAll(SEL.ORIGIN);
-    const textareas = document.querySelectorAll(SEL.TEXTAREA);
-
-    let matched = 0;
-    let skipped = 0;
-
-    const count = Math.min(origins.length, textareas.length);
-    for (let i = 0; i < count; i++) {
-      const sourceText = origins[i].textContent.trim();
-      const textarea = textareas[i];
-
-      if (textarea.value.trim()) {
-        skipped++;
-        continue;
-      }
-
-      const translation = findTranslation(sourceText);
-      if (translation) {
-        setTextareaValue(textarea, convertTranslationForOrigin(translation, sourceText));
-        matched++;
+  async function readLookupSegment(context, id) {
+    const query = new URLSearchParams({ id, project: context.project, file: context.file, target_language: context.language });
+    const data = await lookupJson(`/api/translate/strings/?${query}`);
+    const items = Array.isArray(data) ? data : data?.items || data?.results;
+    const matches = Array.isArray(items) ? items.filter(item => String(item.id) === id) : [];
+    if (matches.length !== 1) throw new Error('세그먼트 재조회 ID 불일치');
+    const item = matches[0];
+    // List and detail serializers differ: detail uses target_language_id.
+    // Accept either spelling, but reject conflicting aliases rather than trusting one.
+    for (const [field, expected] of [['project', context.project], ['file', context.file], ['target_language', context.language]]) {
+      const values = [item[field], item[`${field}_id`]].filter(value => value != null);
+      if (!values.length || values.some(value => String(value) !== expected)) {
+        throw new Error(`세그먼트 범위 확인 실패 (${field})`);
       }
     }
+    if (!item.active_result || typeof item.active_result.result !== 'string') {
+      throw new Error('세그먼트 번역값 형식 확인 실패');
+    }
+    return item;
+  }
 
-    console.log(`${LOG_PREFIX} 일괄 삽입 완료: ${matched}건 매칭, ${skipped}건 건너뛰기`);
-    if (window.catToast) window.catToast(`✅ 일괄 삽입: ${matched}건 매칭, ${skipped}건 건너뛰기`);
+  function lookupRowById(id) {
+    const rows = [...document.querySelectorAll('.string-item')]
+      .filter(row => row.dataset.key?.match(/stringItem(\d+)$/)?.[1] === id);
+    return rows.length === 1 ? getBulkRowFields(rows[0]) : null;
+  }
+
+  async function insertAll() {
+    if (bulkInsertRunning || dataCount === 0) return;
+    bulkInsertRunning = true;
+    const stats = { inserted: 0, existing: 0, unmatched: 0, unavailable: 0, failed: 0, conflict: 0 };
+    const status = document.getElementById('cat-lookup-status');
+    const announce = message => {
+      if (status) status.textContent = message;
+      console.log(`${LOG_PREFIX} ${message}`);
+    };
+    try {
+      const context = lookupFileContext();
+      const token = document.cookie.split(';').map(part => part.trim()).find(part => part.startsWith('csrftoken='))?.slice(10);
+      if (!token) throw new Error('CSRF 인증 정보를 확인할 수 없습니다.');
+      const plan = [];
+      const seen = new Set();
+      for (const row of document.querySelectorAll('.string-item')) {
+        const fields = getBulkRowFields(row);
+        if (!fields || fields.textarea.disabled || fields.textarea.readOnly || seen.has(fields.id)) {
+          stats.unavailable++;
+          continue;
+        }
+        seen.add(fields.id);
+        if (fields.textarea.value.trim()) { stats.existing++; continue; }
+        const sourceText = fields.source.textContent.trim();
+        const translation = sourceText && findTranslation(sourceText);
+        if (typeof translation !== 'string' || !translation) { stats.unmatched++; continue; }
+        plan.push({ id: fields.id, sourceText, value: convertTranslationForOrigin(translation, sourceText) });
+      }
+      const currentTarget = item => {
+        if (lookupFileContext().key !== context.key) throw new Error('작업 파일이 변경되어 중단했습니다.');
+        const fields = lookupRowById(item.id);
+        if (!fields || fields.textarea.disabled || fields.textarea.readOnly
+            || fields.source.textContent.trim() !== item.sourceText) return null;
+        // A refresh may already show our saved value; never replace another edit.
+        return !fields.textarea.value.trim() || fields.textarea.value === item.value ? fields : null;
+      };
+      for (const [index, item] of plan.entries()) {
+        announce(`초안 저장 확인 중 ${index + 1}/${plan.length} — 포커스 이동 없이 처리`);
+        if (!currentTarget(item)) { stats.conflict++; continue; }
+        // Bulk save sends IDs only and refreshes server data. Persist the draft
+        // through the same endpoint as native blur, without firing blur/focus.
+        const before = await readLookupSegment(context, item.id);
+        if (!currentTarget(item)) { stats.conflict++; continue; }
+        if (before.origin_string?.trim() !== item.sourceText
+            || (before.active_result.result !== '' && before.active_result.result !== item.value)) {
+          stats.conflict++;
+          continue;
+        }
+        if (before.active_result.result !== item.value) {
+          await lookupJson('/api/translate/results_active/', {
+            method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRFToken': token, 'X-Requested-With': 'XMLHttpRequest' },
+            body: JSON.stringify({ language: Number(context.language), belong_to: Number(item.id), result: item.value, translator_type: 1 }),
+          });
+        }
+        const saved = await readLookupSegment(context, item.id);
+        if (saved.active_result.result !== item.value || saved.origin_string?.trim() !== item.sourceText) {
+          throw new Error(`#${item.id} 초안 저장 재조회 불일치. 추가 입력을 중단했습니다.`);
+        }
+        const fields = currentTarget(item);
+        if (!fields) { stats.conflict++; continue; }
+        if (fields.textarea.value !== item.value) setTextareaValue(fields.textarea, item.value);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        const verified = currentTarget(item);
+        if (verified && verified.textarea.value === item.value) stats.inserted++;
+        else stats.failed++;
+      }
+    } catch (error) {
+      stats.failed++;
+      stats.error = error.message;
+      // A lost response can mean the write succeeded. Stop; do not blindly retry.
+      console.warn(`${LOG_PREFIX} 일괄 초안 저장 중단: ${error.message}`);
+    } finally {
+      bulkInsertRunning = false;
+    }
+    const message = `초안 저장·입력 확인 ${stats.inserted}, 기존값 ${stats.existing}, 미매칭 ${stats.unmatched}, 구조/편집불가 ${stats.unavailable}, 충돌 ${stats.conflict}, 실패 ${stats.failed}. ${stats.error || '검수/확정 저장은 별도입니다.'}`;
+    announce(message);
+    if (window.catToast) window.catToast(message);
+    return stats;
   }

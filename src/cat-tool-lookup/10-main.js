@@ -2,7 +2,7 @@
   //  상수 정의
   // ═══════════════════════════════════════
 
-  const SCRIPT_VERSION = '3.1';
+  const SCRIPT_VERSION = '3.5.2';
   const LOG_PREFIX = '[번역 조회]';
 
   // DOM 셀렉터
@@ -19,5 +19,5 @@
   // 배열의 첫 번째 원소가 "대표 이름"으로 미리보기 등 UI에 표시됨
   const HEADER_ALIASES = {
     SOURCE: ['원문'],
-    TARGET: ['번역문', '최종 수정안'],
+    TARGET: ['번역문', '최종 수정안', '최종 번역문', '수정안'],
   };
