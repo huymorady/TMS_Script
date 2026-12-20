@@ -13,13 +13,15 @@ tms.skyunion.net 웹 CAT 툴용 Tampermonkey 단축키 스크립트 모음입니
 
 ## 스크립트 목록
 
-| 파일 | 설명 |
-|---|---|
-| `cat-nara-review.user.js` | **[기본 · v2.5.1]** CAT 단축키 + 나라 맞춤법 자동 검사/결과 기록 통합 스크립트 (자동 업데이트 지원) |
-| `cat-tool-chat.user.js` | AI 번역 워크플로우 모달 (채팅/배치/검토) |
-| `cat-tool-lookup.user.js` | 번역 조회 팝업 (마크다운 테이블 매칭) |
-| `cat-tool-tb.user.js` | TB 도구 v6.0 (용어 목록 추출 + 다중 후보 검수 + 14개 정규식 QA) |
-| `tms-api-logger-debug.user.js` | TMS API 호출 확인용 디버그 로거 |
+<!-- AUTO-GEN:START tms-script-list -->
+| 파일 | 버전 | 설명 |
+| --- | --- | --- |
+| `cat-nara-review.user.js` | `v2.5.1` | **[기본]** TMS 단축키와 나라 자동 검사 통합 · 세그먼트별 기록 · JSON/CSV 내보내기 |
+| `cat-tool-chat.user.js` | `v0.8.41` | Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용) |
+| `cat-tool-lookup.user.js` | `v3.6.3` | Alt+Q → 팝업 열기/닫기 / Alt+W → 현재 세그먼트 매칭 삽입 / Alt+Shift+W → 현재 로드된 행 초안 저장/삽입 |
+| `cat-tool-tb.user.js` | `v6.0` | Alt+B → TB 목록/검수/정규식 QA 팝업 (14개 정규식 QA, 다중 후보 TB 검수, IME 단축키 지원) |
+| `tms-api-logger-debug.user.js` | `v1.0.0` | TMS API 호출 로그 수집용 디버그 스크립트 |
+<!-- AUTO-GEN:END tms-script-list -->
 
 ---
 

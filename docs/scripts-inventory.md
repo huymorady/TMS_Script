@@ -6,13 +6,17 @@
 
 ## 스크립트 목록
 
-| 파일 | 역할 | 현재 관리 방식 | 분리 기준 |
-|---|---|---|---|
-| `cat-nara-review.user.js` | **[기본 · v2.5.1]** TMS 단축키 + 나라 맞춤법 자동 검사/기록 브라우저 통합 | `src/cat-nara-review/` (`shortcuts/`·`nara/` 포함 자급형 chunk) + `src/shared/` 1차 helper(`tms-dom.js` 포함)와 UI theme에서 조립 | 기본 통합본(`@updateURL`/`@downloadURL` 자동 업데이트 지원). 레거시 분리 세트는 Git 외부 로컬 아카이브로 이관 완료 |
-| `cat-tool-chat.user.js` | AI 번역 워크플로우 모달 | `src/cat-tool-chat/` + `src/shared/ui-theme.js` token bridge에서 조립 후 빌드 | 이미 분리 완료. UI theme는 `--tw-*` 토큰이 `--tms-ui-*`를 참조하는 브리지 단계 |
-| `cat-tool-tb.user.js` | TB 목록/검수/정규식 QA 팝업 (v6.0) | `src/cat-tool-tb/` DOM/panel/list-validation/regex-QA/clipboard/log chunk + `src/shared/` 1차 helper(`tms-dom.js` 포함)와 UI theme에서 조립 | shared 적용, source split, UI theme 적용 완료. v6.0에서 AI 검수/API 모듈 제거(로컬 아카이브 보관) 후 순수 TB·정규식 QA 전용으로 경량화 |
-| `cat-tool-lookup.user.js` | 마크다운 표 기반 번역 조회/삽입 | `src/cat-tool-lookup/` parser/storage/UI/actions/hotkeys/log chunk + `src/shared/` 1차 helper(`tms-dom.js` 포함)와 UI theme에서 조립 | shared 적용 예시, 경량 섹션 분리, UI theme 1차 적용 완료 |
-| `tms-api-logger-debug.user.js` | TMS API 호출 디버깅 로그 수집 | `src/tms-api-logger-debug/` fetch/XHR/WebSocket/logger helper chunk에서 조립 | 디버그 전용 스크립트. 평상시 설치 필수 아님 |
+<!-- AUTO-GEN:START tms-inventory-scripts -->
+| 파일 | 버전 | 실행 / 권한 | 소스 구성 (`manifest.json`) | 역할 |
+| --- | --- | --- | --- | --- |
+| `cat-nara-review.user.js` | `v2.5.1` | `document-idle` · `GM.getValue`, `GM.setValue`, `GM.listValues`, `GM.deleteValue` | `src/cat-nara-review/` 32개 청크 (shared 7: `dom-value.js`, `tms-dom.js`, `panel.js`, `hotkeys.js`, `ui-theme.js`, `clipboard.js`, `log.js`) | **[기본]** TMS 단축키와 나라 자동 검사 통합 · 세그먼트별 기록 · JSON/CSV 내보내기 |
+| `cat-tool-chat.user.js` | `v0.8.41` | `document-end` · `none` | `src/cat-tool-chat/` 38개 청크 (shared 1: `ui-theme.js`) | Alt+Z로 대화형 AI 번역 워크플로우 모달 오픈 (TMS의 prefix_prompt_tran API 활용) |
+| `cat-tool-lookup.user.js` | `v3.6.3` | `document-idle` · `none` | `src/cat-tool-lookup/` 15개 청크 (shared 5: `html.js`, `dom-value.js`, `tms-dom.js`, `panel.js`, `ui-theme.js`) | Alt+Q → 팝업 열기/닫기 / Alt+W → 현재 세그먼트 매칭 삽입 / Alt+Shift+W → 현재 로드된 행 초안 저장/삽입 |
+| `cat-tool-tb.user.js` | `v6.0` | `document-idle` · `none` | `src/cat-tool-tb/` 17개 청크 (shared 7: `html.js`, `tms-dom.js`, `panel.js`, `hotkeys.js`, `clipboard.js`, `log.js`, `ui-theme.js`) | Alt+B → TB 목록/검수/정규식 QA 팝업 (14개 정규식 QA, 다중 후보 TB 검수, IME 단축키 지원) |
+| `tms-api-logger-debug.user.js` | `v1.0.0` | `document-start` · `none` | `src/tms-api-logger-debug/` 8개 청크 (shared 없음) | TMS API 호출 로그 수집용 디버그 스크립트 |
+<!-- AUTO-GEN:END tms-inventory-scripts -->
+
+> **관리·분리 기준**: 5개 루트 `.user.js`는 모두 `src/<스크립트명>/manifest.json`과 `src/shared/` 공통 helper에서 자급형 조립한다. `cat-nara-review.user.js`가 자동 업데이트(`@updateURL`/`@downloadURL`) 기본 통합본이며 레거시 분리 세트는 Git 외부 로컬 아카이브로 이관 완료했다. `cat-tool-chat.user.js`는 분리 완료 후 `--tw-*` → `--tms-ui-*` token bridge 단계, `cat-tool-tb.user.js`는 v6.0에서 AI 검수/API 모듈 제거(로컬 아카이브 보관) 후 순수 TB·정규식 QA 전용으로 경량화, `cat-tool-lookup.user.js`는 shared·경량 섹션 분리·UI theme 1차 적용 예시, `tms-api-logger-debug.user.js`는 디버그 전용(평상시 설치 필수 아님)이다.
 
 ## 조립 준비 상태
 
@@ -75,16 +79,18 @@
 
 ### `src/shared/` 1차 helper
 
-| 파일 | 역할 | 적용 상태 |
-|---|---|---|
-| `src/shared/html.js` | `escapeHtml` 공통 escape | `cat-tool-lookup`, `cat-tool-tb` 적용 |
-| `src/shared/dom-value.js` | native setter 기반 입력값 주입 | `cat-tool-lookup`, `cat-nara-review` 적용 |
-| `src/shared/tms-dom.js` | `.string-item` 행 단위 원문/번역칸 조회 및 `.translation-note` 제외 | `cat-tool-lookup`, `cat-tool-tb`, `cat-nara-review` 적용 |
-| `src/shared/panel.js` | 드래그 가능한 패널 | `cat-tool-lookup`, `cat-tool-tb`, `cat-nara-review` 적용 |
-| `src/shared/clipboard.js` | 클립보드 읽기/쓰기와 fallback | `cat-tool-tb`, `cat-nara-review` 적용 |
-| `src/shared/hotkeys.js` | 낮은 수준의 단축키 판정과 이벤트 소비 | `cat-tool-tb`, `cat-nara-review` 적용 |
-| `src/shared/log.js` | `SCRIPT_VERSION` 기반 로드 로그 | `cat-tool-tb`, `cat-nara-review` 적용 |
-| `src/shared/ui-theme.js` | TMS UI 토큰과 패널/버튼/입력/테이블/토스트 기본 CSS 조각 | `cat-tool-lookup`, `cat-tool-tb`, `cat-nara-review` 적용, `cat-tool-chat` token bridge 적용 |
+<!-- AUTO-GEN:START tms-shared-helpers -->
+| 파일 | 역할 | 적용 스크립트 (`manifest.json` 기준) |
+| --- | --- | --- |
+| `src/shared/clipboard.js` | 클립보드 읽기/쓰기와 fallback | `cat-nara-review`, `cat-tool-tb` |
+| `src/shared/dom-value.js` | native setter 기반 입력값 주입 | `cat-nara-review`, `cat-tool-lookup` |
+| `src/shared/hotkeys.js` | 낮은 수준의 단축키 판정과 이벤트 소비 | `cat-nara-review`, `cat-tool-tb` |
+| `src/shared/html.js` | `escapeHtml` 공통 escape | `cat-tool-lookup`, `cat-tool-tb` |
+| `src/shared/log.js` | `SCRIPT_VERSION` 기반 로드 로그 | `cat-nara-review`, `cat-tool-tb` |
+| `src/shared/panel.js` | 드래그 가능한 패널 | `cat-nara-review`, `cat-tool-lookup`, `cat-tool-tb` |
+| `src/shared/tms-dom.js` | `.string-item` 행 단위 원문/번역칸 조회 및 `.translation-note` 제외 | `cat-nara-review`, `cat-tool-lookup`, `cat-tool-tb` |
+| `src/shared/ui-theme.js` | TMS UI 토큰과 패널/버튼/입력/테이블/토스트 기본 CSS 조각 | `cat-nara-review`, `cat-tool-chat` (token bridge), `cat-tool-lookup`, `cat-tool-tb` |
+<!-- AUTO-GEN:END tms-shared-helpers -->
 
 `src/shared/`에는 업무 로직을 넣지 않는다. batch phase, prompt, TMS API read/write, storage schema처럼 실패 영향이 큰 항목은 각 스크립트 테스트가 준비된 뒤 2차 공통화에서 다룬다.
 
@@ -101,6 +107,13 @@ npm run verify
 - `npm run build:check`: 모든 루트 `.user.js`가 각 `src/<스크립트명>/` 기준 최신인지 확인
 - `npm run check:syntax`: 루트의 모든 `.user.js`와 `src/shared/*.js`에 `node --check` 실행
 - `npm test`: `tools/*.tests.js` 실행
+- `npm run docs:check`: `README.md`와 `docs/scripts-inventory.md`의 자동 렌더링 마커 구역이 현재 userscript 메타블록·`manifest.json`·`src/shared/*.js`와 일치하는지 확인
+
+메타블록·`manifest.json`·`src/shared/*.js` 변경 후 문서 표를 갱신할 때는 아래 명령을 실행한다.
+
+```powershell
+npm run docs:render
+```
 
 로컬 전용 테스트까지 확인할 때만 아래 명령을 추가로 사용한다.
 

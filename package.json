@@ -5,7 +5,9 @@
     "build:check": "node tools/build-userscript.js --check",
     "watch": "node tools/build-userscript.js --watch",
     "check:syntax": "node tools/check-userscript-syntax.js",
-    "verify": "npm run build:check && npm run check:syntax && npm test",
+    "docs:render": "node tools/render-docs.js --write",
+    "docs:check": "node tools/render-docs.js --check",
+    "verify": "npm run build:check && npm run check:syntax && npm test && npm run docs:check",
     "test": "node --test tools/*.tests.js",
     "test:local": "node --test tests/*.test.js"
   }

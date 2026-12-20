@@ -4,7 +4,8 @@
 > **인증**: `sessionid` 쿠키 + `X-CSRFToken` 헤더 (double-submit)
 > **백엔드**: Django + gunicorn + Celery (비동기 작업), CloudFront 프록시
 > **프론트엔드**: Vue 3 + Naive UI + TailwindCSS (SPA, hash 기반 라우팅)
-> **최종 업데이트**: 2026-05-05 (cat-tool-tb v5.0~v5.1 + v9 + chat API 계약 분리)
+> **최종 업데이트**: 2026-11-04 (CAT DOM·목록 GET·저장 이벤트 재검증; 나머지 API 검증일은 각 항목 기준)
+> **현재 구조 재검증(2026-11-04)**: CAT DOM과 행/API 대응을 재확인해 HTML `id`의 의미와 `blur` 저장 설명을 정정했다(모든 API를 새로 검증한 것은 아님).
 > **테스트 진행 상태**: A-1, B-1, B-2 전체 완료 / 워크플로우 스크립트 실측 보강 / 프로젝트 워크플로우 사전 조사 완료 / cat-tool-tb v5.0~v5.1 API 실측 반영 / v9 보강 7항목 통합 / chat API 사용 계약 분리 / A-2, A-3, A-4, B-3~5, C-* 진행 중
 
 ## 📋 목차
@@ -1082,7 +1083,7 @@ const finished = data.status === 'SUCCESS';
 
 ## 프론트엔드 DOM 구조 & 클라이언트 통합
 
-> 2026-04-23 워크플로우 스크립트 개발 과정에서 확립. 유저스크립트로 TMS UI와 통합할 때 필수.
+> 2026-04-23 최초 실측, 2026-11-04 CAT 편집기 DOM 구조 재검증. 아래 예시는 구조 개념도이다.
 
 ### URL 파라미터 구조
 
@@ -1106,36 +1107,21 @@ const languageId = p.get('languageId');
 TMS는 테이블이 아니라 **`<div class="string-item">`** 를 row 단위로 사용.
 
 ```html
-<div class="n-split-pane-1">
-  <div class="n-scrollbar">
-    <div class="n-scrollbar-container">
-      <div class="n-scrollbar-content">
-        <!-- 각 세그먼트 -->
-        <div id="1" class="string-item ... active shadow-top-bottom ..."
-             data-key="9056159stringItem5720205">
-          <div class="w-[50%] flex" data-key="9056159left5720205">  <!-- 원문 패널 -->
-            ...
-          </div>
-          <div class="w-[50%]" data-key="9056159right5720205">  <!-- 번역 패널 -->
-            <div class="editContainer">
-              <div class="info-row" data-key="9056159stringEdit5720205">
-                <div class="n-input">
-                  <div class="n-input-wrapper">
-                    <div class="n-input__textarea n-scrollbar" role="none">
-                      <textarea class="n-input__textarea-el" placeholder="请输入译文">
-                        <!-- 여기에 번역문 입력 -->
-                      </textarea>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+<!-- 2026-11-04 현재 구조 개념도 (내용/스타일/실제 ID 생략) -->
+<div class="string-item active" id="<context>" data-key="<prefix>stringItem<string_id>">
+  <div data-key="<prefix>left<string_id>">
+    <span class="string-index">1</span>
+    <div class="origin_string" data-type="origin_string">...</div>
+  </div>
+  <div data-key="<prefix>right<string_id>">
+    <div class="info-row" data-key="<prefix>stringEdit<string_id>">
+      <div class="editContainer">
+        <div class="n-input">
+          <textarea class="n-input__textarea-el" placeholder="请输入译文"></textarea>
         </div>
-
-        <div id="2" class="string-item ..." data-key="4659455stringItem5720208">...</div>
-        <!-- ... -->
       </div>
+      <!-- 메모 편집 중에는 번역칸과 별도의 textarea가 이 행에 추가됨 -->
+      <div class="textarea-toolbar">...</div>
     </div>
   </div>
 </div>
@@ -1145,7 +1131,7 @@ TMS는 테이블이 아니라 **`<div class="string-item">`** 를 row 단위로 
 
 | 셀렉터 | 용도 |
 |---|---|
-| `.string-item` | 세그먼트 row 컨테이너 |
+| `.string-item` | 세그먼트 row 컨테이너. 2026-11-04 재확인 |
 | `.string-item.active` | ⭐ 현재 포커스/선택된 세그먼트 (한 번에 1개) |
 | `[data-key="...stringItem{id}"]` | row의 data-key (끝 숫자가 API string_id) |
 | `textarea[placeholder="请输入译文"]` | 번역 입력창 (화면의 모든 row에 각각 있음) |
@@ -1183,9 +1169,11 @@ function getCurrentStringId() {
 }
 ```
 
-⚠️ 주의: 화면의 HTML `id="1"`, `id="2"` 는 단순 row 순번이며 **API ID와 무관**.
+⚠️ **2026-11-04 정정:** 행 HTML `id`는 단순 순번이 아니라 현재 코드에서 `context` 값으로 설정된다. 화면 표시 순번은 `.string-index`다. 행 식별에는 `data-key`의 `stringItem{strings.id}` suffix를 사용한다.
 
 ### 번역 textarea에 값 주입 (Vue/Naive UI 호환)
+
+> **2026-11-04 주의:** 아래는 과거 단건 주입 예시다. 현재 공개 코드에는 textarea `onBlur` → `POST /api/translate/results_active/` 경로가 있다. 특히 예시의 `focus()`를 일괄 반복하면 이전 입력칸의 blur 저장을 유발할 수 있다.
 
 직접 `textarea.value = "..."` 할당하면 **Vue 반응성이 감지 못 함**. 네이티브 setter 우회 + 이벤트 디스패치 필요:
 
@@ -1209,7 +1197,7 @@ function injectTextareaValue(textarea, value) {
 }
 ```
 
-**이 방법의 효과**: UI에 값이 즉시 반영되고, 사용자가 기존 "저장" 버튼을 누르면 TMS의 정상 저장 플로우가 그대로 작동함. 스크립트가 별도로 `results_active/` POST할 필요 없음.
+**기존 실측의 의미**: native setter와 이벤트로 UI 모델에 반영하는 경로다. **현재는 저장 버튼뿐 아니라 입력칸 blur에도 `results_active/` POST가 연결되어 있으므로, 값 주입을 서버 저장과 무관한 임시 입력으로 간주하면 안 된다.** 별도 저장 버튼은 QA 및 다음 행 이동을 포함하는 다른 경로다.
 
 **대안 (저장까지 자동화)**: 값 주입 대신 직접 `POST /api/translate/results_active/` 호출도 가능. 하지만 사용자 검토 없이 바로 저장되므로 워크플로우 스크립트에서는 권장하지 않음.
 
